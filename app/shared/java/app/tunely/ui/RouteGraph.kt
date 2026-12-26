@@ -3,10 +3,14 @@ package app.tunely.ui
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -14,10 +18,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -31,20 +39,29 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import app.tunely.service.Phase
 import app.tunely.service.TunnelStatus
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
 /** Where the lanes start; left of that are the device and the lines to them. */
 private val LINES = 82.dp
+/** How much more room there is for the stations, if there are any. The lines are straight in the last part. */
+private val STATIONS = 22.dp
+private val STRAIGHT = 32.dp
+private val STATION = 24.dp
 private val DEVICE = 44.dp
 
 /**
  * The phone or the Mac, and a line from it to every way that its traffic takes. Dots run along a line
  * while something is sent or received there. It is whole but faint while nothing is, and dashed while nothing can be.
+ * Apps with a rule have a line of their own, through a station for each rule ([Lane.gates]).
  */
 @Composable
 fun RouteGraph(
@@ -58,10 +75,18 @@ fun RouteGraph(
     rate: (Lane) -> Long,
     /** Draws the dots. False while nobody sees the graph, which would be drawn all the time. */
     moves: Boolean = true,
-    /** One way, in the look of the app. The line ends at the middle of its [Modifier]. */
-    card: @Composable (Lane, LaneLook, Modifier) -> Unit,
+    /** What the rules of a gate ask for is there: the kind of network, that is. */
+    gateOpen: (Gate) -> Boolean = { true },
+    /** Bytes a second of these apps now. */
+    gateRate: (Gate) -> Long = { 0 },
+    /** A tap on a station. */
+    onGate: (GateRule) -> Unit = {},
+    /** One way, in the look of the app. */
+    card: @Composable (Lane, LaneLook, LanePlace) -> Unit,
 ) {
-    val middles = remember { mutableStateMapOf<String, Float>() }
+    val places = remember { mutableStateMapOf<String, LanePlace>() }
+    val gated = lanes.any { it.gates.isNotEmpty() }
+    val lines = if (gated) LINES + STATIONS else LINES
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val accent = MaterialTheme.colorScheme.primary
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
@@ -70,7 +95,8 @@ fun RouteGraph(
     val run = remember { mutableFloatStateOf(0f) }
     // With pauses, not with every frame of the screen: at up to 120 a second, that would cost battery
     // for dots that move this slowly.
-    if (moves && looks.any { it.second.busy }) LaunchedEffect(Unit) {
+    val gates = lanes.flatMap { lane -> lane.gates.map { GateLine(lane, it, gateLookOf(lane, it, statuses, accent, dark, gateOpen(it), gateRate(it))) } }
+    if (moves && (looks.any { it.second.busy } || gates.any { it.look.busy })) LaunchedEffect(Unit) {
         while (true) {
             delay(STEP_MS)
             run.floatValue = (run.floatValue + STEP_MS / ROUND_MS) % 1f
@@ -81,21 +107,101 @@ fun RouteGraph(
         Canvas(Modifier.matchParentSize()) {
             val from = Offset(DEVICE.toPx(), size.height / 2)
             // The ones that stand out are drawn last, over the others where they leave together.
-            looks.sortedBy { (_, l) -> if (l.busy) 2 else if (l.flows) 1 else 0 }.forEach { (lane, look) ->
-                val y = middles[lane.key] ?: return@forEach
-                link(from, Offset(LINES.toPx(), y), look, run)
-            }
+            val straight = if (gated) STRAIGHT.toPx() else 0f
+            val ends = looks.filter { it.first.open }.mapNotNull { (lane, look) -> places[lane.key]?.middle(lane)?.let { it to look } } +
+                gates.mapNotNull { g -> places[g.lane.key]?.middle(g.gate)?.let { it to g.look } }
+            ends.sortedBy { (_, l) -> if (l.busy) 2 else if (l.flows) 1 else 0 }.forEach { (y, look) -> link(from, Offset(lines.toPx(), y), straight, look, run) }
         }
         Box(
             Modifier.align(Alignment.CenterStart).size(DEVICE).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh)
                 .border(1.5.dp, if (on) accent.copy(alpha = 0.6f) else hairline, CircleShape),
             contentAlignment = Alignment.Center,
         ) { Icon(device, deviceName, Modifier.size(22.dp), tint = if (on) accent else muted) }
-        Column(Modifier.padding(start = LINES), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.padding(start = lines), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             looks.forEach { (lane, look) ->
-                card(lane, look, Modifier.onPlaced { middles[lane.key] = it.positionInParent().y + it.size.height / 2f })
+                key(lane.key) {
+                    val place = remember { LanePlace() }
+                    places[lane.key] = place
+                    card(lane, look, place)
+                }
             }
         }
+        gates.forEach { g ->
+            key(g.lane.key, g.gate.rules) {
+                Station(g.gate, g.look, onGate, Modifier.align(Alignment.TopStart).offset {
+                    // Out of sight until its row has a place.
+                    val y = places[g.lane.key]?.middle(g.gate) ?: return@offset IntOffset(-10_000, 0)
+                    IntOffset((lines - STRAIGHT / 2 - STATION / 2).roundToPx(), (y - (STATION * g.gate.rules.size).toPx() / 2).roundToInt())
+                })
+            }
+        }
+    }
+}
+
+private class GateLine(val lane: Lane, val gate: Gate, val look: LaneLook)
+
+/** Where the lines to one card end. The card tells by using these modifiers. */
+@Stable
+class LanePlace {
+    private var top by mutableFloatStateOf(Float.NaN)
+    private var height by mutableFloatStateOf(0f)
+    private val rows = mutableStateMapOf<List<GateRule>, Offset>()
+    private var at: LayoutCoordinates? = null
+
+    /** For the card as a whole, before what gives it a size and a look. */
+    val card: Modifier = Modifier.onPlaced {
+        at = it
+        top = it.positionInParent().y
+        height = it.size.height.toFloat()
+    }
+
+    /** For the row in it with the apps of [gate]. */
+    fun row(gate: Gate): Modifier = Modifier.onPlaced { row ->
+        val y = at?.takeIf { it.isAttached }?.localPositionOf(row, Offset.Zero)?.y ?: return@onPlaced
+        rows[gate.rules] = Offset(y, row.size.height.toFloat())
+    }
+
+    /** The middle of a row, or null until it is known. */
+    internal fun middle(gate: Gate): Float? = rows[gate.rules]?.let { top + it.x + it.y / 2 }?.takeUnless { it.isNaN() }
+
+    /** The middle of what is over the first of those rows. */
+    internal fun middle(lane: Lane): Float? = (if (lane.gates.isEmpty()) top + height / 2 else lane.gates.mapNotNull { rows[it.rules]?.x }.minOrNull()?.let { top + it / 2 })?.takeUnless { it.isNaN() }
+}
+
+/** A sign on a line for each rule of the apps that take it. */
+@Composable
+private fun Station(gate: Gate, look: LaneLook, onGate: (GateRule) -> Unit, modifier: Modifier) {
+    val color = if (look.flows) look.color else Palette.bad(MaterialTheme.colorScheme.background.luminance() < 0.5f)
+    Column(modifier.clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh).background(color.copy(alpha = 0.14f)).border(1.5.dp, color.copy(alpha = 0.7f), CircleShape)) {
+        gate.rules.forEach { rule ->
+            Box(Modifier.size(STATION).clickable(role = Role.Button) { onGate(rule) }, contentAlignment = Alignment.Center) {
+                Icon(rule.icon, rule.title + if (look.flows) "" else ", no connection", Modifier.size(14.dp), tint = color)
+            }
+        }
+    }
+}
+
+val GateRule.icon: ImageVector get() = when (this) {
+    GateRule.VPN_ONLY -> TnIcons.Lock
+    GateRule.WIFI -> TnIcons.Wifi
+    GateRule.MOBILE -> TnIcons.Signal
+}
+
+val GateRule.title: String get() = when (this) {
+    GateRule.VPN_ONLY -> "VPN only"
+    GateRule.WIFI -> "Wi-Fi only"
+    GateRule.MOBILE -> "Mobile data only"
+}
+
+/** The rows of a card that the lines of its gates lead to. [icons] shows some apps. A tap opens the first rule's list, as its station does. */
+@Composable
+fun GateRows(lane: Lane, place: LanePlace, onGate: (GateRule) -> Unit, icons: @Composable (List<String>) -> Unit) = lane.gates.forEach { gate ->
+    key(gate.rules) {
+        Row(
+            // As high as the station, and wide enough to be hit.
+            place.row(gate).fillMaxWidth().heightIn(min = STATION * gate.rules.size + 2.dp).clickable(onClickLabel = "Show the list for ${gate.rules.first().title}") { onGate(gate.rules.first()) },
+            verticalAlignment = Alignment.CenterVertically,
+        ) { icons(gate.apps) }
     }
 }
 
@@ -118,19 +224,27 @@ private fun lookOf(lane: Lane, statuses: Map<String, TunnelStatus>, on: Boolean,
         LaneKind.DIRECT -> LaneLook(Palette.good(dark), flows = lane.who != NOTHING, closed = false, TnIcons.Globe, rate)
         LaneKind.BLOCKED -> LaneLook(Palette.bad(dark), flows = false, closed = true, TnIcons.Close)
         LaneKind.PROXY -> LaneLook(accent, flows = up, closed = false, null, rate)
-        else -> LaneLook(accent, flows = on && up && lane.who != NOTHING, closed = false, null, rate)
+        else -> LaneLook(accent, flows = (on || !lane.open) && up && lane.who != NOTHING, closed = false, null, rate)
     }
+}
+
+/** The line of a gate is there for its apps also while the VPN is off for all others. */
+private fun gateLookOf(lane: Lane, gate: Gate, statuses: Map<String, TunnelStatus>, accent: Color, dark: Boolean, open: Boolean, rate: Long): LaneLook {
+    val direct = lane.kind == LaneKind.DIRECT
+    val up = direct || statuses[lane.profile?.id]?.phase == Phase.CONNECTED
+    return LaneLook(if (direct) Palette.good(dark) else accent, flows = open && up, closed = false, null, rate)
 }
 
 private const val NOTHING = "Nothing now"
 private const val DOTS = 3
 
-private fun DrawScope.link(from: Offset, to: Offset, look: LaneLook, run: State<Float>) {
-    val bend = (to.x - from.x) * 0.6f
+private fun DrawScope.link(from: Offset, to: Offset, straight: Float, look: LaneLook, run: State<Float>) {
+    val bend = (to.x - straight - from.x) * 0.6f
     val end = if (look.closed) to.copy(x = to.x - 10.dp.toPx()) else to
     val path = Path().apply {
         moveTo(from.x, from.y)
-        cubicTo(from.x + bend, from.y, end.x - bend, end.y, end.x, end.y)
+        cubicTo(from.x + bend, from.y, end.x - straight - bend, end.y, end.x - straight, end.y)
+        if (straight > 0) lineTo(end.x, end.y)
     }
     if (!look.flows) {
         val dash = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()))

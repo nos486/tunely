@@ -527,6 +527,36 @@ class ScreensTest {
         shoot("home-vpn-apps")
     }
 
+    @Test fun rulesOfAppsAreStationsInTheGraph() {
+        fill()
+        Store.setApp("com.video", SiteRules.VPN)
+        Store.setVpnOnly(setOf("com.video", "com.work"))
+        Store.setNet("com.bank", NetPin.WIFI)
+        connect()
+        val cm = ctx.getSystemService(ConnectivityManager::class.java)
+        fun use(transport: Int) = shadowOf(cm).setNetworkCapabilities(cm.activeNetwork, ShadowNetworkCapabilities.newInstance().also { shadowOf(it).addTransportType(transport) })
+        use(NetworkCapabilities.TRANSPORT_WIFI)
+        open()
+        compose.onAllNodes(hasContentDescription("Wi-Fi only")).assertCountEquals(1)
+        Store.setTheme(1)
+        shoot("rules-light")
+        Store.setTheme(2)
+        shoot("rules-dark")
+        // Two apps that have a way each.
+        compose.onAllNodes(hasContentDescription("VPN only")).assertCountEquals(2)
+        tap("Wi-Fi only")
+        compose.onAllNodesWithText("1 chosen", substring = true).onFirst().assertExists()
+        use(NetworkCapabilities.TRANSPORT_CELLULAR)
+        tap("Back")
+        compose.onAllNodes(hasContentDescription("Wi-Fi only, no connection")).assertCountEquals(1)
+        shoot("rules-no-wifi")
+        // With both rules, the station has two signs.
+        Store.setNet("com.video", NetPin.MOBILE)
+        Store.setNet("com.maps", NetPin.MOBILE)
+        settle()
+        shoot("rules-both")
+    }
+
     @Test fun aWayThatOnlySitesTakeOpensThoseSites() {
         fill()
         connect()

@@ -334,7 +334,7 @@ private fun GraphCard(order: List<ChainEntry>, host: MacHost, actions: Actions, 
         val moves = seen && LocalWindowInfo.current.isWindowFocused
         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
             RouteGraph(lanes, statuses, on = on && route.ownerId == vault.vpnEntry?.id, TnIcons.Laptop, "This Mac", rate = ::rate, moves = moves) { lane, look, place ->
-                LaneCard(lane, look, statuses[lane.profile?.id].takeIf { lane.profile?.id in vault.running || on }, vault.exitIps[lane.profile?.id], place) { open(lane) }
+                LaneCard(lane, look, statuses[lane.profile?.id].takeIf { lane.profile?.id in vault.running || on }, vault.exitIps[lane.profile?.id], place.card) { open(lane) }
             }
         }
     }

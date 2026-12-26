@@ -226,7 +226,7 @@ Under **Firewall → Live**, or with a tap on an app, you see what apps do on th
 <summary><b>Connection per app</b></summary>
 <br>
 
-Tap an app under **Firewall → Apps**, in **Reports** or on **Home**, or choose apps in a connection's settings under **Apps**. The graph on **Home** shows which way each app goes, the one used last first. For direct apps, whose traffic Tunely doesn't see, that needs **Usage access**.
+Tap an app under **Firewall → Apps**, in **Reports** or on **Home**, or choose apps in a connection's settings under **Apps**. The graph on **Home** shows which way each app goes, the one used last first. Apps that are **VPN only**, **Wi-Fi only** or **Mobile data only** have a line of their own there, through a sign that opens their list, and the line is broken while they have no connection. For direct apps, whose traffic Tunely doesn't see, that needs **Usage access**.
 
 - These connections run next to the chain, each connecting directly, and start and stop with the VPN.
 - Under **Firewall**, an app can be kept to **Wi-Fi only** or **Mobile data only**, whichever way it goes. A connection has the same choice in its settings. If the two disagree, the app has no internet, and its sheet says why.

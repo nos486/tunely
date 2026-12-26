@@ -40,6 +40,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import app.tunely.Attention
 import app.tunely.R
 import app.tunely.data.AppRoutes
+import app.tunely.data.NetPin
 import app.tunely.data.SiteRules
 import app.tunely.data.Store
 import app.tunely.data.Used
@@ -148,12 +149,21 @@ fun HomeScreen(
                 val around = speedAround()
                 val today = LocalDate.now().toEpochDay()
                 val used = remember(history, today) { history.apps(RECENT_DAYS, today).map { it.first }.filterNot(::isNoApp) }
-                val lanes = remember(vault, used, last, opened) { lanesOf(vault, used, last, opened, split = AppRouter.supported) }
+                val routes = vault.appRoutes
+                // The rules of the firewall hold already, so the graph shows what is, not what would be.
+                val holds = vpn.walled && !otherVpn && vault.chain.lastOrNull()?.vpn != true && (routes.vpnOnly.isNotEmpty() || routes.kept.isNotEmpty())
+                val lanes = remember(vault, used, last, opened, holds) {
+                    if (holds) lanesOfWall(vault, used, last, opened) else lanesOf(vault, used, last, opened, split = AppRouter.supported, gates = AppRouter.supported)
+                }
+                val nets = rememberNetworks()
+                val speeds = usageSpeeds()
                 Panel(spacing = 12.dp) {
                     Column {
                         Text("Where traffic goes", fontWeight = FontWeight.SemiBold, fontSize = Ds.textName)
                         Muted(
                             when {
+                                holds && routes.vpnOnly.isNotEmpty() -> "The VPN is off, but \"VPN only\" apps still use it"
+                                holds -> "The VPN is off, and the firewall decides"
                                 vault.plan.lastOrNull()?.vpn != true -> "Without a VPN, apps go direct"
                                 on -> "Tap a way to change who takes it"
                                 otherVpn -> "Now the other VPN decides. Once connected:"
@@ -178,8 +188,19 @@ fun HomeScreen(
                             LaneKind.PROXY -> onDetails(lane.profile!!.id)
                         }
                     }
-                    RouteGraph(lanes, statuses, on = on && vpn.up, TnIcons.Phone, "This phone", rate = ::rate, moves = seen) { lane, look, place ->
-                        LaneCard(lane, look, statuses[lane.profile?.id], vault.exitIps[lane.profile?.id], place) { open(lane) }
+                    fun openGate(rule: GateRule) = onPickApps(
+                        when (rule) {
+                            GateRule.VPN_ONLY -> AppRoutes.VPN_ONLY
+                            GateRule.WIFI -> targetOf(NetPin.WIFI)
+                            GateRule.MOBILE -> targetOf(NetPin.MOBILE)
+                        },
+                    )
+                    RouteGraph(
+                        lanes, statuses, on = on && vpn.up, TnIcons.Phone, "This phone", rate = ::rate, moves = seen,
+                        gateOpen = { g -> (GateRule.WIFI !in g.rules || NetPin.WIFI in nets) && (GateRule.MOBILE !in g.rules || NetPin.MOBILE in nets) },
+                        gateRate = { g -> speeds.filter { it.first in g.apps }.sumOf { it.second.total } }, onGate = ::openGate,
+                    ) { lane, look, place ->
+                        LaneCard(lane, look, statuses[lane.profile?.id], vault.exitIps[lane.profile?.id], place, ::openGate) { open(lane) }
                     }
                 }
             }
