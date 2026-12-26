@@ -170,6 +170,18 @@ object TnIcons {
 
     val Search by lazy { icon("search") { circle(11f, 11f, 6f); line(15.5f, 15.5f, 19.5f, 19.5f) } }
 
+    /** Wi-Fi: two waves over a dot. */
+    val Wifi by lazy {
+        icon("wifi") {
+            moveTo(3.5f, 10f); arcTo(12f, 12f, 0f, false, true, 20.5f, 10f)
+            moveTo(7.2f, 14f); arcTo(6.8f, 6.8f, 0f, false, true, 16.8f, 14f)
+            circle(12f, 18f, 0.7f)
+        }
+    }
+
+    /** Mobile data: bars that grow. */
+    val Signal by lazy { icon("signal") { line(5f, 19f, 5f, 16f); line(9.7f, 19f, 9.7f, 12.5f); line(14.4f, 19f, 14.4f, 9f); line(19f, 19f, 19f, 5f) } }
+
     private fun icon(name: String, block: PathBuilder.() -> Unit): ImageVector =
         ImageVector.Builder("tn.$name", 24.dp, 24.dp, 24f, 24f).path(
             fill = null,

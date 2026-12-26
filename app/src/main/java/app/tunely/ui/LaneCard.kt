@@ -30,12 +30,12 @@ import app.tunely.ssh.formatBytes
 
 /** One way in the graph on the home screen, and who takes it. */
 @Composable
-fun LaneCard(lane: Lane, look: LaneLook, st: TunnelStatus?, exit: ExitIp?, modifier: Modifier, onClick: () -> Unit) {
+fun LaneCard(lane: Lane, look: LaneLook, st: TunnelStatus?, exit: ExitIp?, place: LanePlace, onGate: (GateRule) -> Unit, onClick: () -> Unit) {
     val (fill, edge) = look.strength
     val shape = RoundedCornerShape(Ds.radiusM)
     val speed = if (!look.flows) null else if (lane.kind == LaneKind.DIRECT) look.rate.takeIf { look.busy } else Traffic.of(lane.profile?.id).lastOrNull()?.let { it.up + it.down }
     Column(
-        modifier.fillMaxWidth().clip(shape).background(look.color.copy(alpha = fill))
+        place.card.fillMaxWidth().clip(shape).background(look.color.copy(alpha = fill))
             .border(1.dp, look.color.copy(alpha = edge), shape)
             .clickable(role = Role.Button, onClick = onClick).heightIn(min = 56.dp).padding(horizontal = 11.dp, vertical = 9.dp),
         verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically),
@@ -70,10 +70,11 @@ fun LaneCard(lane: Lane, look: LaneLook, st: TunnelStatus?, exit: ExitIp?, modif
             }
             if (speed != null) Text(formatBytes(speed) + "/s", fontFamily = Mono, fontSize = Ds.textMono, color = look.color, maxLines = 1)
         }
-        if (lane.apps.isNotEmpty()) AppIconStack(lane.apps, max = 6, size = 22.dp)
+        if (lane.apps.isNotEmpty()) AppIconStack(lane.apps, max = 5, size = 22.dp)
         if (lane.sites.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Icon(TnIcons.Route, "Sites", Modifier.size(13.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             Muted(lane.sites.joinToString(", "), lines = 1)
         }
+        GateRows(lane, place, onGate) { AppIconStack(it, max = 5, size = 22.dp) }
     }
 }

@@ -2,14 +2,18 @@ package app.tunely
 
 import app.tunely.data.AppRoutes
 import app.tunely.data.ChainEntry
+import app.tunely.data.NetPin
 import app.tunely.data.Profile
 import app.tunely.data.SiteRules
 import app.tunely.data.Vault
 import app.tunely.service.Phase
 import app.tunely.service.TunnelStatus
+import app.tunely.ui.Gate
+import app.tunely.ui.GateRule
 import app.tunely.ui.LaneKind
 import app.tunely.ui.Mood
 import app.tunely.ui.lanesOf
+import app.tunely.ui.lanesOfWall
 import app.tunely.ui.stateOf
 import app.tunely.vpn.VpnState
 import org.junit.Assert.assertEquals
@@ -80,6 +84,35 @@ class HomeStateTest {
     @Test fun blockedSitesHaveALane() {
         val lanes = lanesOf(vault.copy(siteRules = mapOf("s-tiktok" to AppRoutes.BLOCK)), emptyList(), split = true)
         assertEquals("Only these sites" to listOf("TikTok"), lanes.last().who to lanes.last().sites)
+    }
+
+    private val ruled = AppRoutes(
+        mapOf("bank" to AppRoutes.DIRECT, "mail" to SiteRules.VPN, "work" to own.id, "game" to AppRoutes.BLOCK),
+        nets = mapOf("bank" to NetPin.WIFI, "video" to NetPin.MOBILE, "mail" to NetPin.WIFI, "game" to NetPin.WIFI), vpnOnly = setOf("mail", "work"),
+    )
+
+    @Test fun appsWithARuleHaveALineOfTheirOwn() {
+        val lanes = lanesOf(vault.copy(appRoutes = ruled), listOf("chat"), gates = true)
+        assertEquals(listOf(listOf("chat"), emptyList(), emptyList(), listOf("game")), lanes.map { it.apps })
+        assertEquals(
+            listOf(
+                listOf(Gate(listOf(GateRule.MOBILE), listOf("video")), Gate(listOf(GateRule.VPN_ONLY, GateRule.WIFI), listOf("mail"))),
+                listOf(Gate(listOf(GateRule.VPN_ONLY), listOf("work"))),
+                listOf(Gate(listOf(GateRule.WIFI), listOf("bank"))),
+                // It has no internet on any network.
+                emptyList(),
+            ),
+            lanes.map { it.gates },
+        )
+    }
+
+    @Test fun whileTheVpnIsOffOnlyVpnOnlyAppsUseIt() {
+        val off = vault.copy(chain = emptyList(), lastChain = chain, appRoutes = ruled, power = true)
+        val lanes = lanesOfWall(off, listOf("chat"))
+        assertEquals(listOf(LaneKind.VPN to "1 app", LaneKind.OWN to "1 app", LaneKind.DIRECT to "All other apps", LaneKind.BLOCKED to "1 app"), lanes.map { it.kind to it.who })
+        assertEquals(listOf(emptyList(), emptyList(), listOf("chat"), listOf("game")), lanes.map { it.apps })
+        assertEquals(listOf(listOf("mail"), listOf("work"), listOf("bank", "video"), emptyList()), lanes.map { l -> l.gates.flatMap { it.apps } })
+        assertEquals(listOf(false, false, true, true), lanes.map { it.open })
     }
 
     @Test fun whenOthersGoDirectOnlyChosenAppsAreInside() {
