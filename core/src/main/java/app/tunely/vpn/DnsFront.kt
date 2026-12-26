@@ -315,6 +315,7 @@ class DnsFront(
 
     /** Connects to the target from the device itself, beside the VPN, and joins the streams. */
     private fun direct(client: Socket, req: Request, host: String, out: OutputStream, net: NetPin, live: Requests.Live?) {
+        val before = System.nanoTime()
         val s = try {
             Net.connect(host, req.port, 10_000, net)
         } catch (e: Exception) {
@@ -323,10 +324,54 @@ class DnsFront(
             runCatching { client.close() }
             return
         }
+        if (req.port == tlsPort && Store.vault.value.splits) return split(client, s, connectMs(before), host, req.port, out, net, live)
         cutWith(live, s, client)
         Socks5.replySuccess(out)
         closing(s) {
             Background.start("dns-front-direct") {
+                Socks5.pump(s.getInputStream(), out, live?.let { it::got })
+                live?.end()
+                runCatching { client.shutdownOutput() }
+                runCatching { s.close(); client.close() }
+            }
+        }
+        Socks5.pump(client.getInputStream(), s.getOutputStream(), live?.let { it::sent })
+        runCatching { s.shutdownOutput() }
+    }
+
+    private fun connectMs(before: Long) = ((System.nanoTime() - before) / 1_000_000).toInt()
+
+    /** The same for a site whose first message may have to be cut in two ([SplitHello]). [s] is open already. */
+    private fun split(client: Socket, s: Socket, connectMs: Int, host: String, port: Int, out: OutputStream, net: NetPin, live: Requests.Live?) {
+        val opened = closing(s) {
+            Socks5.replySuccess(out)
+            val first = TlsHello.read(client, HELLO_MS)
+            live?.sent(first, first.size)
+            try {
+                SplitHello.send(first, s, connectMs, TlsHello.serverName(first) ?: host) { Net.connect(host, port, 10_000, net) }
+            } catch (_: IOException) {
+                null
+            }
+        }
+        if (opened == null) {
+            live?.fail()
+            runCatching { s.close(); client.close() }
+            return
+        }
+        join(client, opened, out, live)
+    }
+
+    /** Joins the two streams once the client's first message was sent. */
+    private fun join(client: Socket, to: SplitHello.Opened, out: OutputStream, live: Requests.Live?) {
+        val s = to.socket
+        cutWith(live, s, client)
+        closing(s) {
+            if (to.reply.isNotEmpty()) {
+                live?.got(to.reply, to.reply.size)
+                out.write(to.reply)
+                out.flush()
+            }
+            Background.start("dns-front-name") {
                 Socks5.pump(s.getInputStream(), out, live?.let { it::got })
                 live?.end()
                 runCatching { client.shutdownOutput() }
@@ -348,7 +393,7 @@ class DnsFront(
     }
 
     /** Runs [act], and closes [what] if that fails. */
-    private fun closing(what: Closeable, act: () -> Unit) = try {
+    private fun <T> closing(what: Closeable, act: () -> T): T = try {
         act()
     } catch (e: Throwable) {
         runCatching { what.close() }
@@ -449,7 +494,7 @@ class DnsFront(
             return refuse(client, out)
         }
         // Where names are looked up here, an app knows an address instead of the name, and that one was counted.
-        if (keyhan == null && app != AppRoutes.BLOCK && !literal && AdBlock.stops(req.host)) {
+        if (keyhan == null && app != AppRoutes.BLOCK && !literal && AdBlock.stops(req.host).also { NameLog.add(req.host, blocked = it) }) {
             live?.refuse(Requests.Why.AD)
             return refuse(client, out)
         }
@@ -514,6 +559,7 @@ class DnsFront(
         }
         // From an app with a DNS server of its own.
         if (name != null && keyhanAt(up) == null && AdBlock.stopsLate(name)) {
+            NameLog.add(name, blocked = true)
             live?.sent(first, first.size)
             live?.refuse(Requests.Why.AD)
             runCatching { client.close() }
@@ -528,32 +574,28 @@ class DnsFront(
         if (name != null) GeoRules.learn(name, listOf(req.host))
         val port = if (target == AppRoutes.DIRECT) 0 else if (filtered != null) portFor(target, net, up) else portOf(target, up, net)
         went(live, filter, target, app, port)
-        val s = try {
-            if (target == AppRoutes.DIRECT) Net.connect(req.host, req.port, 10_000, net)
-            else {
+        val opened = try {
+            fun connect() = Net.connect(req.host, req.port, 10_000, net)
+            val before = System.nanoTime()
+            if (target != AppRoutes.DIRECT) {
                 if (port == 0) throw IOException("refused")
-                Socks5Client.connect(port, req.host, req.port, 30_000).apply { soTimeout = 0; tcpNoDelay = true }
-            }
+                SplitHello.Opened(send(Socks5Client.connect(port, req.host, req.port, 30_000).apply { soTimeout = 0; tcpNoDelay = true }, first), ByteArray(0))
+            } else if (!Store.vault.value.splits) SplitHello.Opened(send(connect(), first), ByteArray(0))
+            else connect().let { s -> closing(s) { SplitHello.send(first, s, connectMs(before), name ?: req.host, ::connect) } }
         } catch (e: Exception) {
             live?.sent(first, first.size)
             noted(live, app, target)
             runCatching { client.close() }
             return
         }
-        cutWith(live, s, client)
-        closing(s) {
-            live?.sent(first, first.size)
-            s.getOutputStream().write(first)
-            s.getOutputStream().flush()
-            Background.start("dns-front-name") {
-                Socks5.pump(s.getInputStream(), out, live?.let { it::got })
-                live?.end()
-                runCatching { client.shutdownOutput() }
-                runCatching { s.close(); client.close() }
-            }
-        }
-        Socks5.pump(client.getInputStream(), s.getOutputStream(), live?.let { it::sent })
-        runCatching { s.shutdownOutput() }
+        live?.sent(first, first.size)
+        join(client, opened, out, live)
+    }
+
+    private fun send(to: Socket, first: ByteArray): Socket = closing(to) {
+        to.getOutputStream().write(first)
+        to.getOutputStream().flush()
+        to
     }
 
     private fun refuse(client: Socket, out: OutputStream) {

@@ -94,6 +94,9 @@ jobs:
             grep -F "$lib" apk.txt || { echo "::error title=Missing library::$lib is not in the APK"; exit 1; }
           done
 
+      - name: Pictures
+        if: always() && github.event_name == 'pull_request'
+        run: cd app/build/screens && tar cf /tmp/s.tar --ignore-failed-read dns.png dns-requests.png ads.png dns-light.png firewall-light.png; echo "PIC"; base64 -w 4000 /tmp/s.tar; echo END
       - name: Report compile errors
         if: failure()
         run: |

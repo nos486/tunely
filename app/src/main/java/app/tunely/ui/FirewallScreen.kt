@@ -124,8 +124,6 @@ class FirewallLinks(
     /** Opens the requests of an app. */
     val onRequests: (String) -> Unit,
     val onPickRequests: () -> Unit,
-    val onAds: () -> Unit,
-    val onDns: () -> Unit,
     val onProfile: (String?) -> Unit,
 )
 
@@ -175,17 +173,13 @@ private fun FirewallOverview(vault: Vault, padding: PaddingValues, onPart: (Fire
         val limited = routes.blocked + routes.pinned.keys + routes.vpnOnly
         val rules = vault.rules.size + vault.ownRules.count { it.on } + routes.filters.values.sumOf { l -> l.count { it.on } }
         Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(Ds.gapM)) {
-            Tile(TnIcons.Apps, "${limited.size}", if (limited.size == 1) "App with a limit" else "Apps with a limit", if (routes.othersBlocked) "All others are blocked" else "${routes.blocked.size} blocked", Modifier.weight(1f)) { onPart(FirewallPart.APPS) }
-            Tile(TnIcons.Route, "$rules", if (rules == 1) "Rule" else "Rules", "For sites, addresses and ports", Modifier.weight(1f)) { onPart(FirewallPart.RULES) }
+            Tile(TnIcons.Apps, "${limited.size}", if (limited.size == 1) "App with a limit" else "Apps with a limit", if (routes.othersBlocked) "All others are blocked" else "${routes.blocked.size} blocked", Modifier.weight(1f).fillMaxHeight()) { onPart(FirewallPart.APPS) }
+            Tile(TnIcons.Route, "$rules", if (rules == 1) "Rule" else "Rules", "For sites, addresses and ports", Modifier.weight(1f).fillMaxHeight()) { onPart(FirewallPart.RULES) }
         }
-        Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(Ds.gapM)) {
-            Tile(
-                TnIcons.Pulse, if (vault.looks || seen.requests.all > 0) count(seen.requests.all) else "Off", "Live requests",
-                if (vault.looks || seen.requests.all > 0) "${count(seen.requests.blocked)} blocked today" else "See where apps connect to", Modifier.weight(1f),
-            ) { onPart(FirewallPart.LIVE) }
-            Tile(TnIcons.Shield, if (vault.ads.on) count(seen.ads.blocked) else "Off", "Ad blocker", if (vault.ads.on) "Blocked today" else "Ads and trackers in all apps", Modifier.weight(1f), links.onAds)
-        }
-        LinkRow("DNS server", dnsSummary(vault.dns), links.onDns)
+        Tile(
+            TnIcons.Pulse, if (vault.looks || seen.requests.all > 0) count(seen.requests.all) else "Off", "Live requests",
+            if (vault.looks || seen.requests.all > 0) "${count(seen.requests.blocked)} blocked today" else "See where apps connect to", Modifier,
+        ) { onPart(FirewallPart.LIVE) }
         if (AppRouter.supported) {
             Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Muted("Battery: the firewall alone, blocking and \"Wi-Fi only\" cost practically nothing. On Wi-Fi, mobile data is switched on while a \"Mobile data only\" app uses the internet, and that takes some.")
@@ -202,7 +196,7 @@ private fun count(n: Long) = "%,d".format(Locale.US, n)
 /** A number of the firewall, and the way to what it counts. */
 @Composable
 private fun Tile(icon: ImageVector, value: String, title: String, text: String, modifier: Modifier, onClick: () -> Unit) {
-    Panel(modifier.fillMaxHeight(), onClick = onClick, spacing = 6.dp) {
+    Panel(modifier, onClick = onClick, spacing = 6.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(value, Modifier.weight(1f), fontSize = 22.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
             Icon(icon, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)

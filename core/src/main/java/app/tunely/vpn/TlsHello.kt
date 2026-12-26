@@ -33,7 +33,10 @@ object TlsHello {
     }
 
     /** The site's name in [record], or null if there is none to be read. */
-    fun serverName(record: ByteArray): String? = try {
+    fun serverName(record: ByteArray): String? = nameAt(record)?.let { String(record, it.first, it.last - it.first + 1, Charsets.US_ASCII).lowercase() }
+
+    /** Where the site's name is in [record]. */
+    fun nameAt(record: ByteArray): IntRange? = try {
         // Record header, then the message's type (1: ClientHello) and length, version and random.
         if (record[0].toInt() != 22 || record[5].toInt() != 1) null
         else {
@@ -43,14 +46,14 @@ object TlsHello {
             i += 1 + u8(record, i) // compression
             val end = i + 2 + u16(record, i)
             i += 2
-            var name: String? = null
+            var name: IntRange? = null
             while (name == null && i + 4 <= end) {
                 val length = u16(record, i + 2)
                 // server_name: the list's length, then a type (0: host) and the name.
-                if (u16(record, i) == 0 && u8(record, i + 6) == 0) name = String(record, i + 9, u16(record, i + 7), Charsets.US_ASCII)
+                if (u16(record, i) == 0 && u8(record, i + 6) == 0) name = i + 9 until i + 9 + u16(record, i + 7)
                 i += 4 + length
             }
-            name?.lowercase()?.takeIf { it.isNotEmpty() }
+            name?.takeIf { !it.isEmpty() && it.last < record.size }
         }
     } catch (_: IndexOutOfBoundsException) {
         null

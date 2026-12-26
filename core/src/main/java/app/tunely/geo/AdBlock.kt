@@ -2,6 +2,7 @@ package app.tunely.geo
 
 import app.tunely.Host
 import app.tunely.data.AdList
+import app.tunely.data.AdSettings
 import app.tunely.data.LogBus
 import app.tunely.data.Store
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -152,11 +153,14 @@ object AdBlock {
         val keys = keys()
         // It could not be downloaded when it was turned on.
         if (keys.any { it !in now } && System.currentTimeMillis() - triedAt !in 0..RETRY_MS) sync()
-        return keys.any { now[it]?.covers(n) == true } && !allows(ads.allowed, n)
+        return chosen(ads, n) ?: keys.any { now[it]?.covers(n) == true }
     }
 
-    private fun allows(allowed: Set<String>, name: String): Boolean =
-        allowed.isNotEmpty() && generateSequence(name) { it.substringAfter('.', "").ifEmpty { null } }.any { it in allowed }
+    /** Whether the user blocks [name] or allows it, or null. */
+    private fun chosen(ads: AdSettings, name: String): Boolean? {
+        if (ads.allowed.isEmpty() && ads.blocked.isEmpty()) return null
+        return generateSequence(name) { it.substringAfter('.', "").ifEmpty { null } }.firstNotNullOfOrNull { if (it in ads.allowed) false else if (it in ads.blocked) true else null }
+    }
 
     /** An app wants to know where [name] is. True if it is for ads. Both are counted. */
     fun stops(name: String): Boolean {

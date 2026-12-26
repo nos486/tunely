@@ -1,5 +1,7 @@
 package app.tunely
 
+import app.tunely.vpn.NameLog
+import app.tunely.data.DnsRoute
 import android.Manifest
 import android.app.Application
 import android.app.NotificationManager
@@ -289,7 +291,7 @@ class ScreensTest {
             Store.setTheme(mode)
             tab("Home")
             shoot("home-$look")
-            for (name in listOf("VPN", "Firewall", "Reports", "Settings")) {
+            for (name in listOf("VPN", "Firewall", "DNS", "Reports", "Settings")) {
                 tab(name)
                 shoot("${name.lowercase()}-$look")
             }
@@ -668,7 +670,7 @@ class ScreensTest {
         fill()
         Store.setPower(true)
         open()
-        tab("Firewall")
+        tab("DNS")
         tap("Ad blocker")
         tap("Block ads and trackers")
         assertEquals(true, Store.vault.value.namesHere)
@@ -680,12 +682,36 @@ class ScreensTest {
         tap("Normal")
         tap("Allow")
         assertEquals(setOf("ads1.example"), Store.vault.value.ads.allowed)
-        tap("DNS server")
-        tap("Use my DNS servers too")
-        shoot("dns")
-        tap("Save")
+        tap("Server")
+        tap("My DNS server without a VPN")
         assertEquals(true, Store.vault.value.dns.alone)
-        tap("Back")
+        assertEquals(false, Store.vault.value.splits)
+        tap("Open sites blocked by name")
+        assertEquals(true, Store.vault.value.splits)
+        shoot("dns")
+        tap("DoT")
+        assertEquals(listOf("tls://1.1.1.1", "tls://8.8.8.8"), Store.vault.value.dns.servers)
+        tap("Quad9")
+        assertEquals("tls://9.9.9.9", Store.vault.value.dns.servers.first())
+        tap("DoH")
+        tap("Cloudflare")
+        assertEquals("https://1.1.1.1/dns-query", Store.vault.value.dns.servers.first())
+        tap("Through the VPN")
+        assertEquals(DnsRoute.TUNNEL, Store.vault.value.dns.route)
+        NameLog.clear()
+        NameLog.add("www.example.com", by = "https://1.1.1.1/dns-query", ms = 41)
+        NameLog.add("www.example.com", by = NameLog.CACHE)
+        NameLog.add("mail.example.org", by = "tls://8.8.8.8", ms = 87)
+        NameLog.add("ads2.example", blocked = true)
+        NameLog.add("slow.example.net", error = "timeout")
+        NameLog.add("cdn.example.com", by = NameLog.CACHE)
+        tap("Requests")
+        tap("cdn.example.com")
+        shoot("dns-requests")
+        tap("Block this name")
+        assertEquals(setOf("cdn.example.com"), Store.vault.value.ads.blocked)
+        tap("Blocked")
+        compose.onAllNodesWithText("mail.example.org").assertCountEquals(0)
         tab("Reports")
         await("815")
         shoot("reports-blocked")

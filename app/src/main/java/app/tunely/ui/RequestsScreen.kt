@@ -283,14 +283,14 @@ private fun LazyListScope.nothing(vault: Vault, app: String?, some: Boolean = fa
 }
 
 /** [rows] as one card. */
-private fun <T> LazyListScope.rows(rows: List<T>, id: (T) -> Any, row: @Composable (T, Modifier) -> Unit) {
+internal fun <T> LazyListScope.rows(rows: List<T>, id: (T) -> Any, row: @Composable (T, Modifier) -> Unit) {
     if (rows.isEmpty()) return
     item(key = "gap") { Box(Modifier.padding(top = Ds.gapM)) }
     itemsIndexed(rows, key = { _, r -> id(r) }) { i, r -> row(r, Modifier.groupRow(i == 0, i == rows.lastIndex)) }
 }
 
 @Composable
-private fun RowFrame(modifier: Modifier, label: String, onClick: () -> Unit, content: @Composable RowScope.() -> Unit) = Row(
+internal fun RowFrame(modifier: Modifier, label: String, onClick: () -> Unit, content: @Composable RowScope.() -> Unit) = Row(
     modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = label, onClick = onClick).heightIn(min = 52.dp).padding(horizontal = 14.dp, vertical = 8.dp),
     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
 ) { content() }
@@ -397,7 +397,7 @@ internal fun RequestSheetContent(r: Request, ips: List<String>, app: String) {
             Note(reason(why), if (r.blocked) Tone.Bad else Tone.Warn, action = r.name?.takeIf { why == Requests.Why.AD && it !in vault.ads.allowed }?.let { name ->
                 {
                     GhostButton(onClick = {
-                        Store.setAds(vault.ads.copy(allowed = vault.ads.allowed + name))
+                        Store.setAds(vault.ads.allow(name))
                         DnsResolver.clearCache()
                     }) { Text("Allow") }
                 }
