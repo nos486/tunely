@@ -39,8 +39,6 @@ import app.tunely.BuildConfig
 import androidx.compose.foundation.layout.size
 import app.tunely.vpn.VpnBridge
 import kotlinx.coroutines.launch
-import app.tunely.data.DnsRoute
-import app.tunely.data.DnsSettings
 import app.tunely.data.ShareLinks
 import app.tunely.data.Store
 import app.tunely.data.Vault
@@ -230,19 +228,6 @@ private fun LocalNetworkSection(vault: Vault) {
             VpnBridge.reloadDns()
         }
     }
-}
-
-/** For the rows that lead to the DNS page. */
-internal fun dnsSummary(d: DnsSettings): String {
-    val way = when (d.route) {
-        DnsRoute.REMOTE -> return "Names are resolved at the far end of the chain"
-        DnsRoute.TUNNEL -> "through the whole chain"
-        DnsRoute.FIRST_HOP -> "through the first connection"
-        DnsRoute.DIRECT -> "direct, outside the VPN"
-    }
-    val first = d.servers.firstOrNull().orEmpty()
-    val more = if (d.servers.size > 1) " +${d.servers.size - 1}" else ""
-    return "$first$more, $way"
 }
 
 @Composable

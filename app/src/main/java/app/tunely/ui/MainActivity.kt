@@ -98,6 +98,7 @@ enum class Tab(val title: String, val icon: ImageVector) {
     HOME("Home", TnIcons.Home),
     VPN("VPN", TnIcons.Servers),
     FIREWALL("Firewall", TnIcons.Shield),
+    DNS("DNS", TnIcons.Globe),
     REPORTS("Reports", TnIcons.Chart),
     SETTINGS("Settings", TnIcons.Settings),
 }
@@ -108,6 +109,7 @@ sealed interface Screen {
     data class Edit(val id: String?, val kind: Kind = Kind.SSH) : Screen
     data class Detail(val id: String) : Screen
     data object Logs : Screen
+    /** The DNS server, from another page. */
     data object Dns : Screen
     /** Pick the apps of [target]: a connection's id, AppRoutes.DIRECT, AppRoutes.BLOCK, SiteRules.VPN, or what targetOf gives for a network. With [make], for this new profile. */
     data class PickApps(val target: String, val make: RouteProfile? = null) : Screen
@@ -125,7 +127,6 @@ sealed interface Screen {
     data class Subscription(val id: String) : Screen
     /** Keyhan Enterprise VPN: its licence file, password and connection. */
     data object Keyhan : Screen
-    data object Ads : Screen
     /** Where [app] connects to. */
     data class Requests(val app: String) : Screen
     /** Choose an app to look at its requests. */
@@ -137,6 +138,8 @@ fun AppRoot(start: Tab = Tab.HOME) {
     var tab by rememberSaveable { mutableStateOf(start) }
     /** The part of the Firewall tab that is open. */
     var part by rememberSaveable { mutableStateOf(FirewallPart.OVERVIEW) }
+    /** The same of the DNS tab. */
+    var dnsPart by rememberSaveable { mutableStateOf(DnsPart.SERVER) }
     val stack = remember { mutableStateListOf<Screen>() }
     val kept = rememberSaveableStateHolder()
     /** The app whose connection is being chosen. */
@@ -196,9 +199,10 @@ fun AppRoot(start: Tab = Tab.HOME) {
                             onApp = { app = it }, onPickApps = { go(Screen.PickApps(it)) },
                             onAddRule = { go(Screen.AddRule) }, onRule = { go(Screen.Rule(it)) }, onOwnRule = { go(Screen.OwnRule(it)) },
                             onRequests = { go(Screen.Requests(it)) }, onPickRequests = { go(Screen.PickRequests) },
-                            onAds = { go(Screen.Ads) }, onDns = { go(Screen.Dns) }, onProfile = onProfile,
+                            onProfile = onProfile,
                         ),
                     )
+                    Tab.DNS -> DnsTab(dnsPart) { dnsPart = it }
                     Tab.REPORTS -> ReportsScreen(onApp = { app = it }, onLogs = { go(Screen.Logs) })
                     Tab.SETTINGS -> SettingsScreen(onKeyhan = { go(Screen.Keyhan) })
                 }
@@ -252,7 +256,7 @@ private fun Page(s: Screen, stack: MutableList<Screen>, go: (Screen) -> Unit, ba
             if (before() == editor) back() else go(editor)
         })
         Screen.Logs -> LogsScreen(onBack = back)
-        Screen.Dns -> DnsScreen(onBack = back)
+        Screen.Dns -> DnsPage(onBack = back)
         is Screen.PickApps -> PickAppsScreen(
             target = s.target, make = s.make,
             // Not from the connection's own pages, which would open each other without end.
@@ -274,7 +278,6 @@ private fun Page(s: Screen, stack: MutableList<Screen>, go: (Screen) -> Unit, ba
         is Screen.Requests -> RequestsScreen(app = s.app, onBack = back, onApp = { go(Screen.Requests(it)) }, onPick = { go(Screen.PickRequests) })
         // Its place is taken by the app's page.
         Screen.PickRequests -> PickRequestsScreen(onBack = back, onPick = { stack[stack.lastIndex] = Screen.Requests(it) })
-        Screen.Ads -> AdBlockScreen(onBack = back, onDns = { go(Screen.Dns) })
         Screen.Keyhan -> KeyhanScreen(onBack = back, onDetails = { go(Screen.Detail(it)) }, onApps = { go(Screen.PickApps(it)) })
     }
 }
@@ -284,7 +287,7 @@ private fun TabBar(tab: Tab, onTab: (Tab) -> Unit) {
     val cs = MaterialTheme.colorScheme
     Column(Modifier.background(cs.surface)) {
         Line()
-        Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 4.dp).selectableGroup()) {
+        Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 2.dp).selectableGroup()) {
             Tab.entries.forEach { t ->
                 val on = t == tab
                 val color = if (on) cs.primary else cs.onSurfaceVariant
@@ -292,7 +295,7 @@ private fun TabBar(tab: Tab, onTab: (Tab) -> Unit) {
                     Modifier.weight(1f).selectable(on, interactionSource = null, indication = null, role = Role.Tab) { onTab(t) }.padding(top = 7.dp, bottom = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
-                    Box(Modifier.size(width = 52.dp, height = 28.dp).background(if (on) Fill.active else Color.Transparent, CircleShape), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(width = 48.dp, height = 28.dp).background(if (on) Fill.active else Color.Transparent, CircleShape), contentAlignment = Alignment.Center) {
                         Icon(t.icon, null, Modifier.size(20.dp), tint = color)
                     }
                     Text(t.title, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium, color = color, maxLines = 1)

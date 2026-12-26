@@ -60,6 +60,7 @@ Paths are under `core/src/main/java/app/tunely/` or, marked *app*, under `app/sr
 | Requests of apps | `vpn/Requests.kt`, `vpn/Dump.kt`, `data/Filter.kt` | Notes what the apps you check connect to, blocks what you don't want, and writes pcap files |
 | DNS | `vpn/DnsResolver.kt` | Plain DNS, DoH and DoT, with a cache |
 | Ad blocker | `geo/AdBlock.kt` | The lists of names for ads, and the counts |
+| Blocked names | `vpn/SplitHello.kt` | Cuts the first TLS message in two for sites that a network blocks by name |
 | Rules | `data/OwnRule.kt`, `geo/OwnRules.kt`, `data/SiteRules.kt`, `geo/GeoRules.kt`, `geo/GeoDat.kt` | Decides where your own lists of sites and IP ranges, and a country's or service's sites go; reads and updates the lists |
 | Data usage | `data/Usage.kt`, *app* `vpn/AppMeter.kt`, `vpn/PhoneUsage.kt`, `jni/tunely-meter.c` | What each app uses now and used on each day. The VPN engine counts, and Android's own counts add what goes around the VPN; nothing polls while no screen shows it |
 | Internet speed | *app* `service/SpeedMeter.kt` | The phone's speed and today's use, from the system's own counts, in the notification. Looks only while the screen is on |
@@ -166,7 +167,7 @@ For example: SSH (Proxy), then V2Ray A (Proxy, through the SSH server), then V2R
 | **Another VPN** | On | Says on **Home** when another app's VPN has the traffic, with a button that turns it off and connects Tunely. Android doesn't tell whose VPN it is, so the name is a guess and is shown as one. If the other one is set to always-on, that has to be changed in Android's settings first |
 | **Everything without a rule** | Uses the VPN | Or goes direct, so that only what you list uses the VPN |
 | **Local network direct** | On | Devices at home are reached directly, never through the chain |
-| **DNS server** | Far end of the chain | Or your own servers, over plain DNS, DoH or DoT |
+| **DNS server** | Far end of the chain | Or your own servers, over plain DNS, DoH or DoT. On Android, all of it is in the **DNS** tab |
 | **Ad blocker** | Off | Blocks ads and trackers in all apps, with a VPN and without one, and counts them. Without a VPN it needs Android 10 or newer. Android only |
 | **IPv6** | Off | Servers are reached over IPv4, and apps are told at once to use IPv4 |
 
@@ -189,7 +190,7 @@ A profile holds the way of each app, what all other apps do, and the rules for s
 
 On Android, the **Firewall** button at the top of **Home**, and the switch in the **Firewall** tab, turn Tunely itself on or off. The **VPN** button next to it connects the VPN. Tunely can be on without a VPN: then it is only a firewall. To connect turns Tunely on, to disconnect leaves it on, and turning it off ends everything.
 
-The **Firewall** tab has four parts: **Overview** with what it does in numbers, the ad blocker and DNS, **Apps**, **Rules** for sites and addresses, and **Live** with the requests as they happen. Under **Apps** is what holds with the VPN and without it (Android 10 or newer):
+The **Firewall** tab has four parts: **Overview** with what it does in numbers, **Apps**, **Rules** for sites and addresses, and **Live** with the requests as they happen. Under **Apps** is what holds with the VPN and without it (Android 10 or newer):
 
 - **Blocked** apps have no internet. With **All other apps** on **Blocked** it is the other way around: only the apps you choose have internet.
 - **Wi-Fi only** apps never use mobile data. Right after the phone changes from Wi-Fi to mobile data, it takes the firewall a moment to follow.
@@ -275,18 +276,23 @@ Iran's domains come from [bootmortis/iran-hosted-domains](https://github.com/boo
 <summary><b>DNS</b></summary>
 <br>
 
-By default the far end of the chain resolves names. In **Settings → DNS server** you can use your own servers instead, asked **through the whole chain**, **through the first connection only**, or **directly** from the phone's network outside the VPN.
+On Android, the **DNS** tab has the server, the latest requests and the ad blocker. On the Mac, the server is under **Firewall → DNS server**.
+
+By default the far end of the chain resolves names while a VPN is connected. You can use your own servers instead, asked **through the VPN**, **through the first connection only**, or **directly** from the phone's network beside it.
 
 | Kind | Example |
 | --- | --- |
 | Plain DNS | `1.1.1.1`, `tcp://1.1.1.1` |
-| DNS over HTTPS | `https://cloudflare-dns.com/dns-query` |
-| DNS over TLS | `tls://dns.google` |
+| DNS over HTTPS | `https://1.1.1.1/dns-query` |
+| DNS over TLS | `tls://8.8.8.8` |
 
 - Servers are tried in order, and answers are cached for their TTL.
 - A test on the same screen looks a name up with the settings you entered.
-- **Use my DNS servers too** (Android) asks them, directly, also while Tunely is on without a VPN connection. Otherwise the network's own DNS server is used then. It is not used while some apps may only use the VPN, so that their names never go around it.
-- A connection can have DNS settings of its own, which apply while it holds the VPN. The globe in the top bar opens the global ones.
+- **My DNS server without a VPN** (Android) asks them, directly, also while Tunely is on without a VPN connection, as the [Intra](https://github.com/Jigsaw-Code/Intra) app does. Only names go through Tunely then, so it costs little battery. Otherwise the network's own DNS server is used. It is not used while some apps may only use the VPN, so that their names never go around it.
+- **Open sites blocked by name** (Android) is Intra's other trick, for networks that read the site's name in the first TLS message. A site that doesn't answer is opened once more, with that message in two TLS records, cut inside the name. All traffic has to pass through Tunely for it, which takes more battery. It doesn't help against filters that put the records together, or that block addresses.
+- **Requests** (Android) lists the last 500 names that were looked up, with the server, the time it took and the blocked ones. A name can be blocked or allowed there. The list is only kept in memory. While the far end of the chain resolves names, few of them are seen.
+- Quad9 takes DoH only over HTTP/2, which Tunely doesn't speak, so use its DoT.
+- A connection can have DNS settings of its own, which apply while it holds the VPN.
 
 </details>
 
@@ -294,10 +300,10 @@ By default the far end of the chain resolves names. In **Settings → DNS server
 <summary><b>Ad blocker</b></summary>
 <br>
 
-On Android, **Settings → Ad blocker** (also under **Firewall**) blocks the names that ads and trackers come from, for all apps.
+On Android, **DNS → Ad blocker** blocks the names that ads and trackers come from, for all apps.
 
 - Without a VPN connection, only the names that apps look up go through Tunely, so it costs little battery. If the firewall has apps to stop at the same time, all traffic has to go through Tunely, which costs more.
-- It counts the requests and the blocked ones, and shows which names were blocked most. A name can be allowed there.
+- It counts the requests and the blocked ones, and shows which names were blocked most. Names can be allowed there, and others blocked by hand.
 - The lists are [HaGeZi's](https://github.com/hagezi/dns-blocklists) (GPL-3.0) and [PersianBlocker](https://github.com/MasterKia/PersianBlocker) (AGPL-3.0). They are downloaded when it is turned on, and every week.
 - Ads that come from the same address as the rest of an app, as in YouTube, stay. So do ads in apps that go direct.
 - With a host name set under Android's **Private DNS**, names don't come to Tunely. The page says so.

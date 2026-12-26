@@ -371,7 +371,7 @@ internal fun RequestSheetContent(r: Request, ips: List<String>, app: String, act
         Banner(reason(why), if (r.blocked) Status.Bad else Status.Warn, action = allows?.let { name ->
             {
                 Action("Allow") {
-                    actions.save { Store.setAds(vault.ads.copy(allowed = vault.ads.allowed + name)) }
+                    actions.save { Store.setAds(vault.ads.allow(name)) }
                     DnsResolver.clearCache()
                 }
             }

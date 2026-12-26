@@ -147,7 +147,7 @@ class TunnelService : Service() {
         }
         scope.launch { Store.vault.map { it.appRoutes.filters }.distinctUntilChanged().drop(1).collect { Requests.recheck() } }
         scope.launch {
-            Store.vault.map { it.ads.on to it.dns.alone }.distinctUntilChanged().drop(1).collect {
+            Store.vault.map { Triple(it.ads.on, it.dns.alone, it.splits) }.distinctUntilChanged().drop(1).collect {
                 main.post {
                     adapt()
                     // Who answers DNS may change, which is settled when the engine starts.

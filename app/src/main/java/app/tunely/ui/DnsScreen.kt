@@ -3,25 +3,15 @@
 package app.tunely.ui
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,17 +19,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.tunely.data.DnsRoute
 import app.tunely.data.DnsSettings
 import app.tunely.data.Store
-import app.tunely.vpn.AppRouter
 import app.tunely.vpn.DnsResolver
 import app.tunely.vpn.DnsUpstream
 import app.tunely.vpn.DnsWire
@@ -52,47 +39,45 @@ private class RouteOption(val route: DnsRoute, val title: String, val subtitle: 
 
 private val routeOptions = listOf(
     RouteOption(
-        DnsRoute.REMOTE, "Far end of the chain (default)",
-        "The last server resolves names, and not your own DNS servers.",
+        DnsRoute.REMOTE, "The VPN's own server (default)",
+        "The VPN's last server looks names up, and not your DNS server.",
     ),
     RouteOption(
-        DnsRoute.TUNNEL, "Through the whole chain",
-        "Your DNS servers, asked through the VPN connection and every connection under it.",
+        DnsRoute.TUNNEL, "Through the VPN",
+        "Your DNS server, asked through the VPN, so the network doesn't see it.",
     ),
     RouteOption(
         DnsRoute.FIRST_HOP, "Through the first connection only",
-        "Your DNS servers, asked through the first connection of the chain. DNS doesn't travel the rest of it.",
+        "Your DNS server, asked through the first connection of the chain, and not the rest.",
     ),
     RouteOption(
-        DnsRoute.DIRECT, "Direct, outside the VPN",
-        "Your DNS servers, asked from the phone's own network. Nothing of DNS goes through a tunnel.",
+        DnsRoute.DIRECT, "Directly, beside the VPN",
+        "Your DNS server, asked from the phone's own network, not through the VPN.",
     ),
 )
 
 private val presets = listOf(
-    "Cloudflare DoH" to "https://cloudflare-dns.com/dns-query",
-    "Cloudflare DoT" to "tls://one.one.one.one",
+    "Cloudflare DoH" to "https://1.1.1.1/dns-query",
+    "Cloudflare DoT" to "tls://1.1.1.1",
     "Google DoH" to "https://dns.google/dns-query",
-    "Google DoT" to "tls://dns.google",
-    "Quad9 DoH" to "https://dns.quad9.net/dns-query",
+    "Google DoT" to "tls://8.8.8.8",
+    "Quad9 DoT" to "tls://9.9.9.9",
     "1.1.1.1" to "1.1.1.1",
     "8.8.8.8" to "8.8.8.8",
 )
 
-/** The DNS settings being edited, on the global screen or in a connection's settings. */
+/** A connection's own DNS settings while they are edited. */
 class DnsDraft(initial: DnsSettings) {
     var route by mutableStateOf(initial.route)
     var serversText by mutableStateOf(initial.servers.joinToString("\n"))
     var cache by mutableStateOf(initial.cache)
-    var alone by mutableStateOf(initial.alone)
 
-    /** The servers are asked in some case. */
-    val usesServers: Boolean get() = route != DnsRoute.REMOTE || alone
+    val usesServers: Boolean get() = route != DnsRoute.REMOTE
 
     val lines: List<String> get() = serversText.lines().map { it.trim() }.filter { it.isNotEmpty() }
     val bad: List<String> get() = lines.filter { DnsUpstream.parse(it) == null }
 
-    fun value() = DnsSettings(route = route, servers = lines, cache = cache, alone = alone)
+    fun value() = DnsSettings(route = route, servers = lines, cache = cache)
 
     /** Why these settings can't be saved, or null. */
     fun problem(): String? = when {
@@ -113,94 +98,14 @@ fun applyDns(old: DnsSettings, save: () -> Unit) {
     if ((old.route == DnsRoute.REMOTE) != (next.route == DnsRoute.REMOTE)) VpnBridge.reloadDns()
 }
 
-/** The global DNS server: which way DNS goes while a connection runs as VPN, and which servers answer it. */
+/** Route, servers, cache and a lookup test for [draft], a connection's own DNS settings. */
 @Composable
-fun DnsScreen(onBack: () -> Unit) {
-    val draft = remember { DnsDraft(Store.vault.value.dns) }
-    var error by remember { mutableStateOf<String?>(null) }
-
-    fun save() {
-        error = draft.problem()
-        if (error != null) return
-        applyDns(Store.effectiveDns()) { Store.setDns(draft.value()) }
-        onBack()
-    }
-
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            BackTopBar("DNS server", onBack) {
-                PrimaryButton(onClick = { save() }) { Text("Save") }
-            }
-        },
-    ) { pad ->
-        Column(
-            Modifier
-                .padding(pad)
-                .imePadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = Ds.screen, vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(Ds.gapL),
-        ) {
-            error?.let { Note(it, Tone.Bad) }
-            Text(
-                "Used for every app while a connection runs as VPN, unless that connection has DNS settings of its own. " +
-                    "Apps that use a connection's SOCKS proxy resolve names their own way.",
-                fontSize = Ds.textMeta,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 4.dp),
-            )
-            DnsEditor(draft, global = true)
-            Spacer(Modifier.height(24.dp))
-        }
-    }
-}
-
-/** Route, servers, cache and a lookup test for [draft]. [global]: also what holds without a connection. */
-@Composable
-fun DnsEditor(draft: DnsDraft, global: Boolean = false) {
-    val scope = rememberCoroutineScope()
-    var testName by remember { mutableStateOf("google.com") }
-    var testing by remember { mutableStateOf(false) }
-    var testResult by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
-    var cacheCount by remember { mutableStateOf(DnsResolver.cacheSize) }
+fun DnsEditor(draft: DnsDraft) {
     val lines = draft.lines
     val bad = draft.bad
 
-    SectionCard(if (global) "With a VPN connection" else "Which way DNS goes") {
-        routeOptions.forEach { o ->
-            val on = o.route == draft.route
-            Panel(
-                onClick = { draft.route = o.route },
-                color = if (on) Fill.active else Fill.inset,
-                spacing = 1.dp,
-                padding = PaddingValues(horizontal = 12.dp, vertical = 9.dp),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    StatusDot(if (on) MaterialTheme.colorScheme.primary else StatusColors.Off)
-                    Text(
-                        o.title,
-                        fontSize = Ds.textBody,
-                        fontWeight = FontWeight.Medium,
-                        color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                    )
-                }
-                Text(o.subtitle, fontSize = Ds.textMeta, color = MaterialTheme.colorScheme.onSurfaceVariant, lineHeight = 15.sp)
-            }
-        }
-    }
-
-    if (global && AppRouter.supported) SectionCard("Without a VPN connection") {
-        ListRow(
-            "Use my DNS servers too",
-            if (draft.alone) "Your DNS servers below are asked directly for as long as Tunely is on. If none of them can be reached, sites don't open."
-            else "Off: names are looked up by the DNS server of the Wi-Fi or mobile network, as if Tunely weren't there.",
-            trailing = { Toggle(draft.alone, { draft.alone = it }, Modifier.semantics { contentDescription = "Use my DNS servers too" }) },
-        )
-        if (draft.alone) PrivateDnsNote()
-        val vault by Store.vault.collectAsState()
-        if (draft.alone && vault.appRoutes.vpnOnly.isNotEmpty())
-            Note("Not used while some apps may only use the VPN: their names have to go through it, and Android doesn't always say whose a name is. The others' names are then looked up by the network's DNS server.")
+    SectionCard("Which way DNS goes") {
+        DnsWays(draft.route) { draft.route = it }
     }
 
     if (!draft.usesServers) return
@@ -232,49 +137,58 @@ fun DnsEditor(draft: DnsDraft, global: Boolean = false) {
         }
     }
 
-    SectionCard("Cache") {
-        SwitchRow(
-            "Keep answers",
-            "A name is asked once and the answer is reused until it expires (its TTL, at most an hour).",
-            draft.cache,
-        ) { draft.cache = it }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("$cacheCount names cached", fontSize = Ds.textMeta, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-            GhostButton(onClick = {
-                DnsResolver.clearCache()
-                cacheCount = 0
-            }) { Text("Clear") }
-        }
-    }
+    SectionCard("Cache") { DnsCache(draft.cache) { draft.cache = it } }
 
-    SectionCard("Test") {
-        Field(
-            value = testName,
-            onValueChange = { testName = it },
-            label = { Text("Name to look up") },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-            modifier = Modifier.fillMaxWidth(),
-        )
-        TonalButton(
-            onClick = {
-                val name = testName.trim()
-                if (name.isEmpty() || bad.isNotEmpty() || lines.isEmpty()) return@TonalButton
-                testing = true
-                testResult = null
-                val settings = draft.value()
-                scope.launch {
-                    testResult = withContext(Dispatchers.IO) { runDnsTest(name, settings) }
-                    testing = false
-                }
-            },
-            enabled = !testing && lines.isNotEmpty() && bad.isEmpty(),
-            modifier = Modifier.fillMaxWidth(),
-        ) { Text(if (testing) "Looking up…" else "Look it up") }
-        testResult?.let { (ok, text) ->
-            SelectionContainer {
-                Text(text, fontFamily = Mono, fontSize = Ds.textMono, color = if (ok) StatusColors.Good else StatusColors.Bad)
+    SectionCard("Test") { DnsTest(draft.value(), lines.isNotEmpty() && bad.isEmpty()) }
+}
+
+/** The ways that DNS can go while a connection has the VPN. */
+@Composable
+internal fun DnsWays(route: DnsRoute, onRoute: (DnsRoute) -> Unit) = routeOptions.forEach { o -> Option(o.title, o.subtitle, o.route == route) { onRoute(o.route) } }
+
+@Composable
+internal fun DnsCache(on: Boolean, onChange: (Boolean) -> Unit) {
+    var count by remember { mutableStateOf(DnsResolver.cacheSize) }
+    SwitchRow("Keep answers", "A name is asked once and the answer is reused until it expires (its TTL, at most an hour).", on, onChange)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Muted("$count names cached", Modifier.weight(1f))
+        GhostButton(onClick = {
+            DnsResolver.clearCache()
+            count = 0
+        }) { Text("Clear") }
+    }
+}
+
+/** Looks a name up with [settings]. */
+@Composable
+internal fun DnsTest(settings: DnsSettings, ready: Boolean) {
+    val scope = rememberCoroutineScope()
+    var name by remember { mutableStateOf("google.com") }
+    var testing by remember { mutableStateOf(false) }
+    var result by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
+    Field(
+        value = name,
+        onValueChange = { name = it },
+        label = { Text("Name to look up") },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+        modifier = Modifier.fillMaxWidth(),
+    )
+    TonalButton(
+        onClick = {
+            testing = true
+            result = null
+            scope.launch {
+                result = withContext(Dispatchers.IO) { runDnsTest(name.trim(), settings) }
+                testing = false
             }
+        },
+        enabled = !testing && ready && name.isNotBlank(),
+        modifier = Modifier.fillMaxWidth(),
+    ) { Text(if (testing) "Looking up…" else "Look it up") }
+    result?.let { (ok, text) ->
+        SelectionContainer {
+            Text(text, fontFamily = Mono, fontSize = Ds.textMono, color = if (ok) StatusColors.Good else StatusColors.Bad)
         }
     }
 }

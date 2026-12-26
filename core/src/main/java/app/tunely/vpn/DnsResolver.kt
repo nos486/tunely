@@ -126,8 +126,9 @@ object DnsResolver {
     /**
      * Encrypted public servers, by IP so the server at the other end needn't resolve their names.
      * Port 53 is often hijacked on the way (it is in Iran); DoH and DoT can't be.
+     * Quad9 takes DoH only over HTTP/2 since December 2025, which [doh] doesn't speak.
      */
-    private val outsideServers = listOf("https://1.1.1.1/dns-query", "tls://8.8.8.8", "https://9.9.9.9/dns-query")
+    private val outsideServers = listOf("https://1.1.1.1/dns-query", "tls://8.8.8.8", "tls://9.9.9.9")
         .mapNotNull { DnsUpstream.parse(it) }
 
     /** An address of the site [name], as the DNS server [server] knows it, asked through the proxy on 127.0.0.1:[socksPort]. */
@@ -175,28 +176,41 @@ object DnsResolver {
      * Answers [query] (a DNS message). Never throws: a failure becomes a SERVFAIL answer. [connected]: a
      * connection has the VPN. Without [ipv6], apps are told no IPv6 addresses.
      */
-    fun answer(query: ByteArray, connected: Boolean = true, ipv6: Boolean = Net.ipv6): ByteArray = try {
+    fun answer(query: ByteArray, connected: Boolean = true, ipv6: Boolean = Net.ipv6): ByteArray {
         val name = DnsWire.questionName(query)
-        if (AdBlock.on && name == AdBlock.CANARY) DnsWire.reply(query, DnsWire.RCODE_NXDOMAIN)
-        else if (name != null && AdBlock.stops(name)) DnsWire.refusal(query)
-        else (if (connected) fromPhone(query) ?: resolve(query, Store.effectiveDns(), useCache = true, ipv6).first else alone(query, ipv6)).also {
-            GeoRules.learn(query, it)
-            OwnRules.learn(query, it)
+        val start = System.nanoTime()
+        fun ms() = ((System.nanoTime() - start) / 1_000_000).toInt()
+        return try {
+            if (AdBlock.on && name == AdBlock.CANARY) DnsWire.reply(query, DnsWire.RCODE_NXDOMAIN)
+            else if (name != null && AdBlock.stops(name)) DnsWire.refusal(query).also { NameLog.add(name, blocked = true) }
+            else {
+                val (answer, by) = fromPhone(query)?.let { it to NameLog.NETWORK }
+                    ?: if (connected) resolve(query, Store.effectiveDns(), useCache = true, ipv6) else alone(query, ipv6)
+                if (name != null) NameLog.add(name, by = by, ms = ms())
+                GeoRules.learn(query, answer)
+                OwnRules.learn(query, answer)
+                answer
+            }
+        } catch (e: Exception) {
+            if (name != null) NameLog.add(name, ms = ms(), error = e.message ?: e.javaClass.simpleName)
+            failed(query, e)
         }
-    } catch (e: Exception) {
+    }
+
+    private fun failed(query: ByteArray, e: Exception): ByteArray {
         val now = System.currentTimeMillis()
         if (now - lastWarnAt > 60_000) {
             lastWarnAt = now
             LogBus.w(null, "DNS: ${e.message ?: e.javaClass.simpleName}")
         }
-        DnsWire.servfail(query)
+        return DnsWire.servfail(query)
     }
 
     /** The answer while no connection has the VPN: from the user's servers if they want that, else as if Tunely weren't there. */
-    private fun alone(query: ByteArray, ipv6: Boolean): ByteArray {
+    private fun alone(query: ByteArray, ipv6: Boolean): Pair<ByteArray, String> {
         val dns = Store.vault.value.dns
-        if (dns.alone) return fromPhone(query) ?: resolve(query, dns.copy(route = DnsRoute.DIRECT), useCache = true, ipv6).first
-        return DnsWire.withId(Host.current.systemDns(query) ?: throw IOException("this system can't be asked"), DnsWire.id(query))
+        if (dns.alone) return resolve(query, dns.copy(route = DnsRoute.DIRECT), useCache = true, ipv6)
+        return DnsWire.withId(Host.current.systemDns(query) ?: throw IOException("this system can't be asked"), DnsWire.id(query)) to NameLog.NETWORK
     }
 
     /**
@@ -229,11 +243,11 @@ object DnsResolver {
         val key = DnsWire.questionKey(query)?.let { "${settings.route} $it" }
         if (useCache && settings.cache && key != null) {
             val hit = synchronized(cache) { cache[key] }
-            if (hit != null && hit.expiresAt > System.currentTimeMillis()) return DnsWire.withId(hit.answer, id) to "cache"
+            if (hit != null && hit.expiresAt > System.currentTimeMillis()) return DnsWire.withId(hit.answer, id) to NameLog.CACHE
         }
         val socksPort = socksPortFor(settings.route)
         val servers = settings.servers.mapNotNull { DnsUpstream.parse(it) }
-        if (servers.isEmpty()) throw IOException("No DNS server is set. Add one under Settings → DNS server")
+        if (servers.isEmpty()) throw IOException("No DNS server is set. Add one under DNS")
         var last: Exception? = null
         for (s in servers) {
             try {

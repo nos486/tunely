@@ -13,6 +13,7 @@ import app.tunely.ssh.Socks5
 import app.tunely.tunnel.Dialer
 import app.tunely.vpn.DnsFront
 import app.tunely.vpn.DnsWire
+import app.tunely.vpn.NameLog
 import app.tunely.vpn.VpnConfig
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
@@ -98,6 +99,17 @@ class AdBlockTest {
     }
 
     @Test
+    fun theUsersOwnNamesComeBeforeTheList() {
+        setVault(on.copy(ads = on.ads.block("shop.example").allow("ok.shop.example").allow("ads.example").block("x.ads.example")))
+        assertTrue(AdBlock.blocks("a.shop.example"))
+        assertFalse(AdBlock.blocks("a.ok.shop.example"))
+        assertFalse(AdBlock.blocks("ads.example"))
+        assertTrue(AdBlock.blocks("x.ads.example"))
+        val ads = on.ads.block("a.example").allow("a.example")
+        assertTrue("a.example" in ads.allowed && "a.example" !in ads.blocked)
+    }
+
+    @Test
     fun countsByDayAndName() {
         AdBlock.count("a.example", false, today = 100)
         AdBlock.count("Ads.example", true, today = 100)
@@ -142,6 +154,7 @@ class AdBlockTest {
             val h = AdBlock.history()
             assertEquals(3L, h.days.values.sumOf { it.asked })
             assertEquals(mapOf("x.ads.example" to 1L), h.names)
+            assertEquals(listOf("x.ads.example" to true, "shop.example" to false), NameLog.latest().take(2).map { it.name to it.blocked })
         } finally {
             front.close()
         }

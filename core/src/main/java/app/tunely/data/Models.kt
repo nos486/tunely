@@ -315,6 +315,12 @@ data class Vault(
     /** Names that apps look up have to come to Tunely while it is on, without a connection too. */
     val namesHere: Boolean get() = on && (ads.on || dns.alone)
 
+    /**
+     * Without a connection, all traffic passes through Tunely, so that sites blocked by name open ([DnsSettings.split]).
+     * Not while some apps may only use the VPN: the names of all are then looked up by the network, which lies about such sites.
+     */
+    val splits: Boolean get() = on && dns.alone && dns.split && appRoutes.vpnOnly.isEmpty()
+
     /** See [AppRoutes.wall]. */
     fun wall(current: NetPin): Wall? = if (on) appRoutes.wall(current, looked) else null
 
@@ -947,7 +953,7 @@ data class DnsSettings(
      * 1.1.1.1 or 1.1.1.1:53 (plain DNS), tcp://1.1.1.1 (plain DNS over TCP),
      * https://cloudflare-dns.com/dns-query (DoH), tls://dns.google or tls://dns.google:853 (DoT).
      */
-    val servers: List<String> = listOf("https://cloudflare-dns.com/dns-query", "tls://dns.google"),
+    val servers: List<String> = DEFAULT_SERVERS,
     /** Keep answers for their TTL, so a name is asked once. */
     val cache: Boolean = true,
     /**
@@ -955,7 +961,16 @@ data class DnsSettings(
      * directly. Otherwise names are looked up as if Tunely weren't there, by the DNS server of the network.
      */
     val alone: Boolean = false,
-)
+    /** Only in the global settings, and with [alone]: what goes out directly gets past blocks of a site's name, see [app.tunely.vpn.SplitHello]. */
+    val split: Boolean = false,
+) {
+    companion object {
+        /** By address, so that nothing has to be looked up first and no network sees a name that it could block. */
+        val DEFAULT_SERVERS = listOf("https://1.1.1.1/dns-query", "tls://8.8.8.8")
+        /** The default before that. */
+        val OLD_SERVERS = listOf("https://cloudflare-dns.com/dns-query", "tls://dns.google")
+    }
+}
 
 /** How much the ad blocker's list holds: the more, the likelier it is that an app or a site misses something. */
 @Serializable
@@ -969,4 +984,9 @@ data class AdSettings(
     val iran: Boolean = true,
     /** Sites that are never blocked, with all names under them. */
     val allowed: Set<String> = emptySet(),
-)
+    /** The same for those that are always blocked while it is on. Of two names here and there, the longer one holds. */
+    val blocked: Set<String> = emptySet(),
+) {
+    fun allow(name: String) = copy(allowed = allowed + name, blocked = blocked - name)
+    fun block(name: String) = copy(allowed = allowed - name, blocked = blocked + name)
+}

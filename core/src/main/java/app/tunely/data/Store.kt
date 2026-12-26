@@ -44,7 +44,8 @@ object Store {
             val text = Host.current.decrypt(file.readBytes()).decodeToString()
             val v = migrate(json.decodeFromString(Vault.serializer(), text))
             // Also for a licence saved before Keyhan had a switch.
-            _vault.value = if (v.keyhanOn) v else v.withKeyhan(false)
+            _vault.value = (if (v.keyhanOn) v else v.withKeyhan(false))
+                .let { if (it.dns.servers == DnsSettings.OLD_SERVERS) it.copy(dns = it.dns.copy(servers = DnsSettings.DEFAULT_SERVERS)) else it }
         } catch (e: Exception) {
             LogBus.e(null, "Could not read saved profiles: ${e.javaClass.simpleName}")
         }
