@@ -243,7 +243,7 @@ class MacHost(
 
     /** The way there is [syncWall]'s, and is there already. */
     override fun vpnUp(profile: Profile, socksPort: Int) = when {
-        _route.value.ownerId != profile.id -> LogBus.ok(profile, "Its proxy is on. While the firewall is off, only programs that are pointed at it use it")
+        !wallWanted || target?.id != profile.id -> LogBus.ok(profile, "Its proxy is on. While the firewall is off, only programs that are pointed at it use it")
         wholeMac.value -> LogBus.ok(profile, "This Mac now goes through this connection")
         else -> LogBus.ok(profile, "The apps on this Mac that follow its proxy settings now go through this connection")
     }

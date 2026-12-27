@@ -24,6 +24,7 @@ import app.tunely.data.Store
 import app.tunely.ssh.KeyTools
 import app.tunely.ui.TnIcons
 import app.tunely.xray.BadLinkException
+import app.tunely.xray.SocksForm
 import app.tunely.xray.XrayLinks
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -50,6 +51,9 @@ fun Editor(saved: Profile, actions: Actions, onClose: () -> Unit) {
     val ownDns = remember(saved.id) { OwnDns(saved) }
     var problem by remember(saved.id) { mutableStateOf("") }
     val isNew = Store.profile(saved.id) == null
+    // Which form this is stays, whatever is typed.
+    val socks = remember(saved.id) { saved.isSocks }
+    var form by remember(saved.id) { mutableStateOf(SocksForm.of(saved.xrayLink)) }
 
     /** The connection as typed, or null with [problem] set. */
     fun checked(): Profile? {
@@ -58,14 +62,19 @@ fun Editor(saved: Profile, actions: Actions, onClose: () -> Unit) {
         if (own == null) problem = "The proxy port is a number from 1024 to 65535"
         val dns = ownDns.checked { problem = it }
         if (p.isXray) {
+            val link = if (socks) form.link else p.xrayLink.trim()
+            if (socks) form.problem(own ?: 0)?.let {
+                problem = it
+                return null
+            }
             val node = try {
-                XrayLinks.parse(p.xrayLink.trim())
+                XrayLinks.parse(link)
             } catch (e: BadLinkException) {
                 problem = e.message ?: "The link could not be read"
                 return null
             }
             if (problem.isNotEmpty()) return null
-            return p.copy(xrayLink = p.xrayLink.trim(), host = node.host, port = node.port, name = p.name.trim().ifEmpty { node.name.ifBlank { node.host } }, proxyPort = own!!, dns = dns)
+            return p.copy(xrayLink = link, host = node.host, port = node.port, name = p.name.trim().ifEmpty { node.name.ifBlank { node.host } }, proxyPort = own!!, dns = dns)
         }
         val number = port.trim().toIntOrNull()?.takeIf { it in 1..65535 }
         val alive = keepAlive.trim().toIntOrNull()?.takeIf { it in 1..600 }
@@ -83,12 +92,13 @@ fun Editor(saved: Profile, actions: Actions, onClose: () -> Unit) {
         return p.copy(host = p.host.trim(), port = number!!, username = p.username.trim(), name = p.name.trim(), proxyPort = own!!, keepAliveSec = alive!!, dns = dns)
     }
 
-    PageFrame(if (isNew) (if (p.isXray) "New V2Ray connection" else "New SSH connection") else saved.displayName, if (isNew) "" else "Edit", onBack = onClose, actions = {
+    PageFrame(if (isNew) (if (socks) "New SOCKS5 proxy" else if (p.isXray) "New V2Ray connection" else "New SSH connection") else saved.displayName, if (isNew) "" else "Edit", onBack = onClose, actions = {
         Action("Cancel", onClick = onClose)
         Action("Save", strong = true) { checked()?.let { saveConnection(it, actions, onClose) } }
     }) {
         if (problem.isNotEmpty()) Banner(problem, Status.Bad)
-        if (p.isXray) XrayForm(p) { p = it } else SshForm(p, port, { port = it }, actions) { p = it }
+        if (socks) SocksPanels(p, form, { form = it }) { p = it }
+        else if (p.isXray) XrayForm(p) { p = it } else SshForm(p, port, { port = it }, actions) { p = it }
 
         Caption("More")
         if (p.isSsh) {
@@ -122,6 +132,24 @@ private fun XrayForm(p: Profile, onChange: (Profile) -> Unit) {
             }
         }?.onFailure { Note(it.message ?: "The link could not be read", Status.Bad) }
         Field("Name", p.name, { onChange(p.copy(name = it)) }, Modifier.fillMaxWidth(), hint = node?.getOrNull()?.name?.ifBlank { null } ?: "Optional")
+    }
+}
+
+@Composable
+private fun SocksPanels(p: Profile, f: SocksForm, onForm: (SocksForm) -> Unit, onChange: (Profile) -> Unit) {
+    Panel {
+        Field("Name", p.name, { onChange(p.copy(name = it)) }, Modifier.fillMaxWidth(), hint = "Optional")
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Field("Address", f.host, { onForm(f.copy(host = it)) }, Modifier.weight(3f), hint = "Name or address")
+            Field("Port", f.port, { onForm(f.copy(port = it)) }, Modifier.weight(1f))
+        }
+        if (f.onThisDevice) Note("A proxy of another program on this Mac. Set that program to Direct, or its own traffic comes back here and nothing gets through.", Status.Warn)
+        else Note("SOCKS5 does not encrypt anything itself. Calls and some games need UDP, which not every proxy carries.")
+    }
+    Caption("Sign in")
+    Panel {
+        Field("Username", f.username, { onForm(f.copy(username = it)) }, Modifier.fillMaxWidth(), hint = "Optional")
+        Field("Password", f.password, { onForm(f.copy(password = it)) }, Modifier.fillMaxWidth(), secret = true)
     }
 }
 

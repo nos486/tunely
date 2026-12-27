@@ -61,7 +61,8 @@ fun ShareDialog(p: Profile, onDismiss: () -> Unit) {
                     }
                 }
                 Text(
-                    if (p.isXray) "It includes the V2Ray link. Share it only with people you trust."
+                    if (p.isSocks) "It includes the proxy's username and password. Share it only with people you trust."
+                    else if (p.isXray) "It includes the V2Ray link. Share it only with people you trust."
                     else if (p.isOpenVpn) "It includes the OpenVPN file with its keys, and the password. Share it only with people you trust."
                     else if (p.kind == Kind.WIREGUARD) "It includes the WireGuard file with its private key. Share it only with people you trust."
                     else if (p.isPacketVpn) "It includes the password and any pre-shared key. Share it only with people you trust."
@@ -70,8 +71,8 @@ fun ShareDialog(p: Profile, onDismiss: () -> Unit) {
                 )
                 TonalButton(onClick = { copy(link, "Tunely link") }, modifier = Modifier.fillMaxWidth()) { Text("Copy Tunely link") }
                 if (p.isXray) {
-                    TonalButton(onClick = { copy(p.xrayLink, "V2Ray link") }, modifier = Modifier.fillMaxWidth()) {
-                        Text("Copy V2Ray link (other apps)")
+                    TonalButton(onClick = { copy(p.xrayLink, if (p.isSocks) "Proxy link" else "V2Ray link") }, modifier = Modifier.fillMaxWidth()) {
+                        Text(if (p.isSocks) "Copy proxy link (other apps)" else "Copy V2Ray link (other apps)")
                     }
                 }
             }

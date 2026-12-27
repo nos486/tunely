@@ -140,7 +140,9 @@ class VpnTest {
                 tunnels.run(listOf(ChainEntry(q.id, vpn = true)))
                 waitFor("the other one has the traffic") { host.route.value.ownerId == q.id && connected(q) }
                 seen.writeText("")
-                waitFor("traffic goes through it") { page("https://example.com") == "200" && "example.com:443" in seen.readText() }
+                // It looks names up itself, so its server only gets addresses.
+                fun addresses() = run("/usr/bin/curl", "-sS", "-m", "15", "-o", "/dev/null", "-w", "%{http_code} %{remote_ip}", "https://example.com", timeoutSec = 20).output.trim().split(' ')
+                waitFor("traffic goes through the other") { addresses().let { it.first() == "200" && "${it.last()}:443" in seen.readText() } }
                 tunnels.run(listOf(ChainEntry(p.id, vpn = true)))
                 waitFor("the first one has it again") { host.route.value.ownerId == p.id && connected() }
             } finally {

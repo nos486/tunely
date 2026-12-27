@@ -84,7 +84,7 @@ fun duration(ms: Long): String = (ms / 1000).coerceAtLeast(0).let { s ->
 
 fun kindName(p: Profile): String = when (p.kind) {
     Kind.SSH -> "SSH"
-    Kind.XRAY -> p.xrayLink.substringBefore("://").uppercase().let { if (it == "SS") "Shadowsocks" else it }
+    Kind.XRAY -> if (p.isSocks) "SOCKS5" else p.xrayLink.substringBefore("://").uppercase().let { if (it == "SS") "Shadowsocks" else it }
     Kind.KEYHAN -> "Keyhan"
     Kind.OPENVPN -> "OpenVPN"
     Kind.ANYCONNECT -> "AnyConnect"

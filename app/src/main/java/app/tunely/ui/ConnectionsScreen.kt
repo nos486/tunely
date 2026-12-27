@@ -61,6 +61,7 @@ import app.tunely.service.TunnelHub
 import app.tunely.service.TunnelService
 import app.tunely.service.TunnelStatus
 import app.tunely.vpn.AppRouter
+import app.tunely.xray.SocksForm
 
 /** The order that traffic goes through connections in, then every saved one, then where they come from. */
 @Composable
@@ -68,6 +69,7 @@ fun ConnectionsScreen(
     list: LazyListState = rememberLazyListState(),
     onDetails: (String) -> Unit,
     onAdd: (Kind) -> Unit,
+    onAddSocks: () -> Unit,
     onSubscription: (String) -> Unit,
     onAddSubscription: () -> Unit,
     onKeyhan: () -> Unit,
@@ -190,6 +192,10 @@ fun ConnectionsScreen(
         onPick = { kind ->
             adding = false
             if (kind == Kind.KEYHAN) onKeyhan() else onAdd(kind)
+        },
+        onSocks = {
+            adding = false
+            onAddSocks()
         },
         onImport = {
             adding = false
@@ -401,9 +407,12 @@ private fun MenuOption(icon: ImageVector, title: String, text: String, onClick: 
     }
 }
 
+/** A kind of connection to add, with the badge of [like]. */
+private class KindRow(val like: Profile, val title: String, val text: String, val onClick: () -> Unit)
+
 /** Asks what to add: a link (most people), a file, or a server to sign in to. */
 @Composable
-private fun AddSheet(keyhan: Boolean, onDismiss: () -> Unit, onSubscription: () -> Unit, onPick: (Kind) -> Unit, onImport: () -> Unit) {
+private fun AddSheet(keyhan: Boolean, onDismiss: () -> Unit, onSubscription: () -> Unit, onPick: (Kind) -> Unit, onSocks: () -> Unit, onImport: () -> Unit) {
     MenuSheet("Add a connection", onDismiss) {
         MenuOption(TnIcons.Paste, "Import from clipboard", "Links of any kind, one or many, or the text of an .ovpn or .conf file") { onImport() }
         MenuOption(TnIcons.Stack, "V2Ray subscription", "A link from your provider with all of its servers") { onSubscription() }
@@ -418,12 +427,14 @@ private fun AddSheet(keyhan: Boolean, onDismiss: () -> Unit, onSubscription: () 
             Triple(Kind.SSTP, "SSTP", "Microsoft's VPN over HTTPS"),
             Triple(Kind.SSH, "SSH server", "Your own server, with a password or key"),
         ) + if (keyhan) listOf(Triple(Kind.KEYHAN, "Keyhan VPN", "Your company's licence file (.usf)")) else emptyList()
+        val rows = kinds.map { (kind, title, text) -> KindRow(Profile(kind = kind), title, text) { onPick(kind) } }.toMutableList()
+        rows.add(1, KindRow(Profile(kind = Kind.XRAY, xrayLink = SocksForm.EMPTY), "SOCKS5 proxy", "An address and a port, with or without a password", onSocks))
         Rows(
-            kinds.map { (kind, title, text) ->
+            rows.map { r ->
                 @Composable {
                     ListRow(
-                        title, text, Modifier.clickable(role = Role.Button) { onPick(kind) }.padding(horizontal = 12.dp, vertical = 8.dp),
-                        leading = { Badge(Profile(kind = kind), null, 32.dp) },
+                        r.title, r.text, Modifier.clickable(role = Role.Button, onClick = r.onClick).padding(horizontal = 12.dp, vertical = 8.dp),
+                        leading = { Badge(r.like, null, 32.dp) },
                     )
                 }
             },
