@@ -9,9 +9,10 @@ Without a section for its version, a release stops before it builds anything.
 ## Next
 
 ### New
-- **SOCKS5 proxies as connections**, on Android and the Mac. Add one by address or from a `socks5://` link, and use it for everything, for chosen apps, in rules or as a step in the chain.
-- **Mac: a DNS page** with the server, the latest requests and the ad blocker, and a way to open sites that a network blocks by name.
-- **Mac: the internet speed in the menu bar**, with a VPN or without. It can be turned off in Settings.
+- **Tunely for Windows and Linux**, for 64-bit PCs. It has what the Mac app has: every kind of connection but Keyhan, chains, a VPN for the whole PC, the firewall, rules for apps and sites, reports, DNS and the ad blocker. Windows 10 or newer, or Linux such as Ubuntu 22.04 or newer.
+- **SOCKS5 proxies as connections**, on every system. Add one by address or from a `socks5://` link, and use it for everything, for chosen apps, in rules or as a step in the chain.
+- **Mac, Windows and Linux: a DNS page** with the server, the latest requests and the ad blocker, and a way to open sites that a network blocks by name.
+- **The internet speed in the menu bar of the Mac, and in the tray of Windows and Linux**, with a VPN or without. It can be turned off in Settings.
 - **Android: open a connection from a file**, and duplicate one from its page.
 
 ### Better

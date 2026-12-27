@@ -17,6 +17,9 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
 import java.io.IOException
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
 import java.nio.file.Files
 import java.util.concurrent.TimeUnit
 
@@ -38,6 +41,34 @@ class SystemTest {
         assertEquals("a,b %", Programs.decode("a%2Cb %25"))
         assertEquals(AppMeter.OWN, Programs.appOf("/opt/tunely/lib/app/resources/xray", listOf("/opt/tunely/")))
         assertEquals(AppMeter.SYSTEM, Programs.appOf(if (Os.windows) "c:/windows/System32/svchost.exe" else "/usr/lib/systemd/systemd-resolved", emptyList()))
+    }
+
+    @Test fun findsTheProgramBehindAConnection() {
+        val lines = """
+              sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode
+               0: 0100007F:0438 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1000        0 11 1 0 100 0 0 10 0
+               1: 0A01A8C0:C001 08080808:01BB 01 00000000:00000000 00:00000000 00000000  1000        0 12 1 0 20 4 30 10 -1
+               2: 0100007F:C001 0100007F:0438 01 00000000:00000000 00:00000000 00000000  1000        0 13 1 0 20 4 30 10 -1
+               3: 0100007F:0438 0100007F:C001 01 00000000:00000000 00:00000000 00000000  1000        0 14 1 0 20 4 30 10 -1
+               4: 0000000000000000FFFF00000100007F:C002 0000000000000000FFFF00000100007F:0438 01 00000000:00000000 00:00000000 00000000  1000        0 15 1 0
+        """.trimIndent().lines()
+        assertEquals(listOf(13L, 15L, null), listOf(0xC001, 0xC002, 0xC003).map { Programs.socketAt(it, lines.asSequence()) })
+
+        // Another program, which connects and waits for an answer.
+        ServerSocket(0, 5, InetAddress.getByName("127.0.0.1")).use { server ->
+            server.soTimeout = 20_000
+            val curl = ProcessBuilder("curl", "-s", "-m", "30", "--noproxy", "127.0.0.1", "http://127.0.0.1:${server.localPort}/").start()
+            try {
+                server.accept().use { s ->
+                    val path = Programs.behind(s.port)
+                    assertTrue("$path", path != null && path.substringAfterLast('/').removeSuffix(".exe") == "curl" && Os.isApp(path) && '\\' !in path)
+                }
+            } finally {
+                curl.destroyForcibly()
+            }
+            // Tunely itself is nobody to ask about.
+            Socket("127.0.0.1", server.localPort).use { assertNull(Programs.behind(it.localPort)) }
+        }
     }
 
     @Test fun theHelperTakesOnlyWhatItKnows() {
