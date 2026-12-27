@@ -79,7 +79,7 @@ For development, with a JDK 21 and `git submodule update --init --recursive`:
 ./gradlew :mac:dmg           # on a Mac only
 ```
 
-The **Mac app** workflow does the same and keeps the dmg on the run's page. Such a test build is called `test-31`, after the run. Releases come from the **Android CI** workflow, which puts the dmg next to the APK, with the same version ([how](../README.md#build-it-yourself)).
+The **Mac app** workflow does the same and keeps the dmg on the run's page. Such a test build is called `test-31`, after the run. Releases come from the **Android CI** workflow, which puts the dmg next to the APK, with the same version ([how](../docs/development.md#release-a-version)).
 
 The app isn't signed with an Apple developer account, so after copying Tunely to Applications, allow it once:
 
