@@ -39,6 +39,7 @@ object PinnedNetworks {
     fun init(ctx: Context) {
         cm = ctx.getSystemService(ConnectivityManager::class.java)
         Net.pinned = { net -> slot(net)?.port() ?: -1 }
+        Net.missing = ::missing
     }
 
     private fun slot(net: NetPin): Slot? = when (net) {

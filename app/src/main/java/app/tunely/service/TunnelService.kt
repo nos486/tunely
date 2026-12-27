@@ -36,10 +36,12 @@ import app.tunely.data.Used
 import app.tunely.geo.AdBlock
 import app.tunely.ssh.formatBytes
 import app.tunely.ui.MainActivity
+import app.tunely.ui.tunnelsLine
 import app.tunely.vpn.AppRouter
 import app.tunely.vpn.PinnedNetworks
 import app.tunely.vpn.ProxyDoors
 import app.tunely.vpn.Requests
+import app.tunely.vpn.SharedProxy
 import app.tunely.vpn.VpnBridge
 import app.tunely.xray.freePort
 import kotlinx.coroutines.CoroutineScope
@@ -71,6 +73,8 @@ class TunnelService : Service() {
         const val ACTION_OFF = "app.tunely.OFF"
         /** Makes the firewall do what the settings say; see [VpnBridge.syncWall]. */
         const val ACTION_WALL = "app.tunely.WALL"
+        /** Keeps up the ports and reverse tunnels that are on; see [PortTunnels]. */
+        const val ACTION_PORTS = "app.tunely.PORTS"
         /** Shows the internet speed, or stops doing so, as the settings say; see [SpeedMeter]. */
         const val ACTION_METER = "app.tunely.METER"
         const val EXTRA_ID = "id"
@@ -131,6 +135,17 @@ class TunnelService : Service() {
             VpnBridge.state.collect { updateNotification() }
         }
         scope.launch { ProxyDoors.watch() }
+        scope.launch { SharedProxy.watch() }
+        // They start with the first of these. Before that, the networks they may be kept to are asked for.
+        scope.launch { PortTunnels.watch(scope) { main.post(::holdNets) } }
+        scope.launch {
+            Store.vault.map { it.wantedTunnels.isNotEmpty() to it.tunnelNets }.distinctUntilChanged().drop(1).collect {
+                main.post {
+                    holdNets()
+                    adapt()
+                }
+            }
+        }
         scope.launch {
             combine(SpeedMeter.on, screenOn) { on, screen -> on && screen }.distinctUntilChanged()
                 .collectLatest { if (it) SpeedMeter.watch() }
@@ -240,9 +255,9 @@ class TunnelService : Service() {
             runners.clear()
             ports.clear()
             nets.clear()
-            PinnedNetworks.hold(emptySet())
+            holdNets()
         }
-        if (runners.isNotEmpty() || walled) return false
+        if (runners.isNotEmpty() || walled || Store.vault.value.wantedTunnels.isNotEmpty()) return false
         if (SpeedMeter.wanted(this)) {
             updateNotification()
             return false
@@ -271,6 +286,9 @@ class TunnelService : Service() {
     }
 
     private val main = Handler(Looper.getMainLooper())
+
+    /** Keeps on what the connections and the reverse tunnels may only use. */
+    private fun holdNets() = PinnedNetworks.hold(nets.values.toSet() + Store.vault.value.tunnelNets)
 
     /** Each running connection's own port, kept while it stays in the chain (restarts reuse it). Other programs come in through [ProxyDoors]. */
     private val ports = ConcurrentHashMap<String, Int>()
@@ -329,7 +347,7 @@ class TunnelService : Service() {
         chain.forEach { nets[it.id] = Store.vault.value.netOf(it.id) }
         (forApps - gaveUp).forEach { nets[it] = Store.vault.value.netOf(it) }
         copies.forEach { c -> c.path.forEach { nets[NetCopy.key(it, c.net)] = c.net } }
-        PinnedNetworks.hold(nets.values.toSet())
+        holdNets()
 
         val first = chain.firstOrNull()?.let { Store.profile(it.id) }
         var below = first?.let(::portBelow) ?: 0
@@ -409,6 +427,7 @@ class TunnelService : Service() {
                     lostSinceLast = false
                     LogBus.i(null, "Network changed, reconnecting tunnels")
                     runners.forEach { (key, r) -> if ((nets[key] ?: NetPin.ANY) == NetPin.ANY) r.kick() }
+                    PortTunnels.kick()
                 }
             }
 
@@ -433,7 +452,10 @@ class TunnelService : Service() {
             }
         }
         runCatching { cm.registerDefaultNetworkCallback(cb); netCallback = cb }
-        PinnedNetworks.onChange = { net -> runners.forEach { (key, r) -> if (nets[key] == net) r.kick() } }
+        PinnedNetworks.onChange = { net ->
+            runners.forEach { (key, r) -> if (nets[key] == net) r.kick() }
+            PortTunnels.kick(net)
+        }
     }
 
     private val screenOn = MutableStateFlow(true)
@@ -493,17 +515,18 @@ class TunnelService : Service() {
         val guard = Store.vault.value.takeIf { active.isEmpty() && it.on }?.appRoutes
         val ads = AdBlock.on
 
+        val tunnels = tunnelsLine(Store.vault.value, statuses)
         val title = when {
             guard != null -> "Firewall is on"
-            active.isEmpty() -> "Tunely"
+            active.isEmpty() -> if (Store.vault.value.wantedTunnels.isEmpty()) "Tunely" else tunnels.ifEmpty { "Ports are open" }
             active.size == 1 -> active[0].displayName
             else -> "Chain: $up of ${active.size} up"
         }
         val text = when {
-            guard != null -> listOf(guard.firewallSummary, if (ads) "Ad blocker on" else "", forSome(statuses) ?: "No connection").filter { it.isNotEmpty() }.joinToString(" · ")
+            guard != null -> listOf(guard.firewallSummary, if (ads) "Ad blocker on" else "", forSome(statuses) ?: tunnels.ifEmpty { "No connection" }).filter { it.isNotEmpty() }.joinToString(" · ")
             active.isEmpty() -> "VPN not connected"
-            active.size == 1 -> describe(statuses[active[0].id], active[0].forwards.count { it.enabled }) +
-                if (VpnBridge.state.value.up) " · VPN on" else if (!Store.vault.value.on) " · proxy only" else ""
+            active.size == 1 -> describe(statuses[active[0].id]) +
+                (if (VpnBridge.state.value.up) " · VPN on" else if (!Store.vault.value.on) " · proxy only" else "") + if (tunnels.isEmpty()) "" else " · $tunnels"
             else -> active.joinToString(" → ") { "${it.displayName} (${short(statuses[it.id])})" }
         }
 
@@ -567,8 +590,8 @@ class TunnelService : Service() {
         else -> "off"
     }
 
-    private fun describe(st: TunnelStatus?, forwards: Int): String = when (st?.phase) {
-        Phase.CONNECTED -> "Connected · $forwards forward" + if (forwards == 1) "" else "s"
+    private fun describe(st: TunnelStatus?): String = when (st?.phase) {
+        Phase.CONNECTED -> "Connected"
         Phase.CONNECTING -> "Connecting…"
         Phase.RECONNECTING -> if (st.message.isNotEmpty()) st.message else "Reconnecting" + if (st.lastError.isNotBlank()) " · ${st.lastError}" else ""
         Phase.ERROR -> st.message

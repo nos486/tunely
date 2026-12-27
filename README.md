@@ -58,6 +58,7 @@ These links always have the newest version, and Tunely updates itself from **Set
 - **Firewall.** Block an app, keep it to the VPN, or on Android to Wi-Fi or mobile data only. It works with a VPN or without one, and can stop newly installed apps until you decide.
 - **Live requests.** See where every app connects, as it happens. Turn any request into a filter that blocks it, allows it or sends it another way.
 - **VPN.** V2Ray, WireGuard, OpenVPN, SSH, SOCKS5, AnyConnect, IKEv2, L2TP and SSTP in one app. Stack them, so that one tunnel runs inside another.
+- **Proxy.** Share the VPN with devices on your hotspot or local network, and keep reverse SSH tunnels up, even without the VPN and after the phone restarts.
 - **A way for each app and site.** One app through one server, another through a second, a banking app straight out. Iranian sites skip the VPN from the start, and other countries and services can too.
 - **DNS.** Your own servers over DoH, DoT or plain DNS, a list of the names that were looked up, and a way to open sites that a network blocks by name.
 - **Ad blocker.** Stops ads and trackers in all apps, with a VPN or without one.

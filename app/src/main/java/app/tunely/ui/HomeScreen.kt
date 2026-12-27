@@ -51,6 +51,7 @@ import app.tunely.ssh.formatBytes
 import app.tunely.vpn.PhoneUsage
 import app.tunely.vpn.UsageAccess
 import app.tunely.vpn.ProxyDoors
+import app.tunely.vpn.SharedProxy
 import app.tunely.vpn.VpnBridge
 import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
@@ -79,6 +80,7 @@ fun HomeScreen(
     onLogs: () -> Unit,
     onProfile: (String?) -> Unit,
     onFirewall: () -> Unit,
+    onProxy: () -> Unit,
 ) {
     val ctx = LocalContext.current
     val vault by Store.vault.collectAsState()
@@ -125,6 +127,7 @@ fun HomeScreen(
                 Icon(painterResource(R.drawable.ic_stat_tunnel), null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 6.dp).size(22.dp))
             }) {
                 IconAction(TnIcons.Logs, "Logs", onLogs)
+                IconAction(TnIcons.Settings, "Settings", onSettings)
                 ProfileButton(onProfile)
             }
         },
@@ -136,7 +139,7 @@ fun HomeScreen(
         ) {
             item(key = "hero") {
                 Column(verticalArrangement = Arrangement.spacedBy(Ds.gapXl)) {
-                    HomeHeader(top, vault, statuses, state, now, onChoose = { choosing = true }, onAdd = onConnections, onFirewall = onFirewall) {
+                    HomeHeader(top, vault, statuses, state, now, onChoose = { choosing = true }, onAdd = onConnections, onFirewall = onFirewall, onProxy = onProxy) {
                         if (on) TunnelService.send(ctx, TunnelService.ACTION_STOP_ALL) else run(vault.plan)
                     }
                     FirewallProblem(vault)
@@ -153,8 +156,9 @@ fun HomeScreen(
                 val routes = vault.appRoutes
                 // The rules of the firewall hold already, so the graph shows what is, not what would be.
                 val holds = vault.on && vpn.walled && !otherVpn && !vault.leads && (routes.vpnOnly.isNotEmpty() || routes.kept.isNotEmpty())
-                val lanes = remember(vault, used, last, opened, holds) {
-                    if (holds) lanesOfWall(vault, used, last, opened) else lanesOf(vault, used, last, opened, split = true, gates = true)
+                val shared by SharedProxy.state.collectAsState()
+                val lanes = remember(vault, used, last, opened, holds, shared.devices) {
+                    if (holds) lanesOfWall(vault, used, last, opened) else lanesOf(vault, used, last, opened, split = true, gates = true).withShared(if (on) shared.devices else 0)
                 }
                 val nets = rememberNetworks()
                 val speeds = usageSpeeds()
@@ -187,6 +191,7 @@ fun HomeScreen(
                             LaneKind.VPN -> pick(SiteRules.VPN)
                             // No app can be sent there from here: each one is pointed at it in its own settings.
                             LaneKind.PROXY -> onDetails(lane.profile!!.id)
+                            LaneKind.SHARED -> onProxy()
                         }
                     }
                     fun openGate(rule: GateRule) = onPickApps(

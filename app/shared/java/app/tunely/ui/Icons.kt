@@ -144,6 +144,14 @@ object TnIcons {
         }
     }
 
+    /** Proxy and reverse tunnels: an arrow there and one back. */
+    val Proxy by lazy {
+        icon("proxy") {
+            line(4f, 8f, 17f, 8f); poly(13.5f, 4.5f, 17f, 8f, 13.5f, 11.5f)
+            line(20f, 16f, 7f, 16f); poly(10.5f, 12.5f, 7f, 16f, 10.5f, 19.5f)
+        }
+    }
+
     /** Rules: a way that splits in two. */
     val Route by lazy {
         icon("route") {

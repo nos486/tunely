@@ -24,6 +24,7 @@ Paths are under `core/src/main/java/app/tunely/` or, marked *app*, under `app/sr
 | Internet speed | *app* `service/SpeedMeter.kt` | The phone's speed and today's use, from the system's own counts, in the notification. Looks only while the screen is on |
 | Another app's VPN | *app* `vpn/OtherVpn.kt`, `ui/OtherVpnUi.kt` | Notices it, narrows down whose it can be, and takes its place. Android tells when a VPN comes or goes, and it only listens while **Home** is on the screen |
 | Keeping connections up | `service/TunnelRunner.kt`, *app* `service/TunnelService.kt` | Runs the chain, watches each connection and reconnects it |
+| Ports and sharing | `service/PortTunnels.kt`, `vpn/SharedProxy.kt` | Keeps reverse tunnels and ports up beside the VPN, and opens its proxy to the local network |
 | Protocols | `service/Link.kt`, `ssh/`, `xray/`, *app* `keyhan/` | One `Link` for each kind of connection |
 | VPN protocols | `openvpn/`, `wireguard/`, `anyconnect/`, `ikev2/`, `l2tp/`, `sstp/`, with `ipsec/` and `ppp/` | Written in Kotlin. Each one is a `PacketClient` that signs in and carries IP packets |
 | Packets to SOCKS5 | `tunnel/PacketLink.kt`, `tunnel/Transport.kt`, `jni/netstack` | Gives those protocols a local proxy, and takes them to their server directly or through the connection below |

@@ -20,11 +20,14 @@ import app.tunely.data.AppRoutes
 import app.tunely.data.DnsSettings
 import app.tunely.data.ExitIp
 import app.tunely.data.Filter
+import app.tunely.data.Forward
+import app.tunely.data.ForwardType
 import app.tunely.data.KeyhanLogin
 import app.tunely.data.KeyhanServer
 import app.tunely.data.Kind
 import app.tunely.data.LogBus
 import app.tunely.data.OwnRule
+import app.tunely.data.PortTunnel
 import app.tunely.data.Profile
 import app.tunely.data.Protocol
 import app.tunely.data.RouteProfile
@@ -57,12 +60,16 @@ import app.tunely.mac.ui.RequestSheetContent
 import app.tunely.mac.ui.SheetCard
 import app.tunely.mac.ui.Span
 import app.tunely.mac.ui.Status
+import app.tunely.service.ForwardStatus
 import app.tunely.service.Phase
 import app.tunely.service.TunnelHub
+import app.tunely.service.TunnelStatus
 import app.tunely.ui.DnsPart
+import app.tunely.ui.PortForm
 import app.tunely.ui.Traffic
 import app.tunely.vpn.NameLog
 import app.tunely.vpn.Requests
+import app.tunely.vpn.SharedProxy
 import java.awt.Color
 import java.awt.image.BufferedImage
 import java.io.File
@@ -71,6 +78,7 @@ import java.time.LocalDate
 import javax.swing.SwingUtilities
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.serialization.json.Json
 import org.jetbrains.skia.EncodedImageFormat
 import org.junit.Assert.assertEquals
@@ -115,6 +123,18 @@ class ScreensTest {
             TunnelHub.status.value.mapValues { (_, s) -> s.copy(sent = s.sent + i * i * 900L, received = s.received + (i * 80_000L) + (i % 9) * (i % 7) * 60_000L) },
             now = System.currentTimeMillis() - (60 - i) * 1000,
         )
+
+        // Ports and reverse tunnels, beside the VPN.
+        val ports = listOf(
+            PortTunnel("port", list[0].id, Forward("port", ForwardType.REMOTE, "0.0.0.0", 8080), on = true),
+            PortTunnel("socks", list[0].id, Forward("socks", ForwardType.REMOTE_SOCKS, "127.0.0.1", 1080), on = true),
+            PortTunnel("db", list[0].id, Forward("db", ForwardType.LOCAL, "127.0.0.1", 5432, "10.0.0.8", 5432), on = true, name = "Company database"),
+        )
+        ports.forEachIndexed { i, t ->
+            Store.putTunnel(t)
+            val since = System.currentTimeMillis() - (i + 1) * 5_000_000L
+            TunnelHub.update(t.key) { TunnelStatus(Phase.CONNECTED, since = since, forwards = mapOf(t.forward.id to ForwardStatus(true, ""))) }
+        }
 
         val start = System.currentTimeMillis()
         Usage.report(emptyMap(), now = start)
@@ -165,6 +185,19 @@ class ScreensTest {
         for ((name, way) in listOf("pick-vpn" to SiteRules.VPN, "pick-own" to list[0].id)) draw(File(out, "$name.png")) { Look(2) { PickAppsSheet(way, Actions(tunnels)) {} } }
         Store.setTheme(1)
         for (span in Span.entries) draw(File(out, "reports-${span.name.lowercase()}.png")) { App(host, tunnels, first = Page.REPORTS, span = span) }
+        // The local network has the proxy too.
+        Store.setShareProxy(true)
+        showShared(SharedProxy.State(listOf("192.168.1.20"), 2))
+        for (mode in 1..2) {
+            Store.setTheme(mode)
+            draw(File(out, "proxy-$mode.png"), 900) { App(host, tunnels, first = Page.PROXY) }
+            draw(File(out, "proxy-new-$mode.png"), 1100) { App(host, tunnels, first = Page.PROXY, over = Over.Port(PortForm.new(Store.vault.value, true))) }
+        }
+        draw(File(out, "proxy-main.png")) { App(host, tunnels, first = Page.PROXY, over = Over.MainProxy) }
+        draw(File(out, "proxy-local.png"), 1000) { App(host, tunnels, first = Page.PROXY, over = Over.Port(ports[2])) }
+        draw(File(out, "home-shared.png"), 1000, 1240) { App(host, tunnels) }
+        showShared(SharedProxy.State())
+        Store.setShareProxy(false)
         // The firewall, with requests as they come.
         Store.setFirewall(true)
         Store.setWatchAll(true)
@@ -275,6 +308,12 @@ class ScreensTest {
         draw(File(out, "home-empty.png")) { App(host, tunnels) }
         draw(File(out, "firewall-off.png")) { App(host, tunnels, first = Page.FIREWALL) }
         host.close()
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun showShared(state: SharedProxy.State) {
+        val field = SharedProxy::class.java.getDeclaredField("_state").apply { isAccessible = true }
+        (field.get(SharedProxy) as MutableStateFlow<SharedProxy.State>).value = state
     }
 
     /** In the thread that also draws the real window: Compose is not made for two. */

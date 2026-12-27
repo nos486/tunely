@@ -8,7 +8,7 @@ Everything Tunely does, in detail. For what it is and how to install it, see the
 
 The same on every system:
 
-- **The VPN alone is a proxy.** While it is connected, other apps can use it at `127.0.0.1:1080` or `127.0.0.1:8080`, each for SOCKS5 and HTTP. Both ports can be changed in **Settings**. A connection with a port of its own (**Advanced settings**) is reached there instead. Home says **Proxy only** then, and has a button that turns the firewall on.
+- **The VPN alone is a proxy.** While it is connected, other apps can use it at `127.0.0.1:1080` or `127.0.0.1:8080`, each for SOCKS5 and HTTP. Both ports can be changed on the **Proxy** page. A connection with a port of its own (**Advanced settings**) is reached there instead. Home says **Proxy only** then, and has a button that turns the firewall on.
 - **The firewall leads everybody into it.** While it is on, the system's own VPN is up and takes the traffic of all apps, and you choose who goes through the VPN, who goes direct and who is blocked. To connect, disconnect or switch happens inside it: the system's VPN doesn't end, and nothing goes around it while a connection is starting.
 - Apps that the firewall blocks are refused at the proxy ports as well. Each connection also has a port for Tunely itself, a random one that changes with each start.
 
@@ -45,22 +45,29 @@ A server whose certificate isn't signed by a known authority works once you acce
 
 Tunely can also make an Ed25519 key on the phone, with the public key ready to copy into `authorized_keys`.
 
-### SSH port forwarding, in four directions
-| Forward | Like | What it does |
-| --- | --- | --- |
-| **Server → phone** | `ssh -R` | A port on the server, such as 8080, stays open and reaches the phone |
-| **Phone → server** | `ssh -L` | A port on the phone reaches something next to the server |
-| **SOCKS5 on server** | `ssh -R 1080` | The server's clients exit through the phone's network |
-| **SOCKS5 on phone** | `ssh -D` | The phone's apps exit through the server |
+### Ports and reverse tunnels
+They are on the **Proxy** page, each with a switch of its own, and go through one of your SSH servers.
 
-Forwards that listen on the server need a small change there: see [Server setup](#server-setup).
+| On the page | Like | What it does |
+| --- | --- | --- |
+| **Reverse tunnel, a port** | `ssh -R` | A port on the server, such as 8080, leads to your device or to something near it |
+| **Reverse tunnel, a proxy** | `ssh -R 1080` | Programs on the server go out through your device's internet, or through its VPN |
+| **Port on this phone, a port** | `ssh -L` | A port on your device reaches something that the server can reach, such as a web panel |
+| **Port on this phone, a proxy** | `ssh -D` | Programs on your device go out through the server |
+
+- They have a connection of their own to the server, so they run without the VPN, and stay up while you connect, switch or stop it. **Through the VPN** makes one wait for the VPN instead.
+- **Always on** starts it again by itself: after the phone restarts, and on a computer once Tunely opens. A lost connection is made again within seconds of the network being back.
+- A port that everyone can reach on the server needs a small change there: see [Server setup](#server-setup).
+
+### Share the VPN with devices nearby
+**Share with the hotspot** on the **Proxy** page (on a computer, **Share on the local network**) lets phones, TVs and consoles use the VPN through your device's proxy. The page shows the address to enter in the other device's Wi-Fi settings, and how many devices use it now. It has no password, so everyone on that network can use it. On a phone it is open to the hotspot only, not to the Wi-Fi that the phone is on.
 
 ## The chain
 
 A connection can go through others. For example: SSH, then V2Ray A through the SSH server, then V2Ray B through V2Ray A. The last one is where the traffic comes out.
 
 ### How the chain behaves
-- **Connections → Order** shows the chain. Drag its connections into another order, and add or take one out.
+- **VPN → VPN through VPN** shows the chain. Drag its connections into another order, and add or take one out.
 - Stopping a connection stops the ones on top of it.
 - After a reboot the chain comes back up to the first connection without "Start on boot".
 - The start/stop button on the home screen stops everything, or starts the last session again exactly as it was: same connections in the same order.
@@ -214,7 +221,7 @@ Choose the `.usf` licence file, type its password, and connect. Codes the server
 
 ## Server setup
 
-You only need this for SSH forwards that listen on the server. By default `sshd` opens them on the server's localhost only. In `/etc/ssh/sshd_config`:
+You only need this for reverse tunnels that others can reach on the server. By default `sshd` opens them on the server's localhost only. In `/etc/ssh/sshd_config`:
 
 ```
 GatewayPorts clientspecified

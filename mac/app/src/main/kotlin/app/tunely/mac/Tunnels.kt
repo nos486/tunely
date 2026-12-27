@@ -5,10 +5,12 @@ import app.tunely.data.LogBus
 import app.tunely.data.Profile
 import app.tunely.data.Store
 import app.tunely.geo.AdBlock
+import app.tunely.service.PortTunnels
 import app.tunely.service.TunnelRunner
 import app.tunely.vpn.DnsResolver
 import app.tunely.vpn.ProxyDoors
 import app.tunely.vpn.Requests
+import app.tunely.vpn.SharedProxy
 import app.tunely.xray.freePort
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -40,6 +42,11 @@ class Tunnels(private val host: MacHost, private val scope: CoroutineScope = Cor
     init {
         scope.launch(one) { watchNetwork() }
         scope.launch(Dispatchers.IO) { ProxyDoors.watch() }
+        scope.launch(Dispatchers.IO) { SharedProxy.watch() }
+        // Tunely's own connections must not come back into the VPN.
+        scope.launch(Dispatchers.IO) { PortTunnels.watch(scope) { host.openWayOut() } }
+        // The way out ends with the last of them.
+        scope.launch(one) { Store.vault.map { it.wantedTunnels.isNotEmpty() }.distinctUntilChanged().drop(1).collect { sync() } }
         // Not on [one]: a look waits a while when nothing gets through.
         scope.launch(Dispatchers.IO) {
             while (true) {
@@ -57,7 +64,7 @@ class Tunnels(private val host: MacHost, private val scope: CoroutineScope = Cor
             // What filters say is looked up for each connection, so nothing has to start again for that.
             Store.vault.map { listOf(it.bypassLan, it.ipv6, it.dns, it.effectiveDns, it.privateInVpn, it.appRoutes.copy(filters = emptyMap()), it.on, it.ads.on) }.distinctUntilChanged().drop(1).collect {
                 DnsResolver.clearCache()
-                if (runners.isNotEmpty() || host.wallWanted) host.openWayOut()
+                if (inUse || host.wallWanted) host.openWayOut()
                 host.refreshVpn(cut = true)
                 sync()
             }
@@ -161,6 +168,7 @@ class Tunnels(private val host: MacHost, private val scope: CoroutineScope = Cor
     /** The program ends: closes everything but remembers the chain as running. */
     fun close() = synchronized(runners) {
         host.ends()
+        PortTunnels.stopAll()
         runners.values.toList().asReversed().forEach { it.stop() }
         runners.clear()
     }
@@ -187,7 +195,7 @@ class Tunnels(private val host: MacHost, private val scope: CoroutineScope = Cor
         // For apps that may only use the VPN while it is off, one through the other.
         val alone = if (host.wholeMac.value) vault.alone.map { it.id }.takeIf { ids -> ids.all { id -> Store.profile(id)?.let(::supported) == true } }.orEmpty() else emptyList()
         if (forRules.isEmpty() && alone.isEmpty()) gaveUp.clear()
-        if (running.isNotEmpty() || forRules.isNotEmpty() || alone.isNotEmpty() || host.wallWanted) host.openWayOut()
+        if (vault.wantedTunnels.isNotEmpty() || running.isNotEmpty() || forRules.isNotEmpty() || alone.isNotEmpty() || host.wallWanted) host.openWayOut()
         val beside = forRules + alone
         // One that ran for a rule and is started by the user has to start again: it may go another way.
         runners.keys.filter { id -> (id !in running && id !in beside - gaveUp) || (id in extras && id !in beside) }.forEach { id ->
@@ -213,8 +221,11 @@ class Tunnels(private val host: MacHost, private val scope: CoroutineScope = Cor
         }
         val top = vault.chain.lastOrNull()?.takeIf { it.vpn }?.let { Store.profile(it.id) }
         host.follow(top, top?.let(::portOf) ?: 0)
-        if (runners.isEmpty() && !host.wallWanted) host.closeWayOut()
+        if (!inUse && !host.wallWanted) host.closeWayOut()
     }
+
+    /** Something needs the way out beside the VPN. */
+    private val inUse: Boolean get() = runners.isNotEmpty() || Store.vault.value.wantedTunnels.isNotEmpty()
 
     private fun portOf(p: Profile): Int = ports.getOrPut(p.id) { freePort() }
 
@@ -240,12 +251,13 @@ class Tunnels(private val host: MacHost, private val scope: CoroutineScope = Cor
             host.checkVpn()
             host.checkWayOut()
             runCatching { host.newApps.look() }
-            if (now.isNotEmpty() && (now != before || slept) && (runners.isNotEmpty() || host.wall.value.up)) {
-                if (runners.isNotEmpty()) LogBus.i(null, if (slept) "This ${Os.DEVICE} was asleep, reconnecting" else "Network changed, reconnecting")
+            if (now.isNotEmpty() && (now != before || slept) && (inUse || host.wall.value.up)) {
+                if (inUse) LogBus.i(null, if (slept) "This ${Os.DEVICE} was asleep, reconnecting" else "Network changed, reconnecting")
                 host.openWayOut()
                 // It may lead out over another network card now.
                 host.refreshVpn()
                 runners.values.forEach { it.kick() }
+                PortTunnels.kick()
             }
             if (now.isNotEmpty()) before = now
         }

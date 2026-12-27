@@ -32,9 +32,14 @@ data class Forward(
     val targetHost: String = "127.0.0.1",
     val targetPort: Int = 8080,
     val enabled: Boolean = true,
+    /** REMOTE_SOCKS: the traffic exits through the VPN's connection, and nowhere while there is none. */
+    val viaVpn: Boolean = false,
 ) {
     val listensOnServer: Boolean
         get() = type == ForwardType.REMOTE || type == ForwardType.REMOTE_SOCKS
+
+    /** Whoever reaches that machine can use it, not only programs on it. */
+    val open: Boolean get() = bindHost.trim() in ANYWHERE
 
     val hasTarget: Boolean
         get() = type == ForwardType.REMOTE || type == ForwardType.LOCAL
@@ -65,6 +70,31 @@ data class Forward(
     }
 }
 
+/**
+ * A port on this device or on a server, or a proxy there, that runs by itself: it has a login of its own to the
+ * SSH server [server], whether or not that is also the VPN. See [app.tunely.service.PortTunnels].
+ */
+@Serializable
+data class PortTunnel(
+    val id: String = newId(),
+    /** The id of a saved SSH connection. */
+    val server: String = "",
+    val forward: Forward = Forward(),
+    val on: Boolean = false,
+    /** Comes back by itself after a restart of the device. */
+    val always: Boolean = true,
+    /** Reaches the server through the VPN's connection, and waits while there is none. */
+    val viaVpn: Boolean = false,
+    /** Optional. Without it, it goes by the name of the server. */
+    val name: String = "",
+) {
+    /** A reverse tunnel: the port is on the server. */
+    val reverse: Boolean get() = forward.listensOnServer
+
+    /** What it is known by in [app.tunely.service.TunnelHub]. */
+    val key: String get() = "tunnel@$id"
+}
+
 /** Which of the phone's networks may be used: whatever there is, or only one kind and nothing without it. Android only. */
 @Serializable
 enum class NetPin { ANY, WIFI, MOBILE }
@@ -91,6 +121,7 @@ data class Profile(
     val keyLabel: String = "",
     /** Saved profiles used as jump hosts, in order (like ssh -J a,b). */
     val jumpIds: List<String> = emptyList(),
+    /** Only in links and in files of old versions: saved ones are [Vault.tunnels]. */
     val forwards: List<Forward> = emptyList(),
     val autoStart: Boolean = true,
     val keepAliveSec: Int = KEEP_ALIVE_SEC,
@@ -239,6 +270,9 @@ data class ProxyEntry(
     val via: String = "",
 )
 
+/** Every address of the machine. */
+private val ANYWHERE = setOf("0.0.0.0", "::", "*")
+
 @Serializable
 data class Vault(
     val profiles: List<Profile> = emptyList(),
@@ -308,7 +342,47 @@ data class Vault(
     val onNewApp: OnNewApp = OnNewApp.ASK,
     /** Where the VPN's connection takes the traffic of programs that are pointed at it, unless it has a port of its own. */
     val proxyPorts: ProxyPorts = ProxyPorts(),
+    /** Ports and proxies here and on SSH servers, which run apart from the VPN. */
+    val tunnels: List<PortTunnel> = emptyList(),
+    /** Devices on this one's hotspot, or on a computer's local network, may use [proxyPorts]; see [app.tunely.vpn.SharedProxy]. */
+    val shareProxy: Boolean = false,
 ) {
+    /** The [tunnels] that should be up now. */
+    val wantedTunnels: List<PortTunnel> get() = tunnels.filter { t -> t.on && profiles.any { it.id == t.server && it.isSsh } }
+
+    /** The networks that [wantedTunnels] are kept to. */
+    val tunnelNets: Set<NetPin>
+        get() = wantedTunnels.filter { !it.viaVpn }.mapNotNull { t -> profiles.firstOrNull { it.id == t.server }?.net }.toSet() - NetPin.ANY
+
+    /**
+     * Ports used to belong to a connection, and were open while it ran. Each becomes one of the [tunnels], on if it
+     * was open just now. Also for connections that come from a link.
+     */
+    fun withPortsApart(): Vault {
+        if (profiles.none { it.forwards.isNotEmpty() }) return this
+        val known = tunnels.mapTo(HashSet()) { it.id }
+        val new = profiles.flatMap { p ->
+            p.forwards.map { f -> PortTunnel(if (known.add(f.id)) f.id else newId().also(known::add), p.id, f.copy(enabled = true), on = f.enabled && p.id in running, always = p.autoStart) }
+        }
+        return copy(profiles = profiles.map { if (it.forwards.isEmpty()) it else it.copy(forwards = emptyList()) }, tunnels = tunnels + new)
+    }
+
+    /** What keeps [t] from being saved, or null. */
+    fun problemOf(t: PortTunnel): String? {
+        val f = t.forward
+        fun meets(a: String, b: String) = a == b || a in ANYWHERE || b in ANYWHERE
+        val same = tunnels.filter { o -> o.id != t.id && o.reverse == t.reverse && o.forward.bindPort == f.bindPort && (!t.reverse || o.server == t.server) && meets(o.forward.bindHost, f.bindHost) }
+        return when {
+            profiles.none { it.id == t.server && it.isSsh } -> "Choose an SSH server"
+            f.bindPort !in 1..65535 || f.hasTarget && f.targetPort !in 1..65535 -> "Ports are numbers from 1 to 65535"
+            f.bindHost.isBlank() -> "Enter the address to listen on"
+            f.hasTarget && f.targetHost.isBlank() -> "Enter where it leads"
+            same.isNotEmpty() -> "Another one already uses port ${f.bindPort}" + if (t.reverse) " of this server" else ""
+            !t.reverse && (f.bindPort == proxyPorts.socks || f.bindPort == proxyPorts.http) -> "Port ${f.bindPort} is the main proxy's. Choose another one"
+            else -> null
+        }
+    }
+
     /**
      * The firewall is on: it holds ([AppRoutes.blocked] and [AppRoutes.kept]), whether or not a connection
      * runs. The system's VPN is up for exactly that time. Connections come and go inside it without a word to

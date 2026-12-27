@@ -4,6 +4,7 @@ import app.tunely.data.Profile
 import app.tunely.service.Link
 import java.io.File
 import java.io.InputStream
+import java.net.InterfaceAddress
 import java.net.Socket
 
 /**
@@ -54,6 +55,9 @@ interface Host {
      * system can't; throws if there is no answer.
      */
     fun systemDns(query: ByteArray): ByteArray? = null
+
+    /** This device's own addresses on the networks it may share its proxy with: a phone's hotspot, a computer's local network. The most likely one first. */
+    fun sharedAddresses(): List<InterfaceAddress> = emptyList()
 
     companion object {
         lateinit var current: Host

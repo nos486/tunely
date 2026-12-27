@@ -45,7 +45,7 @@ import java.text.DateFormat
 import java.util.Date
 
 @Composable
-fun DetailScreen(id: String, onBack: () -> Unit, onUsage: () -> Unit, onEdit: () -> Unit) {
+fun DetailScreen(id: String, onBack: () -> Unit, onProxy: () -> Unit, onUsage: () -> Unit, onEdit: () -> Unit) {
     val ctx = LocalContext.current
     val vault by Store.vault.collectAsState()
     val statuses by TunnelHub.status.collectAsState()
@@ -131,20 +131,16 @@ fun DetailScreen(id: String, onBack: () -> Unit, onUsage: () -> Unit, onEdit: ()
                 RouteChips(hops + p.displayName, okCount = if (running) st?.hopsOk ?: 0 else -1)
             }
 
-            if (p.forwards.isNotEmpty()) SectionCard("Forwards") {
-                p.forwards.forEach { f ->
-                    val fs = st?.forwards?.get(f.id)
-                    val (color, note) = when {
-                        !f.enabled -> StatusColors.Off to "Disabled"
-                        fs == null -> StatusColors.Off to if (st?.phase == Phase.CONNECTED) "Waiting" else "Not connected"
-                        fs.ok -> StatusColors.Good to fs.message
-                        else -> StatusColors.Bad to fs.message + " · retrying"
-                    }
+            val tunnels = vault.tunnels.filter { it.server == p.id }
+            if (tunnels.isNotEmpty()) SectionCard("Ports on this server", action = { GhostButton(onClick = onProxy) { Text("Open Proxy") } }) {
+                tunnels.forEach { t ->
+                    val state = portState(t, statuses, now, "phone")
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        StatusDot(color)
+                        StatusDot(portColor(state.mood))
                         Column(Modifier.weight(1f)) {
-                            Text(f.label(), fontFamily = Mono, fontSize = Ds.textMono)
-                            Text(note, fontSize = Ds.textMeta, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            val (from, to) = vault.endsOf(t, "phone")
+                            Text("$from → $to", fontFamily = Mono, fontSize = Ds.textMono)
+                            Muted(state.text)
                         }
                     }
                 }

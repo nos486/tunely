@@ -25,6 +25,9 @@ object Net {
     /** The SOCKS5 proxy on 127.0.0.1 that leads out over one kind of network only, or -1 where that can't be had. */
     @Volatile var pinned: (NetPin) -> Int = { -1 }
 
+    /** What to say while that network is not there, or null if it is. */
+    @Volatile var missing: (NetPin) -> String? = { null }
+
     /** The kind of network that the device uses by itself now, as last seen. [NetPin.ANY] if it is neither. */
     @Volatile var current: NetPin = NetPin.ANY
 

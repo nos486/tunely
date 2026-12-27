@@ -42,7 +42,7 @@ object Store {
         if (!file.exists()) return
         try {
             val text = Host.current.decrypt(file.readBytes()).decodeToString()
-            val v = migrate(json.decodeFromString(Vault.serializer(), text)).withIrSites().withFirewallChosen()
+            val v = migrate(json.decodeFromString(Vault.serializer(), text)).withIrSites().withFirewallChosen().withPortsApart()
             // Also for a licence saved before Keyhan had a switch.
             _vault.value = (if (v.keyhanOn) v else v.withKeyhan(false))
                 .let { if (it.dns.servers == DnsSettings.OLD_SERVERS) it.copy(dns = it.dns.copy(servers = DnsSettings.DEFAULT_SERVERS)) else it }
@@ -67,7 +67,7 @@ object Store {
     @Synchronized
     private fun save(next: Vault) {
         // Said from the start: "never chosen" is only how old files look. So is .ir in Iran's rule, which load() has seen to.
-        val v = next.copy(power = next.power ?: next.on, irSitesApart = true)
+        val v = next.copy(power = next.power ?: next.on, irSitesApart = true).withPortsApart()
         _vault.value = v
         val bytes = Host.current.encrypt(json.encodeToString(Vault.serializer(), v).encodeToByteArray())
         val tmp = File(file.path + ".tmp")
@@ -291,8 +291,45 @@ object Store {
             savedRoutes = v.savedRoutes.map { it.without(id) },
             exitIps = v.exitIps - id,
             paused = v.paused - id,
+            tunnels = v.tunnels.filter { it.server != id },
         ))
     }
+
+    // ---- Ports and reverse tunnels ----
+
+    /** Saves [t], new or changed. */
+    @Synchronized
+    fun putTunnel(t: PortTunnel) {
+        val v = _vault.value
+        save(v.copy(tunnels = if (v.tunnels.any { it.id == t.id }) v.tunnels.map { if (it.id == t.id) t else it } else v.tunnels + t))
+    }
+
+    @Synchronized
+    fun deleteTunnel(id: String) {
+        val v = _vault.value
+        save(v.copy(tunnels = v.tunnels.filter { it.id != id }))
+    }
+
+    @Synchronized
+    fun setTunnelOn(id: String, on: Boolean) {
+        val v = _vault.value
+        save(v.copy(tunnels = v.tunnels.map { if (it.id == id) it.copy(on = on) else it }))
+    }
+
+    /** After a restart: only those that are always on are still on. */
+    @Synchronized
+    fun bootTunnels() {
+        val v = _vault.value
+        if (v.tunnels.any { it.on && !it.always }) save(v.copy(tunnels = v.tunnels.map { if (it.always) it else it.copy(on = false) }))
+    }
+
+    /** See [Vault.shareProxy]. */
+    @Synchronized
+    fun setShareProxy(on: Boolean) = save(_vault.value.copy(shareProxy = on))
+
+    /** [p] with its ports in it, to go into a link. */
+    fun withPorts(p: Profile): Profile =
+        p.copy(forwards = _vault.value.tunnels.filter { it.server == p.id }.map { it.forward.copy(id = it.id, enabled = it.on) })
 
     @Synchronized
     fun setActive(id: String, active: Boolean) {
@@ -602,7 +639,7 @@ object Store {
     /** Profiles as JSON with passwords, keys, passphrases, V2Ray links and OpenVPN files removed. Keyhan licences are left out. */
     fun exportJson(): String = exportJson.encodeToString(
         ListSerializer(Profile.serializer()),
-        profiles.filterNot { it.isKeyhan }.map { it.copy(password = "", privateKey = "", passphrase = "", xrayLink = "", vpnConfig = "", psk = "", serverPath = "", active = false, subId = "") },
+        profiles.filterNot { it.isKeyhan }.map { withPorts(it).copy(password = "", privateKey = "", passphrase = "", xrayLink = "", vpnConfig = "", psk = "", serverPath = "", active = false, subId = "") },
     )
 
     /**

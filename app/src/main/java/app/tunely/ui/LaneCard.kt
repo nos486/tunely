@@ -51,6 +51,7 @@ fun LaneCard(lane: Lane, look: LaneLook, st: TunnelStatus?, exit: ExitIp?, place
                         when (lane.kind) {
                             LaneKind.DIRECT -> "Direct"
                             LaneKind.BLOCKED -> "Blocked"
+                            LaneKind.SHARED -> "Hotspot"
                             else -> lane.profile?.displayName.orEmpty()
                         },
                         Modifier.weight(1f, fill = false), fontWeight = FontWeight.Medium, fontSize = Ds.textName, maxLines = 1, overflow = TextOverflow.Ellipsis,

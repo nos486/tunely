@@ -144,6 +144,8 @@ android {
     testOptions.unitTests {
         isIncludeAndroidResources = true
         all {
+            // The log on GitHub says where in a test it went wrong.
+            it.testLogging.exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
             it.systemProperty("tunely.screens", layout.buildDirectory.dir("screens").get().asFile.path)
             // Robolectric fetches Android itself while the tests run. Maven Central often refuses GitHub's
             // machines ("429 Too Many Requests"), so it asks Google's copy of it.
