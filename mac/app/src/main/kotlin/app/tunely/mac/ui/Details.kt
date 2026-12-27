@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.tunely.data.Store
 import app.tunely.mac.MacHost
+import app.tunely.mac.Os
 import app.tunely.service.ConnectionTests
 import app.tunely.service.IpChecks
 import app.tunely.service.Phase
@@ -56,7 +57,7 @@ fun DetailsPage(id: String, host: MacHost, actions: Actions) {
         when {
             !runnable(p, host) -> Tag("Not in this build")
             runs -> {
-                if (!hasMac) Action("Use for this Mac", strong = true) { actions.start(p, system = true) }
+                if (!hasMac) Action("Use for this ${Os.DEVICE}", strong = true) { actions.start(p, system = true) }
                 Action("Stop", color = Status.Bad) { actions.tunnels.stop(id) }
             }
             else -> {
@@ -101,7 +102,7 @@ fun DetailsPage(id: String, host: MacHost, actions: Actions) {
             if (runs) add {
                 Setting(
                     "Its way",
-                    (listOf("This Mac") + path.map { it.displayName } + hops.map { "$it (jump host)" } + p.displayName + "Internet").joinToString("  →  ") +
+                    (listOf("This ${Os.DEVICE}") + path.map { it.displayName } + hops.map { "$it (jump host)" } + p.displayName + "Internet").joinToString("  →  ") +
                         if (above.isEmpty()) "" else "\n${above.joinToString(", ") { it.displayName }} ${if (above.size == 1) "goes" else "go"} through it, and ${if (above.size == 1) "stops" else "stop"} with it.",
                 ) {}
             }

@@ -22,6 +22,7 @@ import app.tunely.data.DnsRoute
 import app.tunely.data.DnsSettings
 import app.tunely.data.Profile
 import app.tunely.data.Store
+import app.tunely.mac.Os
 import app.tunely.vpn.DnsResolver
 import app.tunely.vpn.DnsUpstream
 import app.tunely.vpn.DnsWire
@@ -33,7 +34,7 @@ private val ways = listOf(
     Triple(DnsRoute.REMOTE, "At the other end", "The last server on the way looks names up. The usual choice."),
     Triple(DnsRoute.TUNNEL, "Your DNS servers, through the connection", "Asked through all of its way, so nobody near you sees the names."),
     Triple(DnsRoute.FIRST_HOP, "Your DNS servers, through the first connection only", "For connections that go through others: DNS leaves them early."),
-    Triple(DnsRoute.DIRECT, "Your DNS servers, directly", "Asked from this Mac's own network, outside the VPN."),
+    Triple(DnsRoute.DIRECT, "Your DNS servers, directly", "Asked from this ${Os.DEVICE}'s own network, outside the VPN."),
 )
 
 private val known = listOf(
@@ -94,7 +95,7 @@ fun DnsPage(actions: Actions) {
         DnsForm(draft)
         Caption("Without the VPN")
         Panel {
-            Toggle("Use my DNS servers too", "They are asked directly while the firewall is on. Otherwise this Mac's network looks names up, as if Tunely weren't there.", draft.alone) { draft.alone = it }
+            Toggle("Use my DNS servers too", "They are asked directly while the firewall is on. Otherwise this ${Os.DEVICE}'s network looks names up, as if Tunely weren't there.", draft.alone) { draft.alone = it }
         }
         Note("A connection can have DNS settings of its own, in Edit. Programs that use a connection's proxy look names up their own way.")
     }
@@ -169,7 +170,7 @@ class OwnDns(p: Profile) {
 
 @Composable
 fun OwnDnsPanel(own: OwnDns) {
-    Panel { Toggle("DNS settings of its own", "While it has this Mac's traffic, instead of those of the firewall's page", own.on) { own.on = it } }
+    Panel { Toggle("DNS settings of its own", "While it has this ${Os.DEVICE}'s traffic, instead of those of the firewall's page", own.on) { own.on = it } }
     if (own.on) Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { DnsForm(own.draft) }
 }
 

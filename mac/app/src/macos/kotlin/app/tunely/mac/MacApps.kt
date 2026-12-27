@@ -37,6 +37,9 @@ object MacApps {
             if (name(app) == "Safari") listOf("Safari", "com.apple.WebKit.Networking") else emptyList()
     }
 
+    /** When one of these changes, something may have been installed. */
+    fun folders() = listOf(File("/Applications"), File(System.getProperty("user.home"), "Applications"))
+
     /** What is installed, by name. Reads folders, so not for the thread that draws. */
     fun installed(home: File = File(System.getProperty("user.home"))): List<String> =
         listOf(File("/Applications"), File(home, "Applications"), File("/System/Applications"))

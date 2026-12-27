@@ -13,17 +13,19 @@ import kotlinx.coroutines.launch
 import kotlin.concurrent.thread
 
 /**
- * Tells [Usage] what each app uses while this Mac's traffic goes through a connection.
+ * Tells [Usage] what each app uses while this computer's traffic goes through a connection.
  *
  * macOS counts by itself, and its own nettop reads the counters: one nettop for as long as the
  * connection holds, which says something every second while somebody looks, and rarely otherwise.
- * Nothing here is in the way of the traffic.
+ * On other systems a program of Tunely's says the same (desktop/native). Nothing here is in the way
+ * of the traffic.
  */
 class AppMeter(
     /** Tunely's own programs carry what the others use, which would count twice. */
     private val own: List<String>,
-    private val nettop: (seconds: Int) -> Process = ::start,
-    private val paths: (Collection<Int>) -> Map<Int, String> = ::pathsOf,
+    private val nettop: (seconds: Int) -> Process = Programs::count,
+    /** Where the programs with these numbers and names are. */
+    private val paths: (Map<Int, String>) -> Map<Int, String> = Programs::paths,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var job: Job? = null
@@ -65,7 +67,7 @@ class AppMeter(
             val samples = Samples(::counted)
             runCatching { p.inputStream.bufferedReader().forEachLine(samples::line) }
             samples.end()
-            if (process === p) LogBus.w(null, "What each app uses is no longer counted: nettop has ended")
+            if (process === p) LogBus.w(null, "What each app uses is no longer counted: what counts it has ended")
         }
     }
 
@@ -91,7 +93,7 @@ class AppMeter(
     /** Apps by the names of their processes, for a process that has ended before anybody could look where it is. */
     private val byName = HashMap<String, String>()
 
-    private fun appFor(name: String, path: String?): String = path?.let { p -> appOf(p).also { byName[name] = it } } ?: byName[name] ?: name
+    private fun appFor(name: String, path: String?): String = path?.let { p -> Programs.appOf(p, own).also { byName[name] = it } } ?: byName[name] ?: name
 
     private fun counted(now: Map<Int, Count>) {
         val before = last
@@ -104,7 +106,7 @@ class AppMeter(
             }
             val strangers = new.map { it.first }.filter { apps[it]?.first != now.getValue(it).name }
             if (strangers.isNotEmpty()) {
-                val found = runCatching { paths(strangers) }.getOrDefault(emptyMap())
+                val found = runCatching { paths(strangers.associateWith { now.getValue(it).name }) }.getOrDefault(emptyMap())
                 strangers.forEach { apps[it] = now.getValue(it).name to appFor(now.getValue(it).name, found[it]) }
             }
             for ((pid, u) in new) {
@@ -114,16 +116,6 @@ class AppMeter(
             apps.keys.retainAll(now.keys)
         }
         Usage.report(HashMap(sums))
-    }
-
-    /** What the user would call the program at [path]: its outermost app, or else the program. */
-    private fun appOf(path: String): String = when {
-        own.any { path.startsWith(it) } -> OWN
-        // It loads Safari's pages, and those that other apps show.
-        "com.apple.WebKit.Networking" in path -> SAFARI
-        ".app/" in path -> path.substringBefore(".app/") + ".app"
-        SYSTEM_FOLDERS.any { path.startsWith(it) } -> SYSTEM
-        else -> path
     }
 
     class Count(val name: String, val used: Used)
@@ -157,30 +149,15 @@ class AppMeter(
     }
 
     companion object {
-        /** macOS's own programs in the background. */
-        const val SYSTEM = "/System"
-        private const val SAFARI = "/Applications/Safari.app"
-        private const val OWN = ""
+        /** The system's own programs in the background. */
+        val SYSTEM: String get() = Programs.SYSTEM
+
+        /** What [Programs.appOf] says for Tunely's own. */
+        const val OWN = ""
         private const val WATCHED_SEC = 1
         private const val ALONE_SEC = 10
-        val SYSTEM_FOLDERS = listOf("/System/", "/usr/libexec/", "/usr/sbin/", "/sbin/", "/Library/Apple/")
 
         /** The name of an app in [Usage]. */
-        fun name(app: String): String = if (app == SYSTEM) "macOS" else if (app == MacApps.OTHERS) "Other programs" else MacApps.name(app)
-
-        /**
-         * nettop looks for keys on its input even here, and never rests when that has ended: with
-         * /dev/null it takes a whole core. So its input is a pipe, which stays open and silent.
-         * Without the variable, macOS holds back what it says until there are 4 KB of it.
-         */
-        private fun start(seconds: Int): Process =
-            ProcessBuilder("/usr/bin/nettop", "-P", "-L", "0", "-s", "$seconds", "-x", "-n", "-t", "external", "-t", "undefined", "-J", "bytes_in,bytes_out")
-                .redirectErrorStream(true).apply { environment()["NSUnbufferedIO"] = "YES" }.start()
-
-        private fun pathsOf(pids: Collection<Int>): Map<Int, String> =
-            run("/bin/ps", "-p", pids.joinToString(","), "-o", "pid=,comm=").output.lineSequence().mapNotNull { l ->
-                val (pid, path) = l.trim().split(' ', limit = 2).takeIf { it.size == 2 } ?: return@mapNotNull null
-                pid.toIntOrNull()?.let { it to path.trim() }
-            }.toMap()
+        fun name(app: String): String = if (app == SYSTEM) Os.NAME else if (app == MacApps.OTHERS) "Other programs" else MacApps.name(app)
     }
 }

@@ -1,0 +1,409 @@
+package app.tunely.mac
+
+import app.tunely.vpn.VpnConfig
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
+import java.io.File
+import java.net.InetAddress
+import java.net.Socket
+import java.nio.file.Files
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
+
+/**
+ * The part of Tunely's VPN that needs an administrator: a tunnel interface, its routes, and the DNS server
+ * of this PC. [Vpn] starts it, as Tunely's own program with [ARGUMENT], and talks to it over a connection
+ * on 127.0.0.1. It ends with that connection, however Tunely ends, and then puts everything back.
+ *
+ * It takes only words it knows, and paths and names of programs. The programs it runs are those next to
+ * itself, and the config is made here.
+ *
+ *     up <number> <names|servers> <range> [app=<1-999>:<program> | card=<name>]...
+ *
+ * A program with app= comes to the proxy with that number as its login. A path that ends with / is all in
+ * that folder. Spaces are %20 and percent signs %25. With card=, all other programs go straight out over
+ * that network card, and only their DNS comes to the proxy.
+ *
+ *     down <number>
+ *     count <seconds, or 0 for no more>
+ *     quit
+ *
+ * It answers with "status <number> <up|down|failed> [why]", and with "count <line>" for what it counts.
+ */
+class Helper(private val proxy: Int, private val parts: File, private val say: (String) -> Unit) {
+    class Wanted(val names: Boolean, val range: Vpn.Range, val apps: List<Pair<Int, String>>, val card: String?)
+
+    private val folder: File = if (Os.windows) Files.createTempDirectory(File(System.getenv("SystemRoot"), "Temp").toPath(), "tunely").toFile()
+    else Files.createTempDirectory(File("/run").toPath(), "tunely.").toFile()
+
+    private var number = 0
+    private var wanted: Wanted? = null
+    private var xray: Process? = null
+    private var starts = 0
+    private var startedAt = 0L
+    private val dns: Dns? = if (Os.windows) null else Dns(folder)
+    private val said = ArrayDeque<String>()
+    private var counter: Process? = null
+
+    /** Takes one line. False when that was the last. */
+    fun take(line: String): Boolean {
+        val words = line.split(' ')
+        when (words[0]) {
+            "quit" -> return false
+            "count" -> count(words.getOrNull(1)?.toIntOrNull()?.takeIf { it in 0..3600 } ?: return true)
+            "up" -> {
+                val n = words.getOrNull(1)?.toIntOrNull() ?: return true
+                val w = parse(words.drop(2)) ?: return true
+                stop()
+                number = n
+                wanted = w
+                starts = 0
+                start()
+            }
+            "down" -> {
+                number = words.getOrNull(1)?.toIntOrNull() ?: return true
+                wanted = null
+                stop()
+                say("status $number down")
+            }
+        }
+        return true
+    }
+
+    /** Now and then: starts Xray again if it ended by itself, but not forever if it never stays. */
+    fun look() {
+        if (wanted == null || xray?.isAlive == true) return
+        stop()
+        if (System.nanoTime() - startedAt > 60_000_000_000) starts = 0
+        if (starts < 20) start() else {
+            wanted = null
+            say("status $number failed The VPN's interface keeps ending: ${why()}")
+        }
+    }
+
+    fun close() {
+        count(0)
+        stop()
+        folder.deleteRecursively()
+    }
+
+    private fun why() = synchronized(said) { said.lastOrNull { it.isNotBlank() }.orEmpty() }.take(300)
+
+    private fun start() {
+        val w = wanted ?: return
+        starts++
+        startedAt = System.nanoTime()
+        try {
+            val script = File(folder, "route.lua")
+            script.writeText(route(w))
+            synchronized(said) { said.clear() }
+            val ipv6 = Os.windows || runCatching { File("/proc/net/if_inet6").readText().isNotBlank() }.getOrDefault(false)
+            val p = ProcessBuilder(File(parts, Os.XRAY).path, "run", "-c", "stdin:").directory(folder).redirectErrorStream(true).start()
+            xray = p
+            val up = LinkedBlockingQueue<Boolean>()
+            thread(isDaemon = true, name = "tunnel-output") {
+                runCatching {
+                    p.inputStream.bufferedReader().forEachLine { l ->
+                        synchronized(said) {
+                            said += l
+                            if (said.size > 30) said.removeFirst()
+                        }
+                        if (STARTED.containsMatchIn(l)) up.offer(true)
+                    }
+                }
+                up.offer(false)
+            }
+            p.outputStream.use { it.write(config(w, proxy, script.path, ipv6).toByteArray()) }
+            if (up.poll(START_SEC, TimeUnit.SECONDS) != true) {
+                p.waitFor(200, TimeUnit.MILLISECONDS)
+                val why = why()
+                stop()
+                say("status $number failed $why")
+                return
+            }
+            dns?.lead()
+            say("status $number up")
+        } catch (e: Exception) {
+            stop()
+            say("status $number failed ${e.message?.lines()?.first().orEmpty().take(300)}")
+        }
+    }
+
+    private fun stop() {
+        // First, or names would be asked of nobody for a moment.
+        dns?.restore()
+        val p = xray ?: return
+        xray = null
+        p.destroy()
+        // One that hangs does not listen.
+        if (!p.waitFor(3, TimeUnit.SECONDS)) p.destroyForcibly().waitFor(3, TimeUnit.SECONDS)
+    }
+
+    /** What the programs next to this one count, line by line. */
+    private fun count(seconds: Int) {
+        counter?.let {
+            counter = null
+            // It ends with its input, and takes back what it asked of the system.
+            runCatching { it.outputStream.close() }
+            if (!it.waitFor(2, TimeUnit.SECONDS)) it.destroyForcibly()
+        }
+        if (seconds == 0) return
+        try {
+            val p = ProcessBuilder(listOf(File(parts, Os.METER).path) + (if (Os.windows) emptyList() else listOf(TUNNEL)) + "$seconds").redirectErrorStream(true).start()
+            counter = p
+            thread(isDaemon = true, name = "counter") {
+                runCatching {
+                    // Not "path.number" or a header: it is what went wrong.
+                    p.inputStream.bufferedReader().forEachLine { if (it.startsWith("meter:")) say("log The data usage is not counted. $it") else if (counter === p) say("count $it") }
+                }
+                if (counter === p) say("counted")
+            }
+        } catch (e: Exception) {
+            say("log The data usage is not counted: ${e.message}")
+            say("counted")
+        }
+    }
+
+    companion object {
+        const val ARGUMENT = "--helper"
+        const val TUNNEL = "tunely0"
+        /** Of the tunnel, whose DNS server is [VpnConfig.DNS_V4]. */
+        const val ADDRESS = "198.18.0.5"
+        private const val START_SEC = 30L
+        private val STARTED = Regex("""Xray \S+ started""")
+        private const val LOOK_MS = 2_000L
+
+        /** How Tunely starts itself. */
+        fun command(): List<String> = System.getProperty("jpackage.app-path")?.let { listOf(it) } ?: listOf(
+            // Gradle, or a test.
+            File(System.getProperty("java.home"), if (Os.windows) "bin/java.exe" else "bin/java").path,
+            "-Dtunely.parts=${Os.parts}", "-cp", System.getProperty("java.class.path"), "app.tunely.desktop.MainKt",
+        )
+
+        fun main(args: List<String>) {
+            val (port, word, proxy) = args
+            Socket(InetAddress.getByName("127.0.0.1"), port.toInt()).use { s ->
+                val out = s.getOutputStream()
+                out.write("$word\n".toByteArray())
+                val helper = Helper(proxy.toInt(), Os.parts) { text ->
+                    // Once Tunely is gone, the end of its lines says so too.
+                    runCatching { synchronized(out) { out.write("$text\n".toByteArray()) } }
+                }
+                val end = Object()
+                var open = true
+                fun close() = synchronized(end) {
+                    if (open) helper.close()
+                    open = false
+                }
+                // Also when the system shuts down.
+                Runtime.getRuntime().addShutdownHook(Thread { close() })
+                val lines = LinkedBlockingQueue<String>()
+                thread(isDaemon = true, name = "lines") {
+                    runCatching { s.getInputStream().bufferedReader().forEachLine(lines::add) }
+                    lines += "quit"
+                }
+                while (true) {
+                    val line = lines.poll(LOOK_MS, TimeUnit.MILLISECONDS)
+                    val go = synchronized(end) {
+                        if (!open) false else if (line != null) helper.take(line) else {
+                            helper.look()
+                            true
+                        }
+                    }
+                    if (!go) break
+                }
+                close()
+            }
+            System.exit(0)
+        }
+
+        private val app = Regex("""app=([1-9]\d{0,2}):(.+)""")
+
+        internal fun parse(words: List<String>): Wanted? {
+            val names = when (words.getOrNull(0)) {
+                "names" -> true
+                "servers" -> false
+                else -> return null
+            }
+            val range = Vpn.Range.entries.firstOrNull { it.name == words.getOrNull(1) } ?: return null
+            var card: String? = null
+            val apps = ArrayList<Pair<Int, String>>()
+            for (w in words.drop(2)) {
+                val m = app.matchEntire(w)
+                if (m != null) {
+                    // Nothing that could end a string in the script.
+                    val program = Vpn.decode(m.groupValues[2])
+                    if (program.none { it == '"' || it == '\\' || it.isISOControl() }) apps += m.groupValues[1].toInt() to program
+                } else if (w.startsWith("card=")) card = Vpn.decode(w.removePrefix("card=")).takeIf { c -> c.isNotEmpty() && c.none { it.isISOControl() } }
+            }
+            return Wanted(names, range, apps, card)
+        }
+
+        /** Windows takes chrome.exe and Chrome.exe for the same. As Lua does it: letters outside ASCII stay. */
+        private fun same(path: String) = if (Os.windows) path.map { if (it in 'A'..'Z') it.lowercaseChar() else it }.joinToString("") else path
+
+        /**
+         * A rule for each app would look through all processes each time. This looks once for each connection: for
+         * the program's name, its path, and then each folder that it is in, the innermost first.
+         */
+        internal fun route(w: Wanted): String {
+            val rest = if (w.card != null) "rest" else "front"
+            val low = if (Os.windows) "string.lower" else ""
+            return """
+                |local xray = require("xray.router")
+                |local apps = {
+                |${w.apps.joinToString("\n") { (n, program) -> "  [\"${same(program)}\"] = \"app$n\"," }}
+                |}
+                |function HandleRoute(context, inbound, source, port)
+                |  if port == 53 then return "${if (w.names) "dns" else "front"}" end
+                |  local _, name, path = xray.FindProcess(context)
+                |  if not path or path == "" then return "$rest" end
+                |  name, path = $low(name), $low(path)
+                |  local to = apps[name] or apps[path]
+                |  while not to and path ~= "" do
+                |    path = string.match(path, "^(.*/)[^/]+/?$") or ""
+                |    to = apps[path]
+                |  end
+                |  return to or "$rest"
+                |end
+                |""".trimMargin()
+        }
+
+        internal fun config(w: Wanted, proxy: Int, script: String, ipv6: Boolean): String = buildJsonObject {
+            putJsonObject("log") { put("loglevel", "warning") }
+            putJsonArray("inbounds") {
+                addJsonObject {
+                    put("tag", "tun")
+                    put("protocol", "tun")
+                    put("port", 0)
+                    putJsonObject("settings") {
+                        put("name", TUNNEL)
+                        put("desc", "Tunely")
+                        put("mtu", 4064)
+                        putJsonArray("gateway") { add("$ADDRESS/29") }
+                        putJsonArray("autoSystemRoutingTable") { Vpn.routes(w.range, ipv6).forEach { add(it) } }
+                        // What leaves from here goes to 127.0.0.1, or says itself over which card.
+                        put("autoOutboundsInterface", "")
+                        if (Os.windows) {
+                            putJsonArray("dns") { add(VpnConfig.DNS_V4) }
+                            // Windows asks the DNS servers of all networks at once and takes the first answer.
+                            putJsonArray("autoSystemWfpBlockLeak") { add("dns") }
+                        }
+                    }
+                    // Names get a stand-in address here, and the connection gets the name. So they are looked up at the other end.
+                    if (w.names) putJsonObject("sniffing") {
+                        put("enabled", true)
+                        putJsonArray("destOverride") { add("fakedns") }
+                        put("metadataOnly", true)
+                    }
+                }
+            }
+            putJsonArray("outbounds") {
+                fun front(tag: String, login: String?) = addJsonObject {
+                    put("tag", tag)
+                    put("protocol", "socks")
+                    putJsonObject("settings") {
+                        putJsonArray("servers") {
+                            addJsonObject {
+                                put("address", "127.0.0.1")
+                                put("port", proxy)
+                                if (login != null) putJsonArray("users") { addJsonObject { put("user", login); put("pass", "-") } }
+                            }
+                        }
+                    }
+                }
+                front("front", null)
+                w.apps.map { it.first }.distinct().forEach { front("app$it", "$it") }
+                if (w.card != null) addJsonObject {
+                    put("tag", "rest")
+                    put("protocol", "freedom")
+                    putJsonObject("settings") { putJsonArray("finalRules") { addJsonObject { put("action", "allow") } } }
+                    putJsonObject("streamSettings") { putJsonObject("sockopt") { put("interface", w.card) } }
+                }
+                if (w.names) addJsonObject {
+                    put("tag", "dns")
+                    put("protocol", "dns")
+                    putJsonObject("settings") {
+                        putJsonArray("rules") {
+                            addJsonObject { put("action", "hijack"); put("qType", "1,28") }
+                            addJsonObject { put("action", "return"); put("rCode", 0) }
+                        }
+                    }
+                }
+            }
+            if (w.names) {
+                putJsonArray("fakedns") { addJsonObject { put("ipPool", "100.64.0.0/10"); put("poolSize", 10000) } }
+                putJsonObject("dns") {
+                    putJsonArray("servers") { add("fakedns") }
+                    put("queryStrategy", "UseIPv4")
+                }
+            }
+            putJsonObject("routing") {
+                if (w.apps.isNotEmpty()) put("script", script)
+                else putJsonArray("rules") {
+                    addJsonObject {
+                        putJsonArray("inboundTag") { add("tun") }
+                        put("port", 53)
+                        put("outboundTag", if (w.names) "dns" else "front")
+                    }
+                    addJsonObject {
+                        putJsonArray("inboundTag") { add("tun") }
+                        put("outboundTag", if (w.card != null) "rest" else "front")
+                    }
+                }
+            }
+        }.toString()
+    }
+
+    /**
+     * Leads the questions for names on Linux to the tunnel. Where systemd-resolved answers them, it is told, and
+     * forgets it with the interface. Elsewhere another file lies over /etc/resolv.conf meanwhile, so nothing in
+     * the real one ever changes, and it is gone after a restart of the PC at the latest.
+     */
+    private class Dns(private val folder: File) {
+        private val list = File("/etc/resolv.conf")
+        private var covered = false
+
+        init {
+            // Left by one that was killed.
+            while (covered()) if (run("umount", list.canonicalPath).code != 0) break
+        }
+
+        private fun covered() = runCatching { MARK in list.readText() }.getOrDefault(false)
+
+        fun lead() {
+            // An answer to a socket tied to the network card comes from where the routes don't lead: strict ones drop it.
+            val filters = File("/proc/sys/net/ipv4/conf").listFiles().orEmpty().map { File(it, "rp_filter") }
+            filters.filter { runCatching { it.readText().trim() }.getOrNull() == "1" }.forEach { f -> runCatching { f.writeText("2") } }
+
+            val resolved = runCatching { list.readText() }.getOrDefault("").lineSequence().any { it.trim() == "nameserver 127.0.0.53" }
+            if (resolved && tell("dns", VpnConfig.DNS_V4) && tell("domain", "~.") && tell("default-route", "true")) {
+                run("resolvectl", "flush-caches")
+                return
+            }
+            val own = File(folder, "resolv.conf").apply { writeText("$MARK\nnameserver ${VpnConfig.DNS_V4}\n") }
+            // Every program has to be able to read it, but not what else is in the folder.
+            own.setReadable(true, false)
+            val r = run("mount", "--bind", own.path, list.canonicalPath)
+            if (r.code != 0) throw java.io.IOException("the DNS server could not be set: ${r.output.take(200)}")
+            covered = true
+        }
+
+        private fun tell(what: String, value: String) = runCatching { run("resolvectl", what, TUNNEL, value).code == 0 }.getOrDefault(false)
+
+        fun restore() {
+            if (!covered) return
+            run("umount", list.canonicalPath)
+            covered = false
+        }
+
+        private companion object {
+            const val MARK = "# Tunely's VPN is on. The real file is under this one."
+        }
+    }
+}

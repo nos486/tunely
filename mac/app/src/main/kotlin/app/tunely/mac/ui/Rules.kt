@@ -35,6 +35,7 @@ import app.tunely.data.Store
 import app.tunely.data.Vault
 import app.tunely.geo.GeoRules
 import app.tunely.geo.GeoStatus
+import app.tunely.mac.Os
 import app.tunely.mac.Tunnels
 import app.tunely.ui.TnIcons
 import kotlinx.coroutines.Dispatchers
@@ -54,7 +55,7 @@ internal fun targets(vault: Vault, own: Boolean): List<Profile> = vault.shownPro
 
 private fun targetChoices(vault: Vault, own: Boolean, chosen: String?, onChoose: (String) -> Unit): List<MenuChoice?> = listOf(
     MenuChoice("Direct", "Not through the VPN", chosen = chosen == AppRoutes.DIRECT) { onChoose(AppRoutes.DIRECT) },
-    MenuChoice("Through the VPN", "The connection with this Mac's traffic", chosen = chosen == SiteRules.VPN) { onChoose(SiteRules.VPN) },
+    MenuChoice("Through the VPN", "The connection with this ${Os.DEVICE}'s traffic", chosen = chosen == SiteRules.VPN) { onChoose(SiteRules.VPN) },
     MenuChoice("Blocked", "Goes nowhere, with the VPN and without it", chosen = chosen == AppRoutes.BLOCK) { onChoose(AppRoutes.BLOCK) },
     null,
 ) + targets(vault, own).map { p -> MenuChoice(p.displayName, "Runs next to the VPN for this", chosen = chosen == p.id) { onChoose(p.id) } }
@@ -238,8 +239,8 @@ fun OwnListPage(id: String?, actions: Actions) {
         }
         Caption("Where they go")
         Panel {
-            Option("Through the VPN", "The connection with this Mac's traffic", target == SiteRules.VPN) { target = SiteRules.VPN }
-            Option("Direct", "Around the VPN, over this Mac's own network", target == AppRoutes.DIRECT) { target = AppRoutes.DIRECT }
+            Option("Through the VPN", "The connection with this ${Os.DEVICE}'s traffic", target == SiteRules.VPN) { target = SiteRules.VPN }
+            Option("Direct", "Around the VPN, over this ${Os.DEVICE}'s own network", target == AppRoutes.DIRECT) { target = AppRoutes.DIRECT }
             Option("Blocked", "Nobody gets there, with the VPN and without it", target == AppRoutes.BLOCK) { target = AppRoutes.BLOCK }
             targets(vault, own = true).forEach { p -> Option("Through ${p.displayName}", "${p.address}. Runs next to the VPN for this", target == p.id) { target = p.id } }
         }

@@ -1,0 +1,160 @@
+name: Windows and Linux apps
+
+# Tests and builds Tunely for Windows and for Linux, each on x64. They are on the run's page for 14 days.
+# "Android CI" calls it with a version, and puts them in the release.
+on:
+  pull_request:
+    paths:
+      - 'desktop/**'
+      - 'mac/app/**'
+      - 'app/keyhan/java/**'
+      - 'app/shared/**'
+      - 'app/src/main/jni/**'
+      - 'core/**'
+      - 'gradle/**'
+      - '*.gradle.kts'
+      - '.github/workflows/desktop.yml'
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      version:
+        description: 'The release this is for, like 0.11.0'
+        required: true
+        type: string
+
+concurrency:
+  group: desktop-app-${{ inputs.version || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  TUNELY_BUILD: ${{ github.run_number }}
+  TUNELY_VERSION: ${{ inputs.version }}
+  # The machines are only ours, and nothing asks for permission here: the VPN is tried for real.
+  TUNELY_VPN_TEST: 1
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      # Without Android's tools, which this doesn't need.
+      - run: env -u ANDROID_HOME -u ANDROID_SDK_ROOT ./gradlew --configure-on-demand :desktop:test
+      - run: env -u ANDROID_HOME -u ANDROID_SDK_ROOT ./gradlew --configure-on-demand :desktop:packages
+      - name: Install it and open it
+        shell: pwsh
+        run: |
+          $msi = Get-Item desktop/app/build/dist/*.msi
+          $p = Start-Process msiexec.exe -Wait -PassThru -ArgumentList '/i', "`"$($msi.FullName)`"", '/quiet', '/norestart', '/l*v', "$env:RUNNER_TEMP\msi.log"
+          if ($p.ExitCode -ne 0) { Get-Content "$env:RUNNER_TEMP\msi.log" -Tail 60; exit 1 }
+          $app = "$env:ProgramFiles\Tunely"
+          Get-ChildItem -Recurse $app -Include xray.exe, wintun.dll, tunely-netstack.dll, tunely-meter.exe, *.cfg | Select-Object FullName, Length | Format-Table -AutoSize
+          & (Get-ChildItem -Recurse $app -Include xray.exe).FullName version
+          foreach ($part in 'wintun.dll', 'tunely-netstack.dll', 'tunely-meter.exe') { if (-not (Get-ChildItem -Recurse $app -Include $part)) { throw "$part is missing" } }
+          $version = if ($env:TUNELY_VERSION) { $env:TUNELY_VERSION } else { "test-$env:TUNELY_BUILD" }
+          if (-not (Select-String -SimpleMatch "-Dtunely.version=$version" "$app\app\Tunely.cfg")) { throw 'The version is wrong' }
+          $t = Start-Process "$app\Tunely.exe" -PassThru
+          Start-Sleep 25
+          Get-ChildItem "$env:LOCALAPPDATA\Tunely"
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $shot = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($shot).CopyFromScreen(0, 0, 0, 0, $shot.Size)
+          New-Item -Force -ItemType Directory desktop/app/build/screens | Out-Null
+          $shot.Save("$PWD\desktop\app\build\screens\window.png")
+          if ($t.HasExited) { throw "Tunely ended by itself with $($t.ExitCode)" }
+          if (-not (Test-Path "$env:LOCALAPPDATA\Tunely\key")) { throw 'It has no key' }
+          # The icon in the menu, and gone without leftovers.
+          if (-not (Get-ChildItem -Recurse "$env:ProgramData\Microsoft\Windows\Start Menu\Programs" -Include Tunely.lnk)) { throw 'It is not in the start menu' }
+          Get-Process Tunely | Stop-Process -Force
+          $p = Start-Process msiexec.exe -Wait -PassThru -ArgumentList '/x', "`"$($msi.FullName)`"", '/quiet', '/norestart'
+          if ($p.ExitCode -ne 0 -or (Test-Path "$app\Tunely.exe")) { throw "Not removed: $($p.ExitCode)" }
+          "{0:N0} MB" -f ($msi.Length / 1MB)
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-reports
+          path: |
+            desktop/app/build/screens/
+            desktop/app/build/reports/
+          if-no-files-found: ignore
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tunely-windows-${{ inputs.version || format('test-{0}', github.run_number) }}
+          path: desktop/app/build/dist/*
+          retention-days: 14
+
+  linux:
+    # The oldest there is: what is built here needs no newer system.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - run: env -u ANDROID_HOME -u ANDROID_SDK_ROOT ./gradlew --configure-on-demand :desktop:test
+      - run: env -u ANDROID_HOME -u ANDROID_SDK_ROOT ./gradlew --configure-on-demand :desktop:packages
+      - name: Install it and open it
+        run: |
+          ls -la desktop/app/build/dist
+          sudo apt-get update -q && sudo apt-get install -yq xvfb imagemagick x11-apps
+          version="${TUNELY_VERSION:-test-$TUNELY_BUILD}"
+          try() {
+            for f in xray libtunely-netstack.so tunely-meter; do find "$1" -name $f -type f | grep . ; done
+            "$(find "$1" -name xray -type f)" version
+            grep -F -- "-Dtunely.version=$version" "$1/lib/app/tunely.cfg"
+            export XDG_DATA_HOME="$RUNNER_TEMP/$2"
+            xvfb-run -a -s '-screen 0 1280x900x24' bash -c '
+              "$0/bin/tunely" > "$1.log" 2>&1 & pid=$!
+              sleep 20
+              mkdir -p desktop/app/build/screens
+              import -window root "desktop/app/build/screens/window-$2.png"
+              cat "$1.log"
+              # Fails if the app has ended by itself.
+              kill $pid' "$1" "$RUNNER_TEMP/$2" "$2"
+            ls -la "$XDG_DATA_HOME/tunely"
+            test -s "$XDG_DATA_HOME/tunely/key"
+          }
+          dpkg-deb --info desktop/app/build/dist/*.deb
+          sudo apt-get install -yq ./desktop/app/build/dist/*.deb
+          try /opt/tunely deb
+          ls /usr/share/applications | grep -i tunely
+          dpkg-query -S /opt/tunely/bin/tunely
+          sudo apt-get remove -yq tunely
+          test ! -e /opt/tunely/bin/tunely
+          mkdir "$RUNNER_TEMP/unpacked"
+          tar -xzf desktop/app/build/dist/*.tar.gz -C "$RUNNER_TEMP/unpacked"
+          try "$RUNNER_TEMP/unpacked/tunely" tar
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: linux-reports
+          path: |
+            desktop/app/build/screens/
+            desktop/app/build/reports/
+          if-no-files-found: ignore
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tunely-linux-${{ inputs.version || format('test-{0}', github.run_number) }}
+          path: desktop/app/build/dist/*
+          retention-days: 14

@@ -73,6 +73,7 @@ import app.tunely.data.Store
 import app.tunely.data.Usage
 import app.tunely.data.Vault
 import app.tunely.mac.MacHost
+import app.tunely.mac.Os
 import app.tunely.mac.Tunnels
 import app.tunely.service.ConnectionTests
 import app.tunely.service.IpChecks
@@ -248,7 +249,7 @@ private fun Hero(p: Profile, order: List<ChainEntry>, host: MacHost, actions: Ac
         if (wall.problem != null) Note("Firewall: ${wall.problem}", Status.Bad, lines = 3)
         Text(
             when (state.mood) {
-                Mood.OFF -> if (whole) "VPN connects all of this Mac" else "VPN connects browsers and other programs with proxy support"
+                Mood.OFF -> if (whole) "VPN connects all of this ${Os.DEVICE}" else "VPN connects browsers and other programs with proxy support"
                 Mood.ON -> "Connected for " + duration(now - (statuses[p.id]?.since ?: now))
                 else -> state.text
             },
@@ -333,7 +334,7 @@ private fun GraphCard(order: List<ChainEntry>, host: MacHost, actions: Actions, 
         // It draws all the time while it moves, so it stands still in a window that is only left open.
         val moves = seen && LocalWindowInfo.current.isWindowFocused
         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-            RouteGraph(lanes, statuses, on = on && route.ownerId == vault.vpnEntry?.id, TnIcons.Laptop, "This Mac", rate = ::rate, moves = moves) { lane, look, place ->
+            RouteGraph(lanes, statuses, on = on && route.ownerId == vault.vpnEntry?.id, TnIcons.Laptop, "This ${Os.DEVICE}", rate = ::rate, moves = moves) { lane, look, place ->
                 LaneCard(lane, look, statuses[lane.profile?.id].takeIf { lane.profile?.id in vault.running || on }, vault.exitIps[lane.profile?.id], place.card) { open(lane) }
             }
         }
@@ -504,7 +505,7 @@ private fun Chooser(p: Profile, vault: Vault, host: MacHost, actions: Actions, o
 @Composable
 private fun Way(path: List<Profile>, phases: Map<String, Phase>?) {
     Row(Modifier.padding(top = 10.dp).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-        Icon(TnIcons.Laptop, "This Mac", Modifier.size(18.dp), tint = muted)
+        Icon(TnIcons.Laptop, "This ${Os.DEVICE}", Modifier.size(18.dp), tint = muted)
         path.forEach { q ->
             val good = phases?.get(q.id) == Phase.CONNECTED
             Joint(good)

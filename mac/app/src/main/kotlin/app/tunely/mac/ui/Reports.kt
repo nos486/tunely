@@ -29,6 +29,7 @@ import app.tunely.data.Used
 import app.tunely.geo.AdBlock
 import app.tunely.geo.AdCount
 import app.tunely.mac.AppMeter
+import app.tunely.mac.Os
 import app.tunely.ssh.formatBytes
 import app.tunely.ui.DayBars
 import app.tunely.ui.TnIcons
@@ -68,10 +69,10 @@ fun ReportsPage(actions: Actions, first: Span = Span.LIVE) {
     val now = System.currentTimeMillis()
     val blocked = rememberBlocked(span.days)
 
-    PageFrame("Reports", "What this Mac and each app use", actions = {
+    PageFrame("Reports", "What this ${Os.DEVICE} and each app use", actions = {
         Choice(Span.entries.map { it to it.title }, span) { span = it }
         if (history.days.isNotEmpty()) IconAction(TnIcons.Trash, "Clear history") {
-            actions.confirm("Clear data usage?", "What each app used so far is deleted from this Mac.", "Clear") { Usage.clear() }
+            actions.confirm("Clear data usage?", "What each app used so far is deleted from this ${Os.DEVICE}.", "Clear") { Usage.clear() }
         }
     }, scroll = false) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 28.dp)) {
@@ -95,7 +96,7 @@ fun ReportsPage(actions: Actions, first: Span = Span.LIVE) {
                 AppRow(app, u, vault, note = ago(now - at) + if (u.total > 0) " · ${formatBytes(u.total)} today" else "") { actions.app = app }
             }
             if (search.isNotBlank() && used.isEmpty() && before.isEmpty()) item(key = "nomatch") { Box(Modifier.padding(top = 14.dp)) { Note("No app fits") } }
-            item(key = "hint") { Box(Modifier.padding(top = 14.dp)) { Note("Counted by macOS while the VPN is on or the firewall has something to do.") } }
+            item(key = "hint") { Box(Modifier.padding(top = 14.dp)) { Note("Counted by ${Os.NAME} while the VPN is on or the firewall has something to do.") } }
         }
     }
 }

@@ -31,7 +31,7 @@ class NetstackTest {
     @Before fun start() {
         assumeTrue("jni/netstack is not built", File(System.getProperty("tunely.netstack").orEmpty()).isFile)
         val dir = Files.createTempDirectory("tunely").toFile()
-        Host.current = MacHost(dir, File(dir, "xray"), { ByteArray(32) }, SystemProxy(File(dir, "p.json")) { Finished(0, "") })
+        Host.current = MacHost(dir, File(dir, "xray"), { ByteArray(32) }, fakeProxy(dir))
         Store.init()
     }
 

@@ -10,6 +10,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import app.tunely.Attention
 import app.tunely.data.LogBus
+import app.tunely.mac.Os
 import app.tunely.mac.OtherVpn
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -47,9 +48,9 @@ internal fun OtherVpnBanner(vpn: OtherVpn, connect: () -> Unit, gone: () -> Unit
     Banner(
         when {
             stayed -> "${vpn.name} is still on. Turn it off in its own app, then connect here."
-            vpn.id == null -> "Another VPN is on, and this Mac's traffic goes through it. Turn it off in its own app, then connect here."
-            vpn.sure -> "${vpn.name} is on. This Mac's traffic goes through it, not through Tunely."
-            else -> "Another VPN is on, probably ${vpn.name}. This Mac's traffic goes through it, not through Tunely."
+            vpn.id == null -> "${vpn.name ?: "Another VPN"} is on, and this ${Os.DEVICE}'s traffic goes through it. Turn it off in its own app, then connect here."
+            vpn.sure -> "${vpn.name} is on. This ${Os.DEVICE}'s traffic goes through it, not through Tunely."
+            else -> "Another VPN is on, probably ${vpn.name}. This ${Os.DEVICE}'s traffic goes through it, not through Tunely."
         },
         Status.Warn,
         if (vpn.id == null || stayed) null else ({
