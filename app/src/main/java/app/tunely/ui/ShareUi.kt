@@ -25,6 +25,7 @@ import android.widget.Toast
 import app.tunely.data.Kind
 import app.tunely.data.Profile
 import app.tunely.data.ShareLinks
+import app.tunely.data.Store
 
 /**
  * Export one connection as a tunely:// link (the same format for every kind), to copy or share.
