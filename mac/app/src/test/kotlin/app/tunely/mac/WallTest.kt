@@ -144,6 +144,8 @@ class WallTest {
         // The tunnel leads to a connection from the moment that starts, before it is up, and never goes away.
         val (p, q) = listOf("A", "B").map { Profile(kind = Kind.SSH, name = it, host = "192.0.2.7") }
         listOf(p, q).forEach(Store::upsert)
+        // What was changed above has been followed by then. From here on this test says who has the traffic.
+        Thread.sleep(500)
         host.follow(p, 1)
         host.syncWall()
         assertEquals(p.id to WallState(up = true), host.route.value.ownerId to host.wall.value)

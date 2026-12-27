@@ -12,6 +12,7 @@ import app.tunely.ui.Gate
 import app.tunely.ui.GateRule
 import app.tunely.ui.LaneKind
 import app.tunely.ui.Mood
+import app.tunely.ui.PROXY_ONLY
 import app.tunely.ui.lanesOf
 import app.tunely.ui.lanesOfWall
 import app.tunely.ui.stateOf
