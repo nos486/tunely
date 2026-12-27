@@ -77,18 +77,17 @@ fun HomeHeader(
     onVpn: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val switch = rememberFirewallSwitch(vault)
     val connected = vault.chain.isNotEmpty()
     val broken = firewallProblem(vault) != null
     Panel(padding = PaddingValues(0.dp), spacing = 0.dp) {
         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(horizontal = 6.dp, vertical = 6.dp)) {
             SwitchTile(
                 "Firewall", TnIcons.Shield, if (broken) Mood.BAD else if (vault.on) Mood.ON else Mood.OFF, if (broken) StatusColors.Bad else StatusColors.Good,
-                if (broken) "Not working" else if (vault.on) "On" else "Off", "", if (vault.on) "Turn the firewall off" else "Turn the firewall on", Modifier.weight(1f), switch,
-            )
+                if (broken) "Not working" else if (vault.on) "On" else "Off", "", if (vault.on) "Turn the firewall off" else "Turn the firewall on", Modifier.weight(1f),
+            ) { Store.setFirewall(!vault.on) }
             Box(Modifier.padding(vertical = 14.dp).width(1.dp).fillMaxHeight().background(hairline))
             SwitchTile(
-                if (vault.plan.lastOrNull()?.vpn == false) "Proxy" else "VPN", TnIcons.Power, state.mood, state.color,
+                "VPN", TnIcons.Power, state.mood, state.color,
                 if (p == null) "No connection yet" else if (state.mood == Mood.OFF) "Off" else state.short,
                 if (p != null && state.mood == Mood.ON && state.text.isEmpty()) formatDuration(now - (statuses[p.id]?.since ?: now)) else "",
                 if (p == null) "Add a connection" else if (connected) "Disconnect" else "Connect", Modifier.weight(1f), if (p == null) onAdd else onVpn,
@@ -101,13 +100,14 @@ fun HomeHeader(
             val text = when {
                 state.text.isNotEmpty() -> state.text
                 connected -> ""
-                vault.on && AppRouter.supported && vault.appRoutes.vpnOnly.isNotEmpty() -> forSomeApps(vault, statuses)
+                vault.on && vault.appRoutes.vpnOnly.isNotEmpty() -> forSomeApps(vault, statuses)
                 vault.on -> "The firewall works without the VPN too."
-                else -> "Tunely is off. You can use the firewall alone, or with the VPN."
+                else -> "The firewall works alone or with the VPN. The VPN without it is only a proxy."
             }
             if (text.isNotEmpty()) Text(
                 text, color = cs.onSurfaceVariant, textAlign = TextAlign.Center, fontSize = Ds.textMeta, lineHeight = 16.sp, maxLines = 3, overflow = TextOverflow.Ellipsis,
             )
+            if (state.short == PROXY_ONLY) TonalButton(onClick = { Store.setFirewall(true) }, modifier = Modifier.padding(top = 4.dp)) { Text("Turn the firewall on") }
             if (p != null && state.mood == Mood.ON) ExitLine(p)
             if (vault.chain.size > 1) Way(vault, statuses)
         }
@@ -119,7 +119,6 @@ fun HomeHeader(
         HeaderRow(
             { Icon(TnIcons.Shield, null, Modifier.size(20.dp), tint = if (vault.guards) StatusColors.Good else cs.onSurfaceVariant) }, "Firewall rules",
             when {
-                !AppRouter.supported -> "Needs Android 10 or newer"
                 sum.isEmpty() -> "Block apps, or keep them to Wi-Fi or mobile data"
                 vault.on -> sum
                 else -> "Off now: $sum"

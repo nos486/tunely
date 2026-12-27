@@ -96,9 +96,15 @@ class RoutesTest {
         assertTrue(Vault(appRoutes = r.copy(keepBlocked = true)).guards)
         assertFalse(Vault(appRoutes = r.copy(keepBlocked = true), power = false).guards)
         assertFalse(Vault(appRoutes = AppRoutes(mapOf("bank" to AppRoutes.DIRECT)), power = true).guards)
-        // Before the user ever chose, a VPN means on, and a proxy doesn't.
-        assertTrue(Vault(chain = listOf(ChainEntry("a", vpn = true))).on)
-        assertFalse(Vault(chain = listOf(ChainEntry("a"))).on)
+    }
+
+    @Test
+    fun whoeverUsedTheVpnBeforeKeepsTheirTrafficInIt() {
+        val vpn = listOf(ChainEntry("a", vpn = true))
+        assertEquals(true, Vault(chain = vpn).withFirewallChosen().power)
+        assertEquals(true, Vault(lastChain = vpn).withFirewallChosen().power)
+        assertEquals(false, Vault(lastChain = listOf(ChainEntry("a"))).withFirewallChosen().power)
+        assertEquals(false, Vault(chain = vpn, power = false).withFirewallChosen().power)
     }
 
     @Test

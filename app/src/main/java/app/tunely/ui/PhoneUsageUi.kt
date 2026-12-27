@@ -1,7 +1,6 @@
 package app.tunely.ui
 
 import android.os.Build
-import androidx.annotation.RequiresApi
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -65,7 +64,6 @@ private val restrictedHint: String get() =
     if (Build.VERSION.SDK_INT >= 35) " If Android says it is restricted, open Tunely's App info, then ⋮ and Allow restricted settings." else ""
 
 /** Without "Usage access" only the VPN's traffic can be told apart by app. */
-@RequiresApi(29)
 @Composable
 fun CountAllNote(modifier: Modifier = Modifier) {
     val ctx = LocalContext.current

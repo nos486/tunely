@@ -16,7 +16,6 @@ import app.tunely.data.OnNewApp
 import app.tunely.data.SiteRules
 import app.tunely.data.Store
 import app.tunely.ui.MainActivity
-import app.tunely.vpn.AppRouter
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlin.concurrent.thread
 
@@ -42,7 +41,7 @@ object NewApps {
         val vault = Store.vault.value
         val now = System.currentTimeMillis()
         // What comes while nobody wants to know is no news later.
-        if (!AppRouter.supported || !vault.on || vault.onNewApp == OnNewApp.NOTHING || !prefs.contains(SINCE)) {
+        if (!vault.on || vault.onNewApp == OnNewApp.NOTHING || !prefs.contains(SINCE)) {
             prefs.edit().putLong(SINCE, now).apply()
             return
         }

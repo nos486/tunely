@@ -17,6 +17,7 @@ import app.tunely.ui.lanesOfWall
 import app.tunely.ui.stateOf
 import app.tunely.vpn.VpnState
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** What the home screen says about the connection, and the ways in its graph. */
@@ -25,7 +26,7 @@ class HomeStateTest {
     private val last = Profile(name = "Last", host = "b")
     private val own = Profile(name = "Own", host = "c")
     private val chain = listOf(ChainEntry(first.id), ChainEntry(last.id, vpn = true))
-    private val vault = Vault(profiles = listOf(first, last, own), chain = chain)
+    private val vault = Vault(profiles = listOf(first, last, own), chain = chain, power = true)
     private val up = listOf(first, last).associate { it.id to TunnelStatus(Phase.CONNECTED) }
     private val vpn = VpnState(ownerId = last.id, up = true)
 
@@ -37,7 +38,17 @@ class HomeStateTest {
         assertEquals(Mood.BUSY, mood(vpn = VpnState()))
         assertEquals(Mood.BUSY, mood(statuses = up + (first.id to TunnelStatus(Phase.RECONNECTING))))
         assertEquals(Mood.BAD, mood(statuses = up + (first.id to TunnelStatus(Phase.ERROR))))
-        assertEquals(Mood.BAD, mood(vpn = VpnState(problems = mapOf(last.id to "No permission"))))
+        assertEquals(Mood.BAD, mood(vpn = VpnState(problems = mapOf(last.id to "No engine"))))
+        assertEquals(Mood.BAD, mood(vpn = VpnState(ownerId = last.id, takenAway = true)))
+    }
+
+    @Test fun withoutTheFirewallItIsOnlyAProxyAndSaysWhere() {
+        val off = vault.copy(power = false)
+        fun said(v: Vault, taken: Set<Int> = emptySet()) = stateOf(v, up, VpnState(ownerId = last.id), 0, taken).let { assertEquals(Mood.ON to PROXY_ONLY, it.mood to it.short); it.text }
+        assertTrue("127.0.0.1:1080 or :8080" in said(off))
+        assertTrue("127.0.0.1:8080" in said(off, setOf(1080)))
+        assertTrue("Another app has the ports" in said(off, setOf(1080, 8080)))
+        assertTrue("127.0.0.1:9000" in said(off.copy(profiles = listOf(first, last.copy(proxyPort = 9000)))))
     }
 
     @Test fun everyWayHasALane() {
@@ -69,7 +80,7 @@ class HomeStateTest {
     }
 
     @Test fun aProxyLeavesAppsDirect() {
-        val lanes = lanesOf(vault.copy(chain = listOf(ChainEntry(last.id))), listOf("chat"), split = true)
+        val lanes = lanesOf(vault.copy(power = false), listOf("chat"), split = true)
         assertEquals(listOf(LaneKind.PROXY, LaneKind.DIRECT), lanes.map { it.kind })
         assertEquals(emptyList<String>() to listOf("chat"), lanes[0].apps to lanes[1].apps)
     }

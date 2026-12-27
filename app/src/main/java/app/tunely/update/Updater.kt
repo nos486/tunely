@@ -3,7 +3,6 @@ package app.tunely.update
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import app.tunely.BuildConfig
@@ -81,7 +80,7 @@ object Updater {
         apk
     }
 
-    /** Android 8+ asks the user once to let Tunely install apps. */
+    /** Android asks the user once to let Tunely install apps. */
     fun canInstall(ctx: Context): Boolean = ctx.packageManager.canRequestPackageInstalls()
 
     fun openInstallPermission(ctx: Context) {
@@ -96,10 +95,6 @@ object Updater {
         val i = Intent(Intent.ACTION_VIEW)
             .setDataAndType(uri, "application/vnd.android.package-archive")
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-        if (Build.VERSION.SDK_INT < 29) {
-            @Suppress("DEPRECATION")
-            i.putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true)
-        }
         ctx.startActivity(i)
     }
 

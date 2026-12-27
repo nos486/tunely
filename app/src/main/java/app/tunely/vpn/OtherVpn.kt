@@ -10,9 +10,7 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.net.VpnService
-import android.os.Build
 import android.os.SystemClock
-import androidx.annotation.RequiresApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.channels.awaitClose
@@ -59,7 +57,7 @@ data class OtherVpn(val maybe: List<String>, val wholePhone: Boolean) {
             val cm = ctx.getSystemService(ConnectivityManager::class.java)
             val whole = cm.getNetworkCapabilities(cm.activeNetwork)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
             val apps = installed(ctx)
-            val running = if (apps.size > 1 && Build.VERSION.SDK_INT >= 29) inForeground(ctx) else emptySet()
+            val running = if (apps.size > 1) inForeground(ctx) else emptySet()
             return OtherVpn(narrow(apps, running), whole)
         }
 
@@ -77,7 +75,6 @@ data class OtherVpn(val maybe: List<String>, val wholePhone: Boolean) {
         }.getOrDefault(emptyMap())
 
         /** The apps with such a service, if the user gave Tunely "Usage access". */
-        @RequiresApi(29)
         private fun inForeground(ctx: Context): Set<String> {
             if (!UsageAccess.allowed(ctx)) return emptySet()
             val services = mutableSetOf<Pair<String, String?>>()

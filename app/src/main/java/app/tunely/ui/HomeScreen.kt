@@ -48,9 +48,9 @@ import app.tunely.service.SpeedMeter
 import app.tunely.service.TunnelHub
 import app.tunely.service.TunnelService
 import app.tunely.ssh.formatBytes
-import app.tunely.vpn.AppRouter
 import app.tunely.vpn.PhoneUsage
 import app.tunely.vpn.UsageAccess
+import app.tunely.vpn.ProxyDoors
 import app.tunely.vpn.VpnBridge
 import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
@@ -100,7 +100,7 @@ fun HomeScreen(
     LaunchedEffect(owner) {
         owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
             // Once is enough: no other app is opened while this one is looked at.
-            opened = withContext(Dispatchers.IO) { if (AppRouter.supported) UsageAccess.opened(ctx) else emptyMap() }
+            opened = withContext(Dispatchers.IO) { UsageAccess.opened(ctx) }
             while (true) {
                 // The first sums since the page was opened come in now.
                 delay(400)
@@ -113,7 +113,8 @@ fun HomeScreen(
         }
     }
 
-    val state = stateOf(vault, statuses, vpn, now)
+    val taken by ProxyDoors.taken.collectAsState()
+    val state = stateOf(vault, statuses, vpn, now, taken)
     val on = vault.chain.isNotEmpty()
     val top = vault.plan.lastOrNull()?.let { e -> vault.profiles.firstOrNull { it.id == e.id } }
 
@@ -151,9 +152,9 @@ fun HomeScreen(
                 val used = remember(history, today) { history.apps(RECENT_DAYS, today).map { it.first }.filterNot(::isNoApp) }
                 val routes = vault.appRoutes
                 // The rules of the firewall hold already, so the graph shows what is, not what would be.
-                val holds = vpn.walled && !otherVpn && vault.chain.lastOrNull()?.vpn != true && (routes.vpnOnly.isNotEmpty() || routes.kept.isNotEmpty())
+                val holds = vpn.walled && !otherVpn && !vault.leads && (routes.vpnOnly.isNotEmpty() || routes.kept.isNotEmpty())
                 val lanes = remember(vault, used, last, opened, holds) {
-                    if (holds) lanesOfWall(vault, used, last, opened) else lanesOf(vault, used, last, opened, split = AppRouter.supported, gates = AppRouter.supported)
+                    if (holds) lanesOfWall(vault, used, last, opened) else lanesOf(vault, used, last, opened, split = true, gates = true)
                 }
                 val nets = rememberNetworks()
                 val speeds = usageSpeeds()
@@ -164,11 +165,11 @@ fun HomeScreen(
                             when {
                                 holds && routes.vpnOnly.isNotEmpty() -> "The VPN is off, but \"VPN only\" apps still use it"
                                 holds -> "The VPN is off, and the firewall decides"
-                                vault.plan.lastOrNull()?.vpn != true -> "Without a VPN, apps go direct"
+                                on && !vault.on -> "Now apps go direct. With the firewall on:"
                                 on -> "Tap a way to change who takes it"
                                 otherVpn -> "Now the other VPN decides. Once connected:"
                                 vpn.walled -> "Now the firewall decides, and the rest goes direct. Once connected:"
-                                else -> "Now everything goes direct. Once connected:"
+                                else -> "Now everything goes direct. With the firewall and the VPN on:"
                             },
                         )
                     }

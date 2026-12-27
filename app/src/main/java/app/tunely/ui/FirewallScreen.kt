@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -30,7 +29,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -43,26 +41,16 @@ import app.tunely.data.OnNewApp
 import app.tunely.data.SiteRules
 import app.tunely.data.Store
 import app.tunely.data.Vault
-import app.tunely.service.TunnelService
-import app.tunely.vpn.AppRouter
 import app.tunely.vpn.VpnBridge
 import java.util.Locale
 import kotlinx.coroutines.delay
-
-/** Turns Tunely on, for its firewall, or off, which ends every connection too. [FirewallHost] does what follows from "on". */
-@Composable
-internal fun rememberPower(): (Boolean) -> Unit {
-    val ctx = LocalContext.current
-    return { on -> if (!on && TunnelService.running) TunnelService.send(ctx, TunnelService.ACTION_OFF) else Store.setPower(on) }
-}
 
 /** Why the firewall doesn't work now although it should, or null. */
 @Composable
 internal fun firewallProblem(vault: Vault): String? {
     val vpn by VpnBridge.state.collectAsState()
     var late by remember { mutableStateOf(false) }
-    val carried = vault.chain.lastOrNull()?.vpn == true
-    val missing = AppRouter.supported && vault.on && !vpn.up && !vpn.walled && !carried
+    val missing = vault.on && !vpn.up && !vpn.walled
     LaunchedEffect(missing) {
         late = false
         // It takes a moment to start.
@@ -83,30 +71,8 @@ internal fun FirewallProblem(vault: Vault) {
 /** Next to a choice that the firewall carries out: when it holds. */
 @Composable
 fun FirewallHint(vault: Vault) {
-    val power = rememberPower()
     if (vault.on) Muted("Holds with the VPN and without it, as long as the firewall is on.", Modifier.padding(horizontal = 2.dp))
-    else Note("The firewall is off, so this waits until you turn it on.") { TonalButton(onClick = { power(true) }) { Text("Turn on") } }
-}
-
-/** Turns the firewall on or off; asks first when that ends the VPN as well. */
-@Composable
-internal fun rememberFirewallSwitch(vault: Vault): () -> Unit {
-    val power = rememberPower()
-    var ending by remember { mutableStateOf(false) }
-    if (ending) AlertDialog(
-        onDismissRequest = { ending = false },
-        properties = SafeDialog,
-        title = { Text("Turn off the VPN too?") },
-        text = { Text("The VPN runs behind the firewall, so without the firewall it ends as well. To end only the VPN, use its own button.") },
-        confirmButton = {
-            GhostButton(onClick = {
-                ending = false
-                power(false)
-            }) { Text("Turn off both", color = StatusColors.Bad) }
-        },
-        dismissButton = { GhostButton(onClick = { ending = false }) { Text("Cancel") } },
-    )
-    return { if (vault.on && vault.chain.isNotEmpty()) ending = true else power(!vault.on) }
+    else Note("The firewall is off, so this waits until you turn it on.") { TonalButton(onClick = { Store.setFirewall(true) }) { Text("Turn on") } }
 }
 
 /** What the Firewall tab is made of. */
@@ -131,7 +97,6 @@ class FirewallLinks(
 @Composable
 fun FirewallScreen(part: FirewallPart, onPart: (FirewallPart) -> Unit, links: FirewallLinks) {
     val vault by Store.vault.collectAsState()
-    val switch = rememberFirewallSwitch(vault)
     val broken = firewallProblem(vault) != null
     val kept = rememberSaveableStateHolder()
     Scaffold(
@@ -141,7 +106,7 @@ fun FirewallScreen(part: FirewallPart, onPart: (FirewallPart) -> Unit, links: Fi
                 TabTopBar("Firewall", if (broken) "Not working" else if (vault.on) "On" else "Off") {
                     ProfileButton(links.onProfile)
                     if (part == FirewallPart.RULES) IconAction(TnIcons.Plus, "Add a rule", links.onAddRule, filled = true)
-                    if (AppRouter.supported) Toggle(vault.on, { switch() }, Modifier.semantics { contentDescription = if (vault.on) "Turn the firewall off" else "Turn the firewall on" })
+                    Toggle(vault.on, { Store.setFirewall(it) }, Modifier.semantics { contentDescription = if (vault.on) "Turn the firewall off" else "Turn the firewall on" })
                 }
                 Segmented(FirewallPart.entries.map { it.title }, part.ordinal, { onPart(FirewallPart.entries[it]) }, Modifier.padding(start = Ds.screen, end = Ds.screen, bottom = 8.dp))
             }
@@ -165,11 +130,8 @@ private fun FirewallOverview(vault: Vault, padding: PaddingValues, onPart: (Fire
     val routes = vault.appRoutes
     val seen = rememberBlocked(1)
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding), verticalArrangement = Arrangement.spacedBy(Ds.gapXl)) {
-        if (!AppRouter.supported) Note("The firewall needs Android 10 or newer. The rules for sites work without it.")
-        else {
-            FirewallHint(vault)
-            FirewallProblem(vault)
-        }
+        FirewallHint(vault)
+        FirewallProblem(vault)
         val limited = routes.blocked + routes.pinned.keys + routes.vpnOnly
         val rules = vault.rules.size + vault.ownRules.count { it.on } + routes.filters.values.sumOf { l -> l.count { it.on } }
         Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(Ds.gapM)) {
@@ -180,13 +142,11 @@ private fun FirewallOverview(vault: Vault, padding: PaddingValues, onPart: (Fire
             TnIcons.Pulse, if (vault.looks || seen.requests.all > 0) count(seen.requests.all) else "Off", "Live requests",
             if (vault.looks || seen.requests.all > 0) "${count(seen.requests.blocked)} blocked today" else "See where apps connect to", Modifier,
         ) { onPart(FirewallPart.LIVE) }
-        if (AppRouter.supported) {
-            Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Muted("Battery: the firewall alone, blocking and \"Wi-Fi only\" cost practically nothing. On Wi-Fi, mobile data is switched on while a \"Mobile data only\" app uses the internet, and that takes some.")
-                Muted("For \"VPN only\" apps, their connection stays on while the VPN is off, which takes about as much battery as the VPN does when only those apps use it.")
-                Muted("While the firewall is on, Android's VPN stays up and Android shows its key. Turning a connection on or off or switching to another doesn't end it, and nothing goes out while one is starting.")
-                Muted("Rules for sites hold while the VPN is connected.")
-            }
+        Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Muted("Battery: the firewall alone, blocking and \"Wi-Fi only\" cost practically nothing. On Wi-Fi, mobile data is switched on while a \"Mobile data only\" app uses the internet, and that takes some.")
+            Muted("For \"VPN only\" apps, their connection stays on while the VPN is off, which takes about as much battery as the VPN does when only those apps use it.")
+            Muted("Android's VPN is up for as long as the firewall is on, and Android shows its key. Turning a connection on or off or switching to another doesn't end it, and nothing goes out while one is starting. With the firewall off, a connection is only a proxy.")
+            Muted("Rules for sites hold while the VPN is connected.")
         }
     }
 }

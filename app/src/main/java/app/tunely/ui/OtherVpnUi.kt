@@ -15,6 +15,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -31,7 +32,7 @@ import app.tunely.data.Store
 import app.tunely.vpn.OtherVpn
 import kotlinx.coroutines.launch
 
-/** Says so when another app's VPN is on. The button turns that one off, then connects what the big button would. */
+/** Says so when another app's VPN is on while Tunely's firewall should be. The button turns that one off, then connects what the big button would. */
 @Composable
 fun OtherVpnNote(onChange: (Boolean) -> Unit) {
     val ctx = LocalContext.current
@@ -62,12 +63,14 @@ fun OtherVpnNote(onChange: (Boolean) -> Unit) {
         if (r.resultCode == Activity.RESULT_OK) taken() else refused = true
     }
 
-    val o = other ?: return
+    val vault by Store.vault.collectAsState()
+    // Without the firewall, Tunely doesn't need the place of the other one.
+    val o = other?.takeIf { vault.on } ?: return
     if (refused) Notice("${otherVpnName(o.maybe)}, and Tunely could not turn it off. If it is set to always-on, change that in Android's settings.", "VPN settings") {
         runCatching { ctx.startActivity(Intent(Settings.ACTION_VPN_SETTINGS)) }
     } else Notice(
         "${otherVpnName(o.maybe)}. " + if (o.wholePhone) "This phone's traffic goes through it, not through Tunely." else "Apps that use it go through it, not through Tunely.",
-        if (Store.vault.value.plan.isEmpty()) "Turn it off" else "Turn it off and connect",
+        if (vault.plan.isEmpty()) "Turn it off" else "Turn it off and connect",
     ) {
         // To be given the VPN is to take it from the app that has it. There is no other way to stop that one.
         val ask = runCatching { VpnService.prepare(ctx) }.getOrNull()

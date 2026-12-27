@@ -58,7 +58,6 @@ import app.tunely.data.SiteRules
 import app.tunely.data.Store
 import app.tunely.data.Vault
 import app.tunely.ssh.formatBytes
-import app.tunely.vpn.AppRouter
 import app.tunely.vpn.Destination
 import app.tunely.vpn.DnsResolver
 import app.tunely.vpn.Dump
@@ -129,10 +128,6 @@ fun RequestsList(app: String?, onApp: (String) -> Unit, onPick: () -> Unit, modi
     var opened by remember { mutableStateOf<Pair<Request, List<String>>?>(null) }
 
     LazyColumn(modifier.imePadding(), contentPadding = padding) {
-        if (!AppRouter.supported) {
-            item { Note("Seeing the requests of apps needs Android 10 or newer.") }
-            return@LazyColumn
-        }
         item(key = "watch") {
             Column(verticalArrangement = Arrangement.spacedBy(Ds.gapM)) {
                 if (app == null) WatchAll(vault, onPick) else WatchOne(app, vault)
