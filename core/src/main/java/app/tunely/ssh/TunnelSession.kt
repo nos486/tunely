@@ -121,12 +121,12 @@ class TunnelSession(
             }
             ForwardType.REMOTE_SOCKS -> {
                 target.setPortForwardingR(
-                    f.bindHost, f.bindPort, ReverseSocksDaemon::class.java.name, arrayOf<Any>(profile.id),
+                    f.bindHost, f.bindPort, ReverseSocksDaemon::class.java.name, arrayOf<Any>(profile.id, f.viaVpn),
                 )
             }
         }
         LogBus.ok(profile, "Forward ready: ${f.label()}")
-        ForwardStatus(true, if (f.listensOnServer) "Listening on the server" else "Listening on this phone")
+        ForwardStatus(true, if (f.listensOnServer) "Listening on the server" else "Listening on this device")
     } catch (e: Exception) {
         val msg = e.message ?: e.javaClass.simpleName
         LogBus.w(profile, "Forward failed: ${f.label()} · $msg")

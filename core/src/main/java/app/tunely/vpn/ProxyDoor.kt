@@ -16,9 +16,12 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
+import java.io.SequenceInputStream
+import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
@@ -31,13 +34,19 @@ import java.net.URI
  *
  * What a program sends to 127.0.0.1 never passes the firewall, so [allows] has to say who may come in.
  */
-class ProxyDoor(port: Int, private val upstream: () -> Int, private val allows: (Socket) -> Boolean = { true }) {
+class ProxyDoor(
+    port: Int,
+    private val upstream: () -> Int,
+    private val allows: (Socket) -> Boolean = { true },
+    /** For other devices, at this address of ours: they get to the internet and not to what only this device or the server itself can reach. */
+    private val shared: InetAddress? = null,
+) {
     private val server = ServerSocket()
 
     init {
         try {
             server.reuseAddress = true
-            server.bind(InetSocketAddress(Socks5Client.LOCALHOST, port), 128)
+            server.bind(InetSocketAddress(shared ?: Socks5Client.LOCALHOST, port), 128)
         } catch (e: IOException) {
             server.close()
             throw e
@@ -64,7 +73,7 @@ class ProxyDoor(port: Int, private val upstream: () -> Int, private val allows: 
             val first = client.getInputStream().read()
             when {
                 first < 0 -> client.close()
-                first == 5 -> socks(client, up)
+                first == 5 -> if (shared == null) socks(client, up) else sharedSocks(client, up)
                 else -> http(client, first, up)
             }
         } catch (_: Throwable) {
@@ -85,12 +94,35 @@ class ProxyDoor(port: Int, private val upstream: () -> Int, private val allows: 
         join(client, s)
     }
 
+    /** Only connections. UDP would need a port of its own, which the proxy behind opens for this device alone. */
+    private fun sharedSocks(client: Socket, up: Int) {
+        val out = client.getOutputStream()
+        val req = Socks5.handshake(SequenceInputStream(ByteArrayInputStream(byteArrayOf(5)), client.getInputStream()), out) ?: return client.close()
+        if (isHere(req.host)) {
+            Socks5.reply(out, 2)
+            return client.close()
+        }
+        val s = try {
+            Socks5Client.connect(up, req.host, req.port, CONNECT_MS)
+        } catch (_: IOException) {
+            Socks5.reply(out, 5)
+            return client.close()
+        }
+        s.tcpNoDelay = true
+        Socks5.replySuccess(out)
+        join(client, s)
+    }
+
     private fun http(client: Socket, first: Int, up: Int) {
         val out = client.getOutputStream()
         val head = readHead(client.getInputStream(), first)
         val ask = head?.let(HttpAsk::parse)
         if (ask == null) {
             out.write(answer("400 Bad Request"))
+            return client.close()
+        }
+        if (shared != null && isHere(ask.host)) {
+            out.write(answer("403 Forbidden"))
             return client.close()
         }
         val s = try {
@@ -122,7 +154,20 @@ class ProxyDoor(port: Int, private val upstream: () -> Int, private val allows: 
         runCatching { s.shutdownOutput() }
     }
 
-    private companion object {
+    internal companion object {
+        /** A name or an address by which a machine calls itself. */
+        fun isHere(host: String): Boolean {
+            val h = host.lowercase().trimEnd('.')
+            if (h == "localhost" || h.endsWith(".localhost")) return true
+            // Only what is an address already: names are the server's to look up. "127.1" and "2130706433" are addresses too.
+            if (':' !in h) {
+                if (!NUMBERS.matches(h)) return false
+                if (!Socks5Client.isIpLiteral(h)) return true
+            }
+            return runCatching { InetAddress.getByName(h) }.getOrNull().let { it == null || it.isLoopbackAddress || it.isAnyLocalAddress }
+        }
+
+        private val NUMBERS = Regex("""(0x[0-9a-f]+|\d+)(\.(0x[0-9a-f]+|\d+)){0,3}""")
         const val GREETING_MS = 30_000
         const val CONNECT_MS = 20_000
         const val MAX_HEAD = 64 * 1024
