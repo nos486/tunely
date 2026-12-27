@@ -63,11 +63,6 @@ jobs:
             fi
           done
           [ $good -gt 0 ]
-      # TEMPORARY, removed before the merge
-      - name: Pictures
-        if: always() && github.event_name == 'pull_request'
-        run: |
-          cd mac/app/build/screens && tar cf /tmp/s.tar dns-server-2.png dns-requests-2.png dns-ads-1.png dns-820.png home-rules.png home-off.png app-sheet.png firewall-overview-2.png settings-dark.png reports-today.png; echo "PIC"; base64 -w 4000 /tmp/s.tar; echo END
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -126,9 +121,6 @@ jobs:
           pid=$!
           sleep 20
           cat /tmp/tunely.log
-          # TEMPORARY, removed before the merge
-          screencapture -x /tmp/bar.png && sips --cropToHeightWidth 60 1000 --cropOffset 0 900 /tmp/bar.png --out /tmp/bar2.png; sips -g pixelWidth /tmp/bar.png; sips -Z 1200 /tmp/bar.png --out /tmp/bar3.png
-          tar cf /tmp/bar.tar -C /tmp bar2.png bar3.png; echo PIC; base64 -b 4000 -i /tmp/bar.tar; echo END
           ls -la "$HOME/Library/Application Support/Tunely"
           security find-generic-password -a Tunely -s "Tunely saved connections" > /dev/null && echo "The key is in the keychain"
           # Fails if the app has ended by itself.
