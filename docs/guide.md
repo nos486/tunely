@@ -141,10 +141,10 @@ Tap an app under **Firewall → Apps**, in **Reports** or on **Home**, or choose
 - DNS, the rules and "Local network direct" apply to all apps in the VPN alike, except those using Keyhan.
 
 ### Rules
-Under **Firewall → Rules**, add a list of your own, with IP addresses, ranges such as `10.20.0.0/16` and sites such as `company.com`, or pick a country or a service. Then choose where it goes while the VPN is on: **direct**, the **VPN connection**, **a connection of its own**, or nowhere (**blocked**). The one rule there from the start sends Iran direct: every site under `.ir`, and the other Iranian sites and addresses in its list. It has a switch at the top.
+Under **Firewall → Rules**, add a list of your own, with IP addresses, ranges such as `10.20.0.0/16` and sites such as `company.com`, or pick a country or a service. Then choose where it goes while the VPN is on: **direct**, the **VPN connection**, **a connection of its own**, or nowhere (**blocked**). The one rule there from the start sends Iran direct: the known Iranian sites, under `.ir` and outside it, and the addresses in Iran. Other `.ir` sites, which may be hosted abroad, are not part of it. A second switch, **Every .ir site**, is for all of `.ir`: turn it on to send that direct too, or anywhere else.
 
 - A rule's connection starts and stops with the VPN and runs next to the chain, connecting directly. If it is down, its sites are refused rather than sent another way.
-- If two rules match, your own lists win over the others, and in them the narrowest range or longest name. A service wins over a country, and the narrower service wins (YouTube over Google).
+- If two rules match, your own lists win over the others, and in them the narrowest range or longest name. A service wins over `.ir` sites, those win over a country, and the narrower service wins (YouTube over Google).
 - A list with IP ranges also holds for sites whose address is in them. A range of a local network, such as `192.168.5.0/24`, can go through a VPN too: that is how to reach a company's network.
 - Iran, China and Russia have lists of their sites. Other countries are known by their domain ending, such as `.tr`, and by address. Addresses are only known when the DNS server is one of your own, so with DNS at the far end, their sites under names like `.com` are missed.
 - A site asked for by its address, by a browser with a DNS server of its own for example, is known by the name in its first TLS message.

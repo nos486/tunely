@@ -80,8 +80,8 @@ class SiteList(cidrs: List<String>, rules: List<String>) {
  * v2fly/domain-list-community (MIT), addresses from Loyalsoldier/geoip (CC BY-SA 4.0). Iran's ship in
  * assets/geo; the others are downloaded into files/geo once there is a rule for them.
  *
- * When several rules match, services win over countries, and of two services the one with the
- * shorter list wins (YouTube over Google).
+ * When several rules match, services win over .ir, which wins over countries. Of two services the one
+ * with the shorter list wins (YouTube over Google).
  */
 object GeoRules {
     private const val STALE_MS = 7L * 24 * 3600 * 1000
@@ -92,8 +92,11 @@ object GeoRules {
 
     private fun ipSource(name: String) = github("Loyalsoldier/geoip", "dat/$name.dat")
 
-    /** In iran.dat, "ir" holds only .ir names; "all" is the whole .ir TLD plus the Iranian domains outside it. */
-    private const val IRAN_LIST = "all"
+    /** In iran.dat: the known Iranian sites under .ir, and those outside it. Its "all" has every .ir name instead, also of sites abroad. */
+    private val IRAN_LISTS = listOf("ir", "other")
+
+    /** .ir and .ایران, the two domain endings of [SiteRules.IR_SITES]. */
+    private val IR_ENDINGS = listOf("domain:ir", "domain:xn--mgba3a4f16a")
     private val IRAN_SOURCE = github("bootmortis/iran-hosted-domains", "iran.dat")
     private val DOMAIN_SOURCE = github("v2fly/domain-list-community", "dlc.dat")
 
@@ -116,6 +119,8 @@ object GeoRules {
     fun init() {
         if (dir != null) return
         dir = File(Host.current.files, "geo").apply { mkdirs() }
+        // Iran's list from when it had all of .ir in it.
+        File(dir, "ir-site.txt").delete()
     }
 
     // ---- Matching ----
@@ -125,7 +130,7 @@ object GeoRules {
     /** The rules in the order they are tried, made again when a rule or a list changes. */
     private class Active(val rules: Map<String, String>, val lists: Map<String, SiteList>) {
         val entries = rules.mapNotNull { (key, target) -> lists[key]?.let { Entry(key, target, it) } }
-            .sortedWith(compareBy({ SiteRules.isCountry(it.key) }, { it.list.domainCount }))
+            .sortedWith(compareBy({ SiteRules.isCountry(it.key) }, { it.key == SiteRules.IR_SITES }, { it.list.domainCount }))
     }
 
     @Volatile private var active = Active(emptyMap(), emptyMap())
@@ -190,12 +195,12 @@ object GeoRules {
     // ---- Lists ----
 
     private fun ipFile(key: String) = "$key-ip.txt"
-    internal fun siteFile(key: String) = "$key-site.txt"
+    internal fun siteFile(key: String) = if (key == SiteRules.IRAN) "ir-sites.txt" else "$key-site.txt"
 
     private fun ipName(key: String): String? = SiteRules.service(key)?.ips ?: key.takeIf { SiteRules.isCountry(it) }
     private fun hasDomains(key: String) = SiteRules.service(key) != null || key == SiteRules.IRAN || key in COUNTRY_LISTS
 
-    /** The files [key]'s lists are kept in. */
+    /** The files [key]'s lists are kept in. None for .ir, which needs no list. */
     private fun files(key: String): List<String> =
         listOfNotNull(ipFile(key).takeIf { ipName(key) != null }, siteFile(key).takeIf { hasDomains(key) })
 
@@ -219,7 +224,7 @@ object GeoRules {
     /** When [key]'s lists were downloaded, or 0 if they weren't. */
     private fun age(key: String): Long = files(key).minOfOrNull { File(dir, it).lastModified() } ?: 0
 
-    private fun missing(key: String): Boolean = key != SiteRules.IRAN && age(key) == 0L
+    private fun missing(key: String): Boolean = key != SiteRules.IRAN && files(key).isNotEmpty() && age(key) == 0L
 
     @Synchronized
     private fun ensureLoaded(key: String) {
@@ -249,7 +254,7 @@ object GeoRules {
     @Synchronized
     internal fun put(key: String, cidrs: List<String>, rules: List<String>, time: Long) {
         val tld = key.takeIf { SiteRules.isCountry(it) }?.let { SiteRules.tld(it) }
-        val list = SiteList(cidrs, if (tld != null) rules + "domain:$tld" else rules)
+        val list = SiteList(cidrs, if (key == SiteRules.IR_SITES) IR_ENDINGS else if (tld != null) rules + "domain:$tld" else rules)
         lists = lists + (key to list)
         learned.clear()
         setStatus(key) { it.copy(ipRanges = list.ipCount, domains = list.domainCount, updatedAt = time) }
@@ -265,7 +270,7 @@ object GeoRules {
      * directly, and switches to them. One at a time: a second call waits, and only then asks [which].
      */
     private fun update(which: () -> List<String>) = synchronized(updateLock) {
-        val keys = which()
+        val keys = which().filter { files(it).isNotEmpty() }
         keys.forEach { k -> setStatus(k) { it.copy(updating = true, error = null) } }
         // Every service is in this one file, so it is downloaded once.
         val community = lazy { fetch(DOMAIN_SOURCE) }
@@ -290,7 +295,7 @@ object GeoRules {
         // Addresses are matched as IPv4 only.
         val cidrs = ipName(key)?.let { name -> GeoDat.cidrs(fetch(ipSource(name)), name).filter { ':' !in it } }
         val rules = when {
-            key == SiteRules.IRAN -> GeoDat.domains(fetch(IRAN_SOURCE), IRAN_LIST)
+            key == SiteRules.IRAN -> fetch(IRAN_SOURCE).let { dat -> IRAN_LISTS.flatMap { GeoDat.domains(dat, it) } }
             hasDomains(key) -> GeoDat.domains(community.value, SiteRules.service(key)?.list ?: COUNTRY_LISTS.getValue(key))
             else -> null
         }

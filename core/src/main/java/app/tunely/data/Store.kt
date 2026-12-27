@@ -42,7 +42,7 @@ object Store {
         if (!file.exists()) return
         try {
             val text = Host.current.decrypt(file.readBytes()).decodeToString()
-            val v = migrate(json.decodeFromString(Vault.serializer(), text)).withFirewallChosen().withPortsApart()
+            val v = migrate(json.decodeFromString(Vault.serializer(), text)).withIrSites().withFirewallChosen().withPortsApart()
             // Also for a licence saved before Keyhan had a switch.
             _vault.value = (if (v.keyhanOn) v else v.withKeyhan(false))
                 .let { if (it.dns.servers == DnsSettings.OLD_SERVERS) it.copy(dns = it.dns.copy(servers = DnsSettings.DEFAULT_SERVERS)) else it }
@@ -66,8 +66,8 @@ object Store {
 
     @Synchronized
     private fun save(next: Vault) {
-        // Said from the start: "never chosen" is only how old files look.
-        val v = (if (next.power != null) next else next.copy(power = next.on)).withPortsApart()
+        // Said from the start: "never chosen" is only how old files look. So is .ir in Iran's rule, which load() has seen to.
+        val v = next.copy(power = next.power ?: next.on, irSitesApart = true).withPortsApart()
         _vault.value = v
         val bytes = Host.current.encrypt(json.encodeToString(Vault.serializer(), v).encodeToByteArray())
         val tmp = File(file.path + ".tmp")
