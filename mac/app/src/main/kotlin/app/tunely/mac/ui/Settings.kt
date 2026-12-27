@@ -19,6 +19,7 @@ import app.tunely.data.Store
 import app.tunely.data.Vault
 import app.tunely.mac.LoginItem
 import app.tunely.mac.MacHost
+import app.tunely.mac.SpeedBar
 import app.tunely.mac.Updates
 import app.tunely.ui.SERVER_HELP
 import app.tunely.ui.SERVER_HELP_TEXT
@@ -31,12 +32,14 @@ fun SettingsPage(host: MacHost, actions: Actions, updates: Updates?, login: Logi
     val vault by Store.vault.collectAsState()
     val theme by Store.theme.collectAsState()
     val whole by host.wholeMac.collectAsState()
+    val speed by SpeedBar.on.collectAsState()
     var atLogin by remember { mutableStateOf(login?.on == true) }
     PageFrame("Settings") {
         Caption("General")
         Rows(
             *listOfNotNull<@Composable () -> Unit>(
                 { Setting("Appearance") { Choice(listOf(0 to "Like the Mac", 1 to "Light", 2 to "Dark"), theme) { Store.setTheme(it) } } },
+                { Toggle("Show internet speed", "What this Mac sends and receives now, in the menu bar, also without a connection. It is read every two seconds, which costs next to no battery.", speed) { SpeedBar.turn(it) } },
                 if (login?.supported == true) ({
                     Toggle("Open at login", "Tunely opens in the menu bar with the Mac, and connects what ran before. macOS asks for your password once for the VPN.", atLogin) { on ->
                         actions.save {

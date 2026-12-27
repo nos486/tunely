@@ -163,7 +163,7 @@ For example: SSH (Proxy), then V2Ray A (Proxy, through the SSH server), then V2R
 | **Wi-Fi or mobile data only** | Off | An app or a connection uses only that network, and nothing without it. For apps, while the VPN is on and with Android 10 or newer |
 | **Rules** | Iran goes direct | IP ranges and sites that you list, sites of a country, or a service such as Google or Instagram, go direct, through a connection of their own, or nowhere |
 | **Data usage** | On | Which apps use the internet now, and what each used today and in the last 7 or 30 days. In the **Reports** tab. With Usage access, direct apps count too, also without a connection. Android 10 or newer |
-| **Internet speed** | On | The phone's speed in the status bar, and what it sent and received today over mobile data and Wi-Fi, in the notification. Also without a connection. Android only |
+| **Internet speed** | On | The phone's speed in the status bar, and what it sent and received today over mobile data and Wi-Fi, in the notification. On the Mac, the speed in the menu bar. Also without a connection |
 | **Another VPN** | On | Says on **Home** when another app's VPN has the traffic, with a button that turns it off and connects Tunely. Android doesn't tell whose VPN it is, so the name is a guess and is shown as one. If the other one is set to always-on, that has to be changed in Android's settings first |
 | **Everything without a rule** | Uses the VPN | Or goes direct, so that only what you list uses the VPN |
 | **Local network direct** | On | Devices at home are reached directly, never through the chain |

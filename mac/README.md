@@ -23,6 +23,7 @@ For Macs with Apple silicon, macOS 13 or newer.
 - SSH with keys, port forwards and jump hosts.
 - **DNS**: the server, at the far end or your own over plain DNS, DoH or DoT, also without a VPN; **Open sites blocked by name**; the names that were looked up; and the ad blocker.
 - The address that sites see, the traffic, and a log for each connection.
+- **Internet speed** in the menu bar, with a VPN and without one, read every two seconds. It can be turned off in Settings.
 - Tunely can open with the Mac, in the menu bar only.
 
 ## The firewall
