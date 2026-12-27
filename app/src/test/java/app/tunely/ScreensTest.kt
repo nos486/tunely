@@ -340,7 +340,9 @@ class ScreensTest {
         fill()
         open()
         tab("VPN")
-        tap("Add")
+        // The one at the top. The order of the connections has an "Add" of its own.
+        compose.onNode(hasContentDescription("Add") and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
+        settle()
         tap("SOCKS5 proxy", sheet = true)
         tap("Save")
         compose.onAllNodesWithText("Enter the proxy's address").onFirst().assertExists()
