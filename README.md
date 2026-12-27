@@ -11,7 +11,7 @@ Stack them, give each app its own, and let Tunely reconnect when the network dro
 ![Android 8.0 or newer](https://img.shields.io/badge/Android-8.0%2B-0E7490?logo=android&logoColor=white)
 ![Kotlin and Jetpack Compose](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-0E7490?logo=kotlin&logoColor=white)
 
-**[Download the APK](https://github.com/nos486/tunely/releases/download/debug/tunely-debug.apk)** · **[Download for the Mac](https://github.com/nos486/tunely/releases/download/debug/tunely-mac.dmg)** · [All releases](https://github.com/nos486/tunely/releases) · [Screenshots](#screenshots) · [Get started](#get-started) · [Features](#features) · [Architecture](#architecture) · [Build](#build-it-yourself)
+**[Download the APK](https://github.com/nos486/tunely/releases/download/debug/tunely-debug.apk)** · **[Windows](https://github.com/nos486/tunely/releases/download/debug/tunely-windows-x64.msi)** · **[Mac](https://github.com/nos486/tunely/releases/download/debug/tunely-mac.dmg)** · **Linux: [.deb](https://github.com/nos486/tunely/releases/download/debug/tunely-linux-x64.deb), [.tar.gz](https://github.com/nos486/tunely/releases/download/debug/tunely-linux-x64.tar.gz)** · [All releases](https://github.com/nos486/tunely/releases) · [Screenshots](#screenshots) · [Get started](#get-started) · [Features](#features) · [Architecture](#architecture) · [Build](#build-it-yourself)
 
 </div>
 
@@ -49,7 +49,7 @@ Stack them, give each app its own, and let Tunely reconnect when the network dro
 <summary><b>Where each part lives in the code</b></summary>
 <br>
 
-The code is in two parts. `core/` is what every system has in common: the connections, the saved data and what keeps them running. It has no Android in it, so a version for another system can use it as it is. `app/` is the Android app on top of it, and `core/src/main/java/app/tunely/Host.kt` lists what it brings: the VPN, Xray, notifications and safe storage.
+`core/` is what every system has in common: the connections, the saved data and what keeps them running. It has no Android in it, so a version for another system can use it as it is. `app/` is the Android app on top of it, and `core/src/main/java/app/tunely/Host.kt` lists what it brings: the VPN, Xray, notifications and safe storage. `mac/` is the [Mac app](mac/README.md) and `desktop/` the one for [Windows and Linux](desktop/README.md), which has most of its code from there.
 
 Paths are under `core/src/main/java/app/tunely/` or, marked *app*, under `app/src/main/java/app/tunely/`. Native code is in `app/src/main/`.
 
@@ -397,7 +397,7 @@ One release has both apps, with the same number. They are built only for version
 - open **Actions → Android CI → Run workflow**, type a version like `0.2.0`, and run it (the tag is created for you), or
 - push a tag: `git tag v0.2.0 && git push origin v0.2.0`
 
-That publishes the APK twice: as its own release (`v0.2.0`), and on the **debug** release, whose link never changes. The Mac app is added to both when it is built, usually 10 to 30 minutes later. If GitHub has no Mac free, that part is queued again by itself for about two hours; after that, open the run and choose **Re-run failed jobs**. The APK is out already and stays as it is. Tags must look like `vMAJOR.MINOR.PATCH`; the apps treat a higher number as newer.
+That publishes the APK twice: as its own release (`v0.2.0`), and on the **debug** release, whose link never changes. The apps for Windows, Linux and the Mac are added to both when they are built, usually 10 to 30 minutes later. If GitHub has no Mac free, that part is queued again by itself for about two hours; after that, open the run and choose **Re-run failed jobs**. The APK is out already and stays as it is. Tags must look like `vMAJOR.MINOR.PATCH`; the apps treat a higher number as newer.
 
 To try a branch without releasing it, run the same workflow on it with the version left empty. The APK is on the run's page for 7 days, under **Artifacts**, and installs over the latest version.
 
