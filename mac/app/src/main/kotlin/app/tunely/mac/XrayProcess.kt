@@ -48,7 +48,7 @@ class XrayProcess(private val program: File, private val onMessage: (String) -> 
         val p = try {
             ProcessBuilder(program.path, "run", "-c", "stdin:").redirectErrorStream(true).start()
         } catch (e: IOException) {
-            throw XrayConfigException("Xray could not start on this Mac: ${e.message}")
+            throw XrayConfigException("Xray could not start on this ${Os.DEVICE}: ${e.message}")
         }
         process = p
         live += p
@@ -75,7 +75,7 @@ class XrayProcess(private val program: File, private val onMessage: (String) -> 
                 if (!p.isAlive) {
                     Thread.sleep(100) // for its last words
                     val why = synchronized(said) { said.lastOrNull { it.isNotBlank() }.orEmpty() }
-                    if ("address already in use" in why) throw IOException("Port $socksPort on this Mac is in use")
+                    if ("address already in use" in why || "Only one usage of each socket address" in why) throw IOException("Port $socksPort on this ${Os.DEVICE} is in use")
                     throw XrayConfigException("Xray rejected this config: ${why.takeLast(300)}")
                 }
                 if (runCatching { Socket(Socks5Client.LOCALHOST, socksPort).close() }.isSuccess) return

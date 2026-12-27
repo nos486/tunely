@@ -74,12 +74,11 @@ data class WallState(val up: Boolean = false, val problem: String? = null)
 class MacHost(
     override val files: File,
     private val xrayProgram: File,
-    key: () -> ByteArray = KeychainKey(File(files, "vault.bin")).let { k -> { k.bytes } },
-    private val systemProxy: SystemProxy = SystemProxy(File(files, "proxy-before.json")),
+    key: () -> ByteArray = Os.key(files),
+    private val systemProxy: SystemProxy = Os.systemProxy(files, xrayProgram),
     private val vpn: Vpn = Vpn(files, xrayProgram),
     private val outside: Outside = Outside(xrayProgram),
-    // The tunnel's Xray is a copy in /var/run (vpn.sh).
-    private val meter: AppMeter = AppMeter(listOfNotNull(Updates.runningApp()?.path?.plus("/"), xrayProgram.parent, "/var/run/tunely.", "/private/var/run/tunely.")),
+    private val meter: AppMeter = AppMeter(listOfNotNull(Updates.runningApp()?.path?.plus("/"), xrayProgram.parent) + Os.ownFolders),
 ) : Host, KeyhanHelp {
     private val box = SecretBox(key)
     private val settings = File(files, "settings.properties")
@@ -244,8 +243,8 @@ class MacHost(
     /** The way there is [syncWall]'s, and is there already. */
     override fun vpnUp(profile: Profile, socksPort: Int) = when {
         !wallWanted || target?.id != profile.id -> LogBus.ok(profile, "Its proxy is on. While the firewall is off, only programs that are pointed at it use it")
-        wholeMac.value -> LogBus.ok(profile, "This Mac now goes through this connection")
-        else -> LogBus.ok(profile, "The apps on this Mac that follow its proxy settings now go through this connection")
+        wholeMac.value -> LogBus.ok(profile, "This ${Os.DEVICE} now goes through this connection")
+        else -> LogBus.ok(profile, "The apps on this ${Os.DEVICE} that follow its proxy settings now go through this connection")
     }
 
     /** Leads the Mac's traffic to the proxy of [to], or without one only through the firewall. */
@@ -320,7 +319,7 @@ class MacHost(
             _route.value = SystemRoute(to?.id)
             if (!was) LogBus.ok(null, "The firewall is on")
         } catch (e: Exception) {
-            val why = if (e is Vpn.Cancelled) "It needs this Mac's password, and got none" else e.message.orEmpty()
+            val why = if (e is Vpn.Cancelled) "It ${Os.NEEDS}" else e.message.orEmpty()
             down(to, why)
             LogBus.w(null, "The firewall is not on: $why")
         }
@@ -363,13 +362,13 @@ class MacHost(
         val seen = if (v.on && v.looksAtAll) MacApps.installed() + Usage.history.value.last.keys + AppMeter.SYSTEM else emptyList()
         // Tunely looks for new versions of itself and of its lists, also while all others are blocked.
         val own = self.takeIf { v.on && r.othersBlocked }
-        return (listOfNotNull(own) + (chosen.sorted() + (seen.toSet() - chosen).sorted()).filter { it.startsWith("/") && it != own }).take(MAX_APPS)
+        return (listOfNotNull(own) + (chosen.sorted() + (seen.toSet() - chosen).sorted()).filter { Os.isApp(it) && it != own }).take(MAX_APPS)
     }
 
     private fun programs(apps: List<String>, base: Int): Map<Int, List<String>> {
         val known = HashSet<String>()
         return apps.withIndex().associate { (i, app) ->
-            base + i + 1 to (if (app == AppMeter.SYSTEM) AppMeter.SYSTEM_FOLDERS else MacApps.programs(app)).filter(known::add)
+            base + i + 1 to (if (app == AppMeter.SYSTEM) Programs.SYSTEM_FOLDERS else MacApps.programs(app)).filter(known::add)
         }
     }
 
@@ -379,7 +378,7 @@ class MacHost(
         if (!wholeMac.value || !vault.limitsProxy) return true
         val program = Programs.behind(client.port) ?: return !vault.appRoutes.othersBlocked
         if (self?.let { program.startsWith("$it/") } == true) return true
-        return vault.mayUseProxy(MacApps.owner(program, vault.appRoutes.apps.keys + vault.appRoutes.pinned.keys) ?: MacApps.OTHERS, Net.current)
+        return vault.mayUseProxy(ownerOf(program, vault.appRoutes.apps.keys + vault.appRoutes.pinned.keys) ?: MacApps.OTHERS, Net.current)
     }
 
     /** The way of what comes from the tunnel with the number [login], or without one, to the proxy on [socksPort]. */
@@ -484,7 +483,7 @@ class MacHost(
     private fun lost(why: String) {
         down(routed, why)
         LogBus.e(null, "The firewall has stopped. $why")
-        alert(1, "The firewall stopped", "This Mac's traffic goes out freely now. Open Tunely to turn it on again")
+        alert(1, "The firewall stopped", "This ${Os.DEVICE}'s traffic goes out freely now. Open Tunely to turn it on again")
     }
 
     /** The tunnel or the proxy settings stay, so apps wait for the connection instead of going around it. */

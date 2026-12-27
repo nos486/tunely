@@ -59,7 +59,7 @@ class ChainTest {
     private fun server(port: Int): Process {
         val config = File(dir, "server$port.json")
         config.writeText(
-            """{"log":{"access":"$dir/server$port.log"},"inbounds":[{"port":$port,"listen":"127.0.0.1","protocol":"vless",
+            """{"log":{"access":"${dir.invariantSeparatorsPath}/server$port.log"},"inbounds":[{"port":$port,"listen":"127.0.0.1","protocol":"vless",
             "settings":{"clients":[{"id":"$id"}],"decryption":"none"},"streamSettings":{"network":"ws"}}],
             "outbounds":[{"protocol":"freedom","settings":{"finalRules":[{"action":"allow"}]}}]}""",
         )
@@ -82,14 +82,7 @@ class ChainTest {
 
         var systemPort = 0
         val key = ByteArray(32) { it.toByte() }
-        val host = MacHost(dir, program, { key }, SystemProxy(File(dir, "before.json")) { args ->
-            when (args[0]) {
-                "-listallnetworkservices" -> Finished(0, "note\nWi-Fi")
-                "-getsocksfirewallproxy" -> Finished(0, "Enabled: ${if (systemPort > 0) "Yes" else "No"}\nServer: ${if (systemPort > 0) "127.0.0.1" else ""}\nPort: $systemPort")
-                "-setsocksfirewallproxy" -> { systemPort = args[3].toInt(); Finished(0, "") }
-                else -> { if (args[2] == "off") systemPort = 0; Finished(0, "") }
-            }
-        })
+        val host = MacHost(dir, program, { key }, fakeProxy(dir) { systemPort = it })
         host.setWholeMac(false)
         Host.current = host
         Store.init()
@@ -192,7 +185,7 @@ class ChainTest {
         val door = freePort()
         val config = File(dir, "socks.json")
         config.writeText(
-            """{"log":{"access":"$dir/socks.log"},"inbounds":[{"port":$door,"listen":"127.0.0.1","protocol":"socks",
+            """{"log":{"access":"${dir.invariantSeparatorsPath}/socks.log"},"inbounds":[{"port":$door,"listen":"127.0.0.1","protocol":"socks",
             "settings":{"auth":"password","accounts":[{"user":"me","pass":"p@s:s"}],"udp":true}}],
             "outbounds":[{"protocol":"freedom","settings":{"finalRules":[{"action":"allow"}]}}]}""",
         )

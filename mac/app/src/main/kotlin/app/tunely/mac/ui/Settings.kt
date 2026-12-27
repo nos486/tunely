@@ -21,13 +21,12 @@ import app.tunely.data.Store
 import app.tunely.data.Vault
 import app.tunely.mac.LoginItem
 import app.tunely.mac.MacHost
+import app.tunely.mac.Os
 import app.tunely.mac.SpeedBar
 import app.tunely.mac.Updates
 import app.tunely.ui.SERVER_HELP
 import app.tunely.ui.SERVER_HELP_TEXT
 import app.tunely.vpn.ProxyDoors
-import java.nio.file.Files
-import java.nio.file.attribute.PosixFilePermissions
 import kotlinx.coroutines.launch
 
 @Composable
@@ -41,10 +40,10 @@ fun SettingsPage(host: MacHost, actions: Actions, updates: Updates?, login: Logi
         Caption("General")
         Rows(
             *listOfNotNull<@Composable () -> Unit>(
-                { Setting("Appearance") { Choice(listOf(0 to "Like the Mac", 1 to "Light", 2 to "Dark"), theme) { Store.setTheme(it) } } },
-                { Toggle("Show internet speed", "What this Mac sends and receives now, in the menu bar, also without a connection. It is read every two seconds, which costs next to no battery.", speed) { SpeedBar.turn(it) } },
+                { Setting("Appearance") { Choice(listOf(0 to "Like ${Os.THE_DEVICE}", 1 to "Light", 2 to "Dark"), theme) { Store.setTheme(it) } } },
+                if (SpeedBar.possible) ({ Toggle("Show internet speed", "What this ${Os.DEVICE} sends and receives now, in the ${Os.TRAY}, also without a connection. It is read every two seconds, which costs next to no battery.", speed) { SpeedBar.turn(it) } }) else null,
                 if (login?.supported == true) ({
-                    Toggle("Open at login", "Tunely opens in the menu bar with the Mac, and connects what ran before. macOS asks for your password once for the VPN.", atLogin) { on ->
+                    Toggle("Open at login", "Tunely opens in the ${Os.TRAY} with ${Os.THE_DEVICE}, and connects what ran before. ${Os.ASKS} once for the VPN.", atLogin) { on ->
                         actions.save {
                             login.on = on
                             atLogin = on
@@ -55,13 +54,13 @@ fun SettingsPage(host: MacHost, actions: Actions, updates: Updates?, login: Logi
         )
         Caption("Proxy")
         ProxyPanel(actions)
-        Caption("Connecting this Mac")
+        Caption("Connecting this ${Os.DEVICE}")
         Rows(
             {
                 Setting(
                     "What it covers",
-                    if (whole) "While the firewall is on, all traffic of this Mac. macOS asks for an administrator's password the first time after Tunely opens."
-                    else "While the firewall is on, only programs that follow the Mac's proxy settings, such as Safari and Chrome. It needs no password.",
+                    if (whole) "While the firewall is on, all traffic of this ${Os.DEVICE}. ${Os.ASKS_ADMIN} the first time after Tunely opens."
+                    else "While the firewall is on, only programs that follow the ${Os.DEVICE}'s proxy settings, such as ${Os.PROXY_APPS}. ${Os.NO_ASKING}.",
                 ) {
                     Choice(listOf(true to "Every program", false to "Browsers"), whole) { if (vault.running.isEmpty()) { host.setWholeMac(it); actions.tunnels.guard() } else actions.say("Stop the connections first") }
                 }
@@ -163,9 +162,8 @@ private fun exportAll(actions: Actions) {
     val file = pickFile("Export connections", save = "tunely-connections.txt") ?: return
     actions.say(
         try {
-            // Nobody else on this Mac may read it: it has the passwords.
-            Files.deleteIfExists(file.toPath())
-            Files.createFile(file.toPath(), PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")))
+            // It has the passwords.
+            Os.createPrivate(file)
             file.writeText(ShareLinks.encodeAll(Store.profiles) + "\n")
             "Exported. Keep the file private: it has passwords and keys"
         } catch (e: Exception) {

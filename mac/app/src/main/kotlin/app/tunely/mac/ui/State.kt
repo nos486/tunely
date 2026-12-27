@@ -13,6 +13,7 @@ import app.tunely.data.ChainEntry
 import app.tunely.data.Kind
 import app.tunely.data.Profile
 import app.tunely.data.Vault
+import app.tunely.mac.Os
 import app.tunely.mac.SystemRoute
 import app.tunely.service.Phase
 import app.tunely.service.TunnelStatus
@@ -54,8 +55,8 @@ fun stateOf(p: Profile?, vault: Vault, statuses: Map<String, TunnelStatus>, rout
         !runs -> StateView(Mood.OFF, "Not connected", "", Status.Off)
         problem != null -> StateView(Mood.BAD, "VPN problem", problem, Status.Bad)
         s?.phase == Phase.CONNECTED && system && !vault.on -> StateView(Mood.ON, PROXY_ONLY, proxyText(ProxyDoors.address(ProxyDoors.of(vault, p!!.id) - taken)), Status.Good)
-        s?.phase == Phase.CONNECTED && system && route.ownerId != p?.id -> StateView(Mood.BUSY, "Starting the VPN", "Sending this Mac's traffic through it…", Status.Warn)
-        s?.phase == Phase.CONNECTED -> StateView(Mood.ON, "Connected", if (system) "This Mac's traffic goes through it" else "Runs as a proxy", Status.Good)
+        s?.phase == Phase.CONNECTED && system && route.ownerId != p?.id -> StateView(Mood.BUSY, "Starting the VPN", "Sending this ${Os.DEVICE}'s traffic through it…", Status.Warn)
+        s?.phase == Phase.CONNECTED -> StateView(Mood.ON, "Connected", if (system) "This ${Os.DEVICE}'s traffic goes through it" else "Runs as a proxy", Status.Good)
         s?.phase == Phase.RECONNECTING -> StateView(Mood.BUSY, "Reconnecting", "Trying again in ${((s.nextRetryAt - now) / 1000).coerceAtLeast(0)} s. ${s.lastError}".trim(), Status.Warn)
         s?.phase == Phase.ERROR -> StateView(Mood.BAD, "Failed", s.message, Status.Bad)
         else -> StateView(Mood.BUSY, "Connecting", (s?.message?.ifBlank { null } ?: "Connecting") + "…", Status.Warn)

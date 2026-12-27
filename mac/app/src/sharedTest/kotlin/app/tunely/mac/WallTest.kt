@@ -15,54 +15,14 @@ import app.tunely.geo.GeoRules
 import app.tunely.vpn.Requests
 import java.io.DataInputStream
 import java.io.File
-import java.io.RandomAccessFile
 import java.net.Socket
 import java.nio.file.Files
-import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-
-/** Answers like vpn.sh, but makes no tunnel. */
-class FakeHelper(dir: File) {
-    private val folder = File(dir, "helper")
-    /** What it was told, such as "up servers 1". */
-    val said = CopyOnWriteArrayList<String>()
-    @Volatile var asked = 0
-    /** The user gives no password. */
-    @Volatile var cancel = false
-
-    val vpn = Vpn(dir, File(dir, "program").apply { writeText("") }, folder) {
-        asked++
-        if (cancel) Finished(1, "execution error: User canceled. (-128)") else start(File(dir, "vpn-${ProcessHandle.current().pid()}"))
-    }
-
-    private fun start(pipe: File): Finished {
-        val from = RandomAccessFile(pipe, "rw")
-        say("0 down")
-        Thread {
-            from.use {
-                while (true) {
-                    val words = from.readLine().split(' ')
-                    if (words[0] == "quit") break
-                    said += (words.take(1) + words.drop(2)).joinToString(" ")
-                    say("${words[1]} ${words[0]}")
-                }
-            }
-            folder.deleteRecursively()
-        }.apply { isDaemon = true }.start()
-        return Finished(0, "")
-    }
-
-    private fun say(text: String) {
-        folder.mkdirs()
-        val new = File(folder, "new").apply { writeText(text) }
-        new.renameTo(File(folder, "status"))
-    }
-}
 
 /** The firewall: when its tunnel is there, and what comes of what comes through it. */
 class WallTest {
@@ -73,7 +33,7 @@ class WallTest {
         outside = Outside(File(dir, "xray")) { MacNetwork("en0", listOf("192.0.2.1")) },
         meter = AppMeter(emptyList(), { ProcessBuilder("sleep", "100").start() }),
     )
-    private val mail = "/Applications/Mail.app"
+    private val mail = Here.MAIL
 
     init {
         Host.current = host
@@ -122,14 +82,14 @@ class WallTest {
         // With nothing to do, nothing comes through it.
         tunnels.setFirewall(true)
         waitFor("the firewall is on") { host.wall.value.up }
-        assertEquals(listOf("up servers 4"), helper.said)
+        assertTrue("${helper.said}", helper.said.single() in listOf("up servers 4", "up servers NOTHING"))
 
         // Only the app that is blocked comes to Tunely. All others go straight out.
         Store.setApp(mail, AppRoutes.BLOCK)
         waitFor("the app comes") { "app=" in helper.said.last() }
         val up = helper.said.last()
-        assertTrue(up, up.startsWith("up servers 1 ") && up.endsWith(" card=en0"))
-        val login = Regex(" app=(\\d+):" + Regex.escape("$mail/")).find(up)!!.groupValues[1]
+        assertTrue(up, (up.startsWith("up servers 1 ") || up.startsWith("up servers INTERNET ")) && up.endsWith(" card=en0"))
+        val login = Regex(" app=(\\d+):" + Regex.escape(mail.replace(" ", "%20"))).find(up)!!.groupValues[1]
         assertFalse(ask("example.com", login))
 
         // To see all requests, all traffic has to come.
@@ -151,7 +111,7 @@ class WallTest {
         host.syncWall()
         assertEquals(p.id to WallState(up = true), host.route.value.ownerId to host.wall.value)
         assertFalse(ask("example.com", null))
-        // Another one in its place changes nothing for macOS.
+        // Another one in its place changes nothing for the system.
         val said = helper.said.size
         host.follow(q, 2)
         host.syncWall()
@@ -186,7 +146,7 @@ class WallTest {
         Store.setApp(mail, AppRoutes.BLOCK)
         tunnels.setFirewall(true)
         waitFor("it says why") { host.wall.value.problem != null }
-        Store.setApp("/Applications/Chess.app", AppRoutes.BLOCK)
+        Store.setApp(Here.SLACK, AppRoutes.BLOCK)
         tunnels.guard()
         Thread.sleep(500)
         assertEquals(1, helper.asked)

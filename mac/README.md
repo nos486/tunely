@@ -4,7 +4,7 @@ For Macs with Apple silicon, macOS 13 or newer.
 
 | Folder | What it is |
 | --- | --- |
-| `app/` | The Mac app: a window and a menu bar icon on top of [`core`](../core), which it shares with the Android app |
+| `app/` | The Mac app: a window and a menu bar icon on top of [`core`](../core), which it shares with the Android app. `src/main` is also the app for [Windows and Linux](../desktop); `src/macos` is what only a Mac needs |
 | `keyhan/` | What runs Keyhan's library on a Mac: the small Linux, and a command that starts it, for the app or by hand |
 
 ## What it does so far
@@ -49,7 +49,7 @@ programs → utun (Xray, as root) → DnsFront (rules, DNS) → the connection's
 
 Xray knows which program each connection comes from. A small Lua script that `vpn.sh` writes gives those of a known app a login with its number, and `DnsFront` picks the way by that: block it, a proxy, or direct. The tunnel is there while the firewall is on. A new one starts next to the one before, with routes of another length for the same places, and only then the old one ends, so no program goes around both. Without a connection there is nothing behind `DnsFront`. With nothing to stop either, no program is led into the tunnel. If only some apps matter then, the script sends all others out by itself.
 
-`app/src/main/resources/vpn.sh` is the only part that runs as root. It starts Xray with a config of its own, sets the DNS server, takes a few known words and the paths of apps from a pipe, and puts everything back when Tunely ends, also after a crash. The VPN takes Tunely's own traffic too, so its connections leave through `Outside.kt`.
+`app/src/macos/resources/vpn.sh` is the only part that runs as root. It starts Xray with a config of its own, sets the DNS server, takes a few known words and the paths of apps from a pipe, and puts everything back when Tunely ends, also after a crash. The VPN takes Tunely's own traffic too, so its connections leave through `Outside.kt`.
 
 ## OpenVPN, WireGuard and the others
 

@@ -174,9 +174,9 @@ class SystemTest {
     @Test fun findsTheAppBehindAConnectionToTheProxy() {
         assertEquals(listOf(501L, 77L), Programs.pids("p501\nf12\np77\nf3\n"))
         val apps = listOf("/Applications/Chat.app", "/Applications/Big.app", "/Applications/Big.app/Contents/Small.app", "/usr/bin/curl", AppMeter.SYSTEM)
-        assertEquals("/Applications/Chat.app", MacApps.owner("/Applications/Chat.app/Contents/MacOS/Chat", apps))
-        assertEquals("/Applications/Big.app/Contents/Small.app", MacApps.owner("/Applications/Big.app/Contents/Small.app/Contents/MacOS/Small", apps))
-        assertEquals("/usr/bin/curl", MacApps.owner("/usr/bin/curl", apps))
-        assertEquals(null, MacApps.owner("/Applications/Chatter.app/Contents/MacOS/Chatter", apps))
+        assertEquals("/Applications/Chat.app", ownerOf("/Applications/Chat.app/Contents/MacOS/Chat", apps))
+        assertEquals("/Applications/Big.app/Contents/Small.app", ownerOf("/Applications/Big.app/Contents/Small.app/Contents/MacOS/Small", apps))
+        assertEquals("/usr/bin/curl", ownerOf("/usr/bin/curl", apps))
+        assertEquals(null, ownerOf("/Applications/Chatter.app/Contents/MacOS/Chatter", apps))
     }
 }

@@ -11,7 +11,7 @@ Stack them, give each app its own, and let Tunely reconnect when the network dro
 ![Android 11 or newer](https://img.shields.io/badge/Android-11%2B-0E7490?logo=android&logoColor=white)
 ![Kotlin and Jetpack Compose](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-0E7490?logo=kotlin&logoColor=white)
 
-**[Download the APK](https://github.com/nos486/tunely/releases/download/debug/tunely-debug.apk)** · **[Download for the Mac](https://github.com/nos486/tunely/releases/download/debug/tunely-mac.dmg)** · [All releases](https://github.com/nos486/tunely/releases) · [Screenshots](#screenshots) · [Get started](#get-started) · [Features](#features) · [Architecture](#architecture) · [Build](#build-it-yourself)
+**[Download the APK](https://github.com/nos486/tunely/releases/download/debug/tunely-debug.apk)** · **[Windows](https://github.com/nos486/tunely/releases/download/debug/tunely-windows-x64.msi)** · **[Mac](https://github.com/nos486/tunely/releases/download/debug/tunely-mac.dmg)** · **Linux: [.deb](https://github.com/nos486/tunely/releases/download/debug/tunely-linux-x64.deb), [.tar.gz](https://github.com/nos486/tunely/releases/download/debug/tunely-linux-x64.tar.gz)** · [All releases](https://github.com/nos486/tunely/releases) · [Screenshots](#screenshots) · [Get started](#get-started) · [Features](#features) · [Architecture](#architecture) · [Build](#build-it-yourself)
 
 </div>
 
@@ -49,7 +49,7 @@ Stack them, give each app its own, and let Tunely reconnect when the network dro
 <summary><b>Where each part lives in the code</b></summary>
 <br>
 
-The code is in two parts. `core/` is what every system has in common: the connections, the saved data and what keeps them running. It has no Android in it, so a version for another system can use it as it is. `app/` is the Android app on top of it, and `core/src/main/java/app/tunely/Host.kt` lists what it brings: the VPN, Xray, notifications and safe storage.
+`core/` is what every system has in common: the connections, the saved data and what keeps them running. It has no Android in it, so a version for another system can use it as it is. `app/` is the Android app on top of it, and `core/src/main/java/app/tunely/Host.kt` lists what it brings: the VPN, Xray, notifications and safe storage. `mac/` is the [Mac app](mac/README.md) and `desktop/` the one for [Windows and Linux](desktop/README.md), which has most of its code from there.
 
 Paths are under `core/src/main/java/app/tunely/` or, marked *app*, under `app/src/main/java/app/tunely/`. Native code is in `app/src/main/`.
 
@@ -169,7 +169,7 @@ A connection can go through others. For example: SSH, then V2Ray A through the S
 | **Wi-Fi or mobile data only** | Off | An app or a connection uses only that network, and nothing without it. For apps, while the firewall is on |
 | **Rules** | Iran goes direct | IP ranges and sites that you list, sites of a country, or a service such as Google or Instagram, go direct, through a connection of their own, or nowhere |
 | **Data usage** | On | Which apps use the internet now, and what each used today and in the last 7 or 30 days. In the **Reports** tab. With Usage access, direct apps count too, also without a connection. |
-| **Internet speed** | On | The phone's speed in the status bar, and what it sent and received today over mobile data and Wi-Fi, in the notification. On the Mac, the speed in the menu bar. Also without a connection |
+| **Internet speed** | On | The phone's speed in the status bar, and what it sent and received today over mobile data and Wi-Fi, in the notification. On the Mac, Windows and Linux, the speed in the menu bar or the tray. Also without a connection |
 | **Another VPN** | On | Says on **Home** when another app's VPN has the traffic, with a button that turns it off and connects Tunely. Android doesn't tell whose VPN it is, so the name is a guess and is shown as one. If the other one is set to always-on, that has to be changed in Android's settings first |
 | **Everything without a rule** | Uses the VPN | Or goes direct, so that only what you list uses the VPN |
 | **Local network direct** | On | Devices at home are reached directly, never through the chain |
@@ -282,7 +282,7 @@ Iran's domains come from [bootmortis/iran-hosted-domains](https://github.com/boo
 <summary><b>DNS</b></summary>
 <br>
 
-The **DNS** page has the server, the latest requests and the ad blocker, on Android and on the Mac.
+The **DNS** page has the server, the latest requests and the ad blocker, on all systems.
 
 By default the far end of the chain resolves names while a VPN is connected. You can use your own servers instead, asked **through the VPN**, **through the first connection only**, or **directly** from the network beside it.
 
@@ -403,7 +403,7 @@ One release has both apps, with the same number. They are built only for version
 - open **Actions → Android CI → Run workflow**, type a version like `0.2.0`, and run it (the tag is created for you), or
 - push a tag: `git tag v0.2.0 && git push origin v0.2.0`
 
-That publishes the APK twice: as its own release (`v0.2.0`), and on the **debug** release, whose link never changes. The Mac app is added to both when it is built, usually 10 to 30 minutes later. If GitHub has no Mac free, that part is queued again by itself for about two hours; after that, open the run and choose **Re-run failed jobs**. The APK is out already and stays as it is. Tags must look like `vMAJOR.MINOR.PATCH`; the apps treat a higher number as newer.
+That publishes the APK twice: as its own release (`v0.2.0`), and on the **debug** release, whose link never changes. The apps for Windows, Linux and the Mac are added to both when they are built, usually 10 to 30 minutes later. If GitHub has no Mac free, that part is queued again by itself for about two hours; after that, open the run and choose **Re-run failed jobs**. The APK is out already and stays as it is. Tags must look like `vMAJOR.MINOR.PATCH`; the apps treat a higher number as newer.
 
 To try a branch without releasing it, run the same workflow on it with the version left empty. The APK is on the run's page for 7 days, under **Artifacts**, and installs over the latest version.
 

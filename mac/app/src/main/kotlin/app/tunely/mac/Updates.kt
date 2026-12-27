@@ -19,10 +19,9 @@ import java.net.HttpURLConnection
 import java.net.InetSocketAddress
 import java.net.Proxy
 import java.net.URI
-import java.nio.file.Files
 import java.security.MessageDigest
 
-/** The newest Mac app, as the release says it in mac.json. */
+/** The newest app for this system, as the release says it in [Installer.NEWEST]. */
 @Serializable
 data class Release(val version: String, val sha256: String, val size: Long = 0)
 
@@ -38,14 +37,14 @@ sealed interface UpdateState {
 }
 
 /**
- * Updates Tunely from its GitHub releases (.github/workflows/android.yml makes them). The new app is
- * put next to this one while Tunely runs; update.sh swaps the two after Tunely has ended, and opens it.
+ * Updates Tunely from its GitHub releases (.github/workflows/android.yml makes them). [Installer] puts
+ * the new one in the place of this one after Tunely has ended, and opens it.
  */
 class Updates(
     files: File,
     /** This app's version, like 0.11.0, or something else for a build that is not a release. */
     val version: String,
-    /** Tunely.app, or null when Gradle runs the program. */
+    /** The installed app, or null when Gradle runs the program. */
     private val app: File?,
     private val base: String = "https://github.com/nos486/tunely/releases/download",
     private val pid: Long = ProcessHandle.current().pid(),
@@ -112,7 +111,7 @@ class Updates(
         }
     }
 
-    /** Downloads [r], puts it next to this app, and ends Tunely so that it can take its place. */
+    /** Downloads [r], and ends Tunely so that it can take its place. */
     fun install(r: Release) {
         scope.launch { installNow(r) }
     }
@@ -123,14 +122,11 @@ class Updates(
             _state.value = UpdateState.Downloading(r, 0f)
         }
         try {
-            val old = app ?: throw IOException("Only Tunely.app can update itself")
-            if (!Files.isWritable(old.parentFile.toPath())) throw IOException("Tunely can't replace itself in ${old.parent}. Move it to Applications, open it from there and try again")
+            val old = app ?: throw IOException("Only the installed Tunely can update itself")
+            Installer.check(old)
             val image = download(r) { _state.value = UpdateState.Downloading(r, it) }
             _state.value = UpdateState.Installing(r)
-            val new = File(old.parentFile, ".Tunely-update.app")
-            unpack(image, new)
-            image.delete()
-            swapAfterEnd(old, new)
+            Installer.installAfterEnd(old, image, pid, failure, command)
         } catch (e: Exception) {
             LogBus.e(null, "Update: ${e.message}")
             _state.value = UpdateState.Failed(e.message ?: "The update failed", r)
@@ -142,7 +138,7 @@ class Updates(
     private fun latest(): Release {
         // The query keeps caches on the way from answering.
         val text = through { port ->
-            val c = open("$base/debug/mac.json?t=${System.currentTimeMillis()}", port, 0)
+            val c = open("$base/debug/${Installer.NEWEST}?t=${System.currentTimeMillis()}", port, 0)
             try {
                 if (c.responseCode == 404) throw NotThere()
                 if (c.responseCode != 200) throw IOException("GitHub answered ${c.responseCode}")
@@ -160,7 +156,7 @@ class Updates(
     /** A download that was cut off goes on where it stopped, also the next time. */
     private fun download(r: Release, onPart: (Float) -> Unit): File {
         folder.mkdirs()
-        val file = File(folder, "tunely-v${r.version}-mac.dmg")
+        val file = File(folder, Installer.fileName(r.version))
         folder.listFiles()?.filter { it != file }?.forEach { it.delete() }
         if (!file.exists() || sha256(file) != r.sha256) {
             through { port ->
@@ -200,38 +196,6 @@ class Updates(
         return file
     }
 
-    /** Copies the app in the disk image [image] to [to]. */
-    private fun unpack(image: File, to: File) {
-        fun must(what: String, vararg args: String) {
-            val r = command(args.toList())
-            if (r.code != 0) throw IOException("$what: ${r.output.take(300)}")
-        }
-        val mount = Files.createTempDirectory("tunely-update").toFile()
-        to.deleteRecursively()
-        try {
-            must("The download could not be opened", "/usr/bin/hdiutil", "attach", "-nobrowse", "-readonly", "-noautoopen", "-mountpoint", mount.path, image.path)
-            try {
-                must("The new version could not be copied", "/usr/bin/ditto", File(mount, "Tunely.app").path, to.path)
-            } finally {
-                command(listOf("/usr/bin/hdiutil", "detach", "-force", mount.path))
-            }
-            must("The new version is damaged", "/usr/bin/codesign", "--verify", "--deep", "--strict", to.path)
-        } catch (e: Exception) {
-            to.deleteRecursively()
-            throw e
-        } finally {
-            // Only the empty folder: if the image is still there, its files are not ours to delete.
-            mount.delete()
-        }
-    }
-
-    private fun swapAfterEnd(old: File, new: File) {
-        val script = Updates::class.java.getResource("/update.sh")?.readText() ?: throw IOException("update.sh is missing from this build")
-        val nothing = File("/dev/null")
-        ProcessBuilder("/bin/bash", "-c", script, "tunely-update", "$pid", old.path, new.path, failure.path)
-            .redirectInput(nothing).redirectOutput(nothing).redirectError(nothing).start()
-    }
-
     /** Tries [get] through the running connection, if there is one, and then without it. */
     private fun <T> through(get: (port: Int) -> T): T {
         val top = Store.vault.value.let { it.chain.lastOrNull()?.id ?: it.proxies.firstOrNull()?.id }?.let { TunnelHub.get(it)?.proxyPort } ?: 0
@@ -256,7 +220,7 @@ class Updates(
         return c
     }
 
-    private class NotThere : IOException("There is no Mac version on GitHub yet")
+    private class NotThere : IOException("There is no ${Os.FOR} version on GitHub yet")
 
     companion object {
         private const val FIRST_MS = 60_000L
@@ -264,9 +228,8 @@ class Updates(
         private const val AGAIN_MS = 12 * 3_600_000L
         private val json = Json { ignoreUnknownKeys = true }
 
-        /** The Tunely.app that runs, or null when it is not one. */
-        fun runningApp(): File? =
-            System.getProperty("jpackage.app-path")?.let { File(it).parentFile?.parentFile?.parentFile }?.takeIf { it.name.endsWith(".app") }
+        /** The installed Tunely that runs, or null when it is not one. */
+        fun runningApp(): File? = System.getProperty("jpackage.app-path")?.let { Installer.appOf(File(it)) }
 
         private fun numbers(version: String): List<Int>? =
             Regex("""(\d{1,6})\.(\d{1,6})\.(\d{1,6})""").matchEntire(version)?.groupValues?.drop(1)?.map { it.toInt() }

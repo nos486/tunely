@@ -50,6 +50,7 @@ import app.tunely.mac.AppIcons
 import app.tunely.mac.AppMeter
 import app.tunely.mac.MacApps
 import app.tunely.mac.MacHost
+import app.tunely.mac.Os
 import app.tunely.ssh.formatBytes
 import app.tunely.ui.Badge
 import app.tunely.ui.DayBars
@@ -63,7 +64,7 @@ import java.util.Locale
 internal val dayFormat: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE, d MMM", Locale.US)
 
 /** macOS's own parts, and programs that ended before anybody saw where they are: nothing can be chosen for them. */
-fun isNoApp(app: String) = app == AppMeter.SYSTEM || !app.startsWith("/")
+fun isNoApp(app: String) = app == AppMeter.SYSTEM || !Os.isApp(app)
 
 /** The app's own icon, as Finder shows it. */
 @Composable
@@ -188,11 +189,11 @@ internal fun AppSheetContent(app: String, host: MacHost, actions: Actions) {
         requests()
         return
     }
-    if (!app.startsWith("/")) {
+    if (!Os.isApp(app)) {
         Note("Tunely doesn't know where this program is, so nothing can be chosen for it.")
         return
     }
-    if (app == AppMeter.SYSTEM) Note("Parts of macOS itself, such as updates, iCloud and notifications.")
+    if (app == AppMeter.SYSTEM) Note("Parts of ${Os.NAME} itself, such as updates and notifications.")
     if (!whole) {
         AppsNeedVpn(actions)
         return
@@ -225,7 +226,7 @@ internal fun AppSheetContent(app: String, host: MacHost, actions: Actions) {
     Caption("While the VPN is on, it goes")
     Option("Like all other apps", if (without == AppRoutes.DIRECT) "Direct now" else if (without == AppRoutes.BLOCK) "Blocked now" else vpn, own == null, { WayIcon(TnIcons.Apps, muted) }) { choose(null) }
     if (without != SiteRules.VPN || own == SiteRules.VPN) Option("VPN", vpn, own == SiteRules.VPN, { WayIcon(TnIcons.Lock, accent) }) { choose(SiteRules.VPN) }
-    Option("Direct", "Around the VPN, over this Mac's own internet", own == AppRoutes.DIRECT, { WayIcon(TnIcons.Globe, Status.Good) }) { choose(AppRoutes.DIRECT) }
+    Option("Direct", "Around the VPN, over this ${Os.DEVICE}'s own internet", own == AppRoutes.DIRECT, { WayIcon(TnIcons.Globe, Status.Good) }) { choose(AppRoutes.DIRECT) }
     if (MacApps.name(app) == "Safari") Note("macOS loads Safari's pages together with those that other apps show, so this holds for some of them too.")
 
     val others = targets(vault, own = true)
@@ -279,7 +280,7 @@ internal fun PickAppsSheet(target: String, actions: Actions, onClose: () -> Unit
         else -> "Apps for ${name.orEmpty()}"
     }
     val what = when (target) {
-        AppRoutes.DIRECT -> "They go around the VPN, over this Mac's own internet."
+        AppRoutes.DIRECT -> "They go around the VPN, over this ${Os.DEVICE}'s own internet."
         AppRoutes.BLOCK -> "They have no internet, with the VPN and without it, while the firewall is on."
         AppRoutes.VPN_ONLY -> "They never go out but through a VPN connection. While the VPN is off for all others, one runs only for them."
         SiteRules.VPN -> if (routes.othersBlocked) "They use the VPN. All others are blocked." else if (everyone) "They use the VPN, and so do new ones. One that isn't ticked goes around it." else "They use the VPN's connection, whatever all other apps do."

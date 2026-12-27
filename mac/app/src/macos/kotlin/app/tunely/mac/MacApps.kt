@@ -37,11 +37,8 @@ object MacApps {
             if (name(app) == "Safari") listOf("Safari", "com.apple.WebKit.Networking") else emptyList()
     }
 
-    /** The one of [apps] that [program] belongs to, by its path, or null for none. Of an app inside another, the inner one. */
-    fun owner(program: String, apps: Collection<String>): String? = apps.filter { it.startsWith("/") }.mapNotNull { app ->
-        val name = program.substringAfterLast('/')
-        (if (app == AppMeter.SYSTEM) AppMeter.SYSTEM_FOLDERS else programs(app)).filter { if (it.endsWith("/")) program.startsWith(it) else it == program || it == name }.maxOfOrNull { it.length }?.let { app to it }
-    }.maxByOrNull { it.second }?.first
+    /** When one of these changes, something may have been installed. */
+    fun folders() = listOf(File("/Applications"), File(System.getProperty("user.home"), "Applications"))
 
     /** What is installed, by name. Reads folders, so not for the thread that draws. */
     fun installed(home: File = File(System.getProperty("user.home"))): List<String> =

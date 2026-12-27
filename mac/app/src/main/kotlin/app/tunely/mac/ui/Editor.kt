@@ -21,6 +21,7 @@ import app.tunely.data.Forward
 import app.tunely.data.ForwardType
 import app.tunely.data.Profile
 import app.tunely.data.Store
+import app.tunely.mac.Os
 import app.tunely.ssh.KeyTools
 import app.tunely.ui.TnIcons
 import app.tunely.xray.BadLinkException
@@ -109,7 +110,7 @@ fun Editor(saved: Profile, actions: Actions, onClose: () -> Unit) {
             *listOfNotNull<@Composable () -> Unit>(
                 {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Field("Port of its proxy on this Mac", proxyPort, { proxyPort = it }, Modifier.weight(1f), hint = "The ones in Settings")
+                        Field("Port of its proxy on this ${Os.DEVICE}", proxyPort, { proxyPort = it }, Modifier.weight(1f), hint = "The ones in Settings")
                         if (p.isSsh) Field("Keepalive, in seconds", keepAlive, { keepAlive = it }, Modifier.weight(1f))
                     }
                 },
@@ -143,7 +144,7 @@ private fun SocksPanels(p: Profile, f: SocksForm, onForm: (SocksForm) -> Unit, o
             Field("Address", f.host, { onForm(f.copy(host = it)) }, Modifier.weight(3f), hint = "Name or address")
             Field("Port", f.port, { onForm(f.copy(port = it)) }, Modifier.weight(1f))
         }
-        if (f.onThisDevice) Note("A proxy of another program on this Mac. Set that program to Direct, or its own traffic comes back here and nothing gets through.", Status.Warn)
+        if (f.onThisDevice) Note("A proxy of another program on this ${Os.DEVICE}. Set that program to Direct, or its own traffic comes back here and nothing gets through.", Status.Warn)
         else Note("SOCKS5 does not encrypt anything itself. Calls and some games need UDP, which not every proxy carries.")
     }
     Caption("Sign in")
@@ -226,22 +227,22 @@ private fun JumpHosts(p: Profile, onChange: (Profile) -> Unit) {
 
 private val ForwardType.title: String
     get() = when (this) {
-        ForwardType.LOCAL -> "This Mac to the server's side"
-        ForwardType.REMOTE -> "The server to this Mac's side"
-        ForwardType.DYNAMIC -> "SOCKS5 proxy on this Mac"
+        ForwardType.LOCAL -> "This ${Os.DEVICE} to the server's side"
+        ForwardType.REMOTE -> "The server to this ${Os.DEVICE}'s side"
+        ForwardType.DYNAMIC -> "SOCKS5 proxy on this ${Os.DEVICE}"
         ForwardType.REMOTE_SOCKS -> "SOCKS5 proxy on the server"
     }
 
 private val ForwardType.about: String
     get() = when (this) {
         ForwardType.LOCAL -> "A port here reaches something the server sees (ssh -L)"
-        ForwardType.REMOTE -> "A port on the server reaches something this Mac sees (ssh -R)"
+        ForwardType.REMOTE -> "A port on the server reaches something this ${Os.DEVICE} sees (ssh -R)"
         ForwardType.DYNAMIC -> "Programs here come out at the server (ssh -D)"
-        ForwardType.REMOTE_SOCKS -> "Programs on the server come out at this Mac (ssh -R)"
+        ForwardType.REMOTE_SOCKS -> "Programs on the server come out at this ${Os.DEVICE} (ssh -R)"
     }
 
 fun forwardTitle(f: Forward): String {
-    val at = "${if (f.listensOnServer) "Server" else "This Mac"} ${f.bindHost}:${f.bindPort}"
+    val at = "${if (f.listensOnServer) "Server" else "This ${Os.DEVICE}"} ${f.bindHost}:${f.bindPort}"
     return if (f.hasTarget) "$at  →  ${f.targetHost}:${f.targetPort}" else "$at  (SOCKS5)"
 }
 
@@ -249,7 +250,7 @@ fun forwardTitle(f: Forward): String {
 private fun Forwards(p: Profile, onChange: (Profile) -> Unit) {
     var editing by remember { mutableStateOf<Forward?>(null) }
     Panel {
-        Setting("Port forwards", if (p.forwards.isEmpty()) "Open a port on this Mac or on the server" else "") {
+        Setting("Port forwards", if (p.forwards.isEmpty()) "Open a port on this ${Os.DEVICE} or on the server" else "") {
             Action("Add", icon = TnIcons.Plus) { editing = Forward(type = ForwardType.LOCAL, bindHost = "127.0.0.1") }
         }
         p.forwards.forEach { f ->
@@ -299,11 +300,11 @@ private fun ForwardSheet(first: Forward, onClose: () -> Unit, onSave: (Forward) 
     }) {
         listOf(ForwardType.LOCAL, ForwardType.REMOTE, ForwardType.DYNAMIC, ForwardType.REMOTE_SOCKS).forEach { t -> Option(t.title, t.about, f.type == t) { pick(t) } }
         Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Field(if (f.listensOnServer) "Listen on the server at" else "Listen on this Mac at", f.bindHost, { f = f.copy(bindHost = it) }, Modifier.weight(2f))
+            Field(if (f.listensOnServer) "Listen on the server at" else "Listen on this ${Os.DEVICE} at", f.bindHost, { f = f.copy(bindHost = it) }, Modifier.weight(2f))
             Field("Port", bindPort, { bindPort = it }, Modifier.weight(1f))
         }
         if (f.hasTarget) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Field(if (f.listensOnServer) "Send to, as this Mac sees it" else "Send to, as the server sees it", f.targetHost, { f = f.copy(targetHost = it) }, Modifier.weight(2f))
+            Field(if (f.listensOnServer) "Send to, as this ${Os.DEVICE} sees it" else "Send to, as the server sees it", f.targetHost, { f = f.copy(targetHost = it) }, Modifier.weight(2f))
             Field("Port", targetPort, { targetPort = it }, Modifier.weight(1f))
         }
         val open = f.bindHost.trim() in listOf("0.0.0.0", "::", "*")
