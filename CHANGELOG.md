@@ -10,6 +10,8 @@ Without a section for its version, a release stops before it builds anything.
 
 ### New
 - **Tunely for Windows and Linux**, for 64-bit PCs. It has what the Mac app has: every kind of connection but Keyhan, chains, a VPN for the whole PC, the firewall, rules for apps and sites, reports, DNS and the ad blocker. Windows 10 or newer, or Linux such as Ubuntu 22.04 or newer.
+- **The VPN and the firewall are two separate switches**, on every system. The VPN opens a proxy on your device, and only apps that you point at it use it. The firewall leads all apps into it, and decides which may use it. If you used the VPN before, the firewall is on after the update, so nothing changes for your apps.
+- **One proxy address for every connection**: `127.0.0.1:1080` for SOCKS5 and `127.0.0.1:8080` for HTTP. The ports can be changed in Settings, and a connection can have a port of its own. Apps that the firewall blocks are refused there too.
 - **SOCKS5 proxies as connections**, on every system. Add one by address or from a `socks5://` link, and use it for everything, for chosen apps, in rules or as a step in the chain.
 - **Mac, Windows and Linux: a DNS page** with the server, the latest requests and the ad blocker, and a way to open sites that a network blocks by name.
 - **The internet speed in the menu bar of the Mac, and in the tray of Windows and Linux**, with a VPN or without. It can be turned off in Settings.
@@ -17,6 +19,8 @@ Without a section for its version, a release stops before it builds anything.
 - **Iran and `.ir` are separate rules**, on every system. Iran is now the known Iranian sites and the addresses in Iran, not everything under `.ir`. "Every .ir site" has a switch and a way of its own. If you had Iran's rule on, both are on, so nothing changes until you turn one off.
 
 ### Better
+- The system's VPN stays up for as long as the firewall is on. Connecting, disconnecting or changing the VPN no longer takes it down for a moment, so nothing gets out beside it.
+- Android 11 is the oldest version that Tunely works on now.
 - Mac: the graph on Home shows apps that are "VPN only" on a line of their own.
 - Mac: Reports lists the names that were blocked most.
 

@@ -99,7 +99,7 @@ data class Profile(
     val vpn: Boolean = false,
     /** True while this connection is one of [Vault.running]. */
     val active: Boolean = false,
-    /** Port of this connection's SOCKS5 proxy on 127.0.0.1 while it runs; 0 picks a free one. */
+    /** The port on 127.0.0.1 for other programs, SOCKS5 and HTTP, while it runs; 0 for the shared ones ([ProxyPorts]). */
     val proxyPort: Int = 0,
     /** XRAY: the share link (vless://, vmess://, trojan://, ss://, socks5://). host and port are copied from it. */
     val xrayLink: String = "",
@@ -294,7 +294,7 @@ data class Vault(
     val routeProfile: String = RouteProfile.FIRST,
     /** Keyhan's section is in use (Settings). Off: it is hidden and never runs. See [withKeyhan]. */
     val keyhanOn: Boolean = false,
-    /** Whether Tunely is on, or on a Mac its firewall, as last chosen. Null until it was; read [on] instead. */
+    /** Whether the firewall is on, as last chosen. Null until it was; read [on] instead. */
     val power: Boolean? = null,
     /** Android: the ad blocker, see [app.tunely.geo.AdBlock]. */
     val ads: AdSettings = AdSettings(),
@@ -306,13 +306,35 @@ data class Vault(
     val watchDirect: Boolean = false,
     /** About apps that are installed while Tunely is on. */
     val onNewApp: OnNewApp = OnNewApp.ASK,
+    /** Where the VPN's connection takes the traffic of programs that are pointed at it, unless it has a port of its own. */
+    val proxyPorts: ProxyPorts = ProxyPorts(),
 ) {
     /**
-     * Tunely is on: its firewall holds ([AppRoutes.blocked] and [AppRoutes.kept]), whether or not a
-     * connection has the VPN. To connect one as the VPN turns it on, but to disconnect leaves it on.
-     * On Android the system's VPN is up for all that time, and on the way to a connection nothing goes out.
+     * The firewall is on: it holds ([AppRoutes.blocked] and [AppRoutes.kept]), whether or not a connection
+     * runs. The system's VPN is up for exactly that time. Connections come and go inside it without a word to
+     * the system, and on the way to one nothing goes out. While it is off, a connection is only a proxy.
      */
-    val on: Boolean get() = power ?: (chain.lastOrNull()?.vpn == true || appRoutes.keepBlocked)
+    val on: Boolean get() = power ?: appRoutes.keepBlocked
+
+    /**
+     * What was saved when a connection could take everybody's traffic without the firewall, or be told to stay
+     * a proxy. Whoever used it as the VPN goes on that way; and now it is the firewall that makes the difference.
+     */
+    fun withFirewallChosen(): Vault {
+        fun ended(entries: List<ChainEntry>) = entries.dropLast(1) + entries.takeLast(1).map { it.copy(vpn = true) }
+        val was = power ?: (on || chain.ifEmpty { lastChain }.lastOrNull()?.vpn == true)
+        return copy(power = was, chain = ended(chain), lastChain = ended(lastChain))
+    }
+
+    /** The firewall leads the traffic of all programs into the connection at the end of the [chain]. */
+    val leads: Boolean get() = on && chain.lastOrNull()?.vpn == true
+
+    /** Whether [app] may use the proxies on this device: not to get past the firewall. */
+    fun mayUseProxy(app: String, current: NetPin): Boolean =
+        !on || wayOfApp(app) != AppRoutes.BLOCK && (appRoutes.pinned[app] ?: current) == current
+
+    /** The firewall keeps some app from [mayUseProxy]. */
+    val limitsProxy: Boolean get() = on && (appRoutes.othersBlocked || appRoutes.pinned.isNotEmpty() || AppRoutes.BLOCK in appRoutes.apps.values)
 
     /** The firewall has something to do, now or once the phone is on another network. */
     val guards: Boolean get() = on && appRoutes.guards
@@ -333,7 +355,7 @@ data class Vault(
     private val filtering: Map<String, List<Filter>>
         get() {
             if (appRoutes.filters.isEmpty()) return emptyMap()
-            val vpn = chain.lastOrNull()?.vpn == true
+            val vpn = leads
             return appRoutes.filters.mapValues { (_, list) -> list.filter { it.on && (it.target == AppRoutes.BLOCK || vpn && it.routes) } }.filterValues { it.isNotEmpty() }
         }
 
@@ -444,9 +466,9 @@ data class Vault(
     val plan: List<ChainEntry>
         get() = chain.ifEmpty { lastChain }.ifEmpty { listOfNotNull(shownProfiles.firstOrNull { !it.isKeyhan }?.let { ChainEntry(it.id, vpn = true) }) }
 
-    /** [plan] with [id] at its end, in the place and the mode of the one that is there now. */
+    /** [plan] with [id] at its end, in the place of the one that is there now. */
     fun planWith(id: String): List<ChainEntry> =
-        plan.dropLast(1).filter { it.id != id }.map { it.copy(vpn = false) } + ChainEntry(id, vpn = plan.lastOrNull()?.vpn ?: true)
+        plan.dropLast(1).filter { it.id != id }.map { it.copy(vpn = false) } + ChainEntry(id, vpn = true)
 
     /** [entries] without what can't run: what is not there any more, comes twice, or comes after a VPN. */
     fun runnable(entries: List<ChainEntry>): List<ChainEntry> {
@@ -528,8 +550,8 @@ data class Vault(
      * own: for apps that may only use that one, while the connection they go through follows the phone.
      */
     fun copies(current: NetPin): List<NetCopy> {
-        val vpn = chain.lastOrNull()?.vpn == true
-        if (current == NetPin.ANY || !vpn && !on) return emptyList()
+        val vpn = leads
+        if (current == NetPin.ANY || !on) return emptyList()
         val top = plan.lastOrNull()?.id ?: return emptyList()
         val runs = (running + alone.map { it.id } + appConnections()).toSet()
         val byRules = if (!vpn) emptyList() else connectionsIn(siteTargets.map { if (it == SiteRules.VPN) top else it })
@@ -655,7 +677,7 @@ data class Vault(
      * already in the chain. [apps] false leaves out those of apps.
      */
     fun appConnections(apps: Boolean = true): List<String> {
-        val vpn = chain.lastOrNull()?.vpn == true
+        val vpn = leads
         if (!vpn && (!apps || !on || appRoutes.vpnOnly.isEmpty())) return emptyList()
         val shown = shownProfiles.map { it.id }.toSet()
         val wanted = if (!vpn) appRoutes.vpnOnly.mapNotNull { appRoutes.apps[it] }
@@ -670,9 +692,21 @@ data class Vault(
      */
     val keyhanInVpn: Boolean
         get() {
-            val top = chain.lastOrNull()?.takeIf { it.vpn } ?: return false
+            val top = chain.lastOrNull()?.takeIf { leads } ?: return false
             val ids = profiles.filter { it.isKeyhan }.map { it.id }
             return top.id in ids || appRoutes.connections.any { it in ids }
+        }
+}
+
+/** The ports on 127.0.0.1 that lead to the VPN's connection. Both take SOCKS5 as well as HTTP. */
+@Serializable
+data class ProxyPorts(val socks: Int = 1080, val http: Int = 8080) {
+    /** Why they can't be used, or null. Below 1024 a program needs special rights. */
+    val problem: String?
+        get() = when {
+            listOf(socks, http).any { it !in 1024..65535 } -> "A port is a number between 1024 and 65535"
+            socks == http -> "The two ports have to be different"
+            else -> null
         }
 }
 

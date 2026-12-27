@@ -9,11 +9,13 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -32,13 +34,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import app.tunely.BuildConfig
 import androidx.compose.foundation.layout.size
+import app.tunely.vpn.ProxyDoors
 import app.tunely.vpn.VpnBridge
 import kotlinx.coroutines.launch
+import app.tunely.data.ProxyPorts
 import app.tunely.data.ShareLinks
 import app.tunely.data.Store
 import app.tunely.data.Vault
@@ -115,6 +120,8 @@ fun SettingsScreen(onKeyhan: () -> Unit) {
                     if (TunnelService.running) TunnelService.send(ctx, TunnelService.ACTION_METER) else SpeedMeter.keepUp(ctx)
                 }
             }
+
+            ProxySection(dns)
 
             LocalNetworkSection(dns)
 
@@ -197,6 +204,35 @@ private fun KeyhanSection(on: Boolean, onOpen: () -> Unit) {
         if (on) ActionRow("Licence and connection", "Choose the file, enter its password, connect", "Open", onOpen)
     }
 }
+
+/** The ports that lead to the VPN's connection, whichever that is; see [ProxyDoors]. */
+@Composable
+private fun ProxySection(vault: Vault) {
+    val taken by ProxyDoors.taken.collectAsState()
+    var socks by remember(vault.proxyPorts) { mutableStateOf("${vault.proxyPorts.socks}") }
+    var http by remember(vault.proxyPorts) { mutableStateOf("${vault.proxyPorts.http}") }
+    val ports = ProxyPorts(socks.toIntOrNull() ?: 0, http.toIntOrNull() ?: 0)
+    val problem = ports.problem
+    SectionCard("Proxy") {
+        Muted(
+            "While the VPN is connected, apps that you point at these ports of 127.0.0.1 use it, also with the firewall off. " +
+                "A connection with a port of its own is reached there instead. Apps that the firewall blocks are refused.",
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(Ds.gapM)) {
+            PortField("SOCKS5 port", socks, Modifier.weight(1f)) { socks = it }
+            PortField("HTTP port", http, Modifier.weight(1f)) { http = it }
+        }
+        if (problem != null) Muted(problem, color = StatusColors.Bad)
+        else if (ports != vault.proxyPorts) TonalButton(onClick = { Store.setProxyPorts(ports) }) { Text("Save ports") }
+        if (taken.isNotEmpty()) Note("Another app has port ${taken.sorted().joinToString(" and ")}, so Tunely can't use it. Choose another one.", Tone.Bad)
+    }
+}
+
+@Composable
+private fun PortField(label: String, text: String, modifier: Modifier, onChange: (String) -> Unit) = Field(
+    text, { onChange(it.filter(Char::isDigit).take(5)) }, label = { Text(label) }, singleLine = true,
+    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = modifier,
+)
 
 /** What stays out of the VPN because it is near. */
 @Composable

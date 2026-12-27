@@ -106,7 +106,9 @@ class ScreensTest {
         Store.startNextTo(list[1].id, vpn = true, via = list[0].id)
         TunnelHub.update(list[0].id) { it.copy(phase = Phase.CONNECTED, since = System.currentTimeMillis() - 754_000, sent = 1_200_000, received = 48_000_000, proxyPort = 52011) }
         TunnelHub.update(list[1].id) { it.copy(phase = Phase.CONNECTED, since = System.currentTimeMillis() - 750_000, sent = 1_100_000, received = 47_000_000, latencyMs = 142, proxyPort = 52012) }
-        host.vpnUp(list[1], 52012)
+        Store.setFirewall(true)
+        host.follow(list[1], 52012)
+        host.syncWall()
         LogBus.ok(list[1], "Tunnel up, 0 of 0 forwards ready")
         Store.putExitIp(list[1], ExitIp("198.51.100.24", "DE", System.currentTimeMillis()))
         for (i in 0..59) Traffic.sample(
@@ -252,9 +254,15 @@ class ScreensTest {
                 }
             }
         }
+        // Without the firewall, it is only a proxy.
+        Store.setFirewall(false)
+        host.syncWall()
+        draw(File(out, "home-proxy-only.png")) { App(host, tunnels) }
+        draw(File(out, "details-proxy-only.png")) { App(host, tunnels, over = Over.Details(list[1].id)) }
+        Store.setFirewall(true)
         // Without the VPN, only the firewall stays.
         list.forEach { Store.removeFrom(it.id) }
-        host.vpnDown(list[1].id)
+        host.follow(null, 0)
         host.syncWall()
         assertEquals(WallState(up = true), host.wall.value)
         draw(File(out, "firewall-alone.png")) { App(host, tunnels, first = Page.FIREWALL) }

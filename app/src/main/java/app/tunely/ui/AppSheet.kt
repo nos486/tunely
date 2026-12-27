@@ -54,7 +54,6 @@ import app.tunely.service.ConnectionTests
 import app.tunely.service.TestResult
 import app.tunely.ssh.formatBytes
 import app.tunely.vpn.AppMeter
-import app.tunely.vpn.AppRouter
 import app.tunely.vpn.PhoneUsage
 import app.tunely.vpn.VpnBridge
 import java.time.LocalDate
@@ -119,8 +118,8 @@ fun AppRow(app: String, used: Used, vault: Vault, modifier: Modifier = Modifier,
         Column(Modifier.widthIn(max = 130.dp), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
             if (note == null && (used.total > 0 || per.isNotEmpty())) Text(formatBytes(used.total) + per, fontFamily = Mono, fontSize = Ds.textMeta, maxLines = 1)
             WayTag(app, vault)
-            if (AppRouter.supported) vault.appRoutes.pinned[app]?.let { NetTag(it) }
-            if (AppRouter.supported && app in vault.appRoutes.vpnOnly) Tag(VPN_ONLY_TITLE, Tone.Warn)
+            vault.appRoutes.pinned[app]?.let { NetTag(it) }
+            if (app in vault.appRoutes.vpnOnly) Tag(VPN_ONLY_TITLE, Tone.Warn)
         }
     }
 }
@@ -175,7 +174,7 @@ fun AppSheetContent(app: String, onRequests: () -> Unit) {
             Note("Android Auto can't reach the car from inside a VPN, so it always goes direct.", Tone.Neutral)
             return@Column
         }
-        if (AppRouter.supported) Firewall(app, vault, onRequests)
+        Firewall(app, vault, onRequests)
         Ways(app, vault)
     }
 }
@@ -229,16 +228,11 @@ private fun Ways(app: String, vault: Vault) {
         "Like all other apps", if (without == AppRoutes.DIRECT) "Direct now" else if (without == AppRoutes.BLOCK) "Blocked now" else "Through the VPN" + (top?.let { ": ${it.displayName}" } ?: ""),
         on = own == null, icon = { WayIcon(TnIcons.Apps, MaterialTheme.colorScheme.onSurfaceVariant) },
     ) { choose(null) }
-    if (AppRouter.supported && (without != SiteRules.VPN || own == SiteRules.VPN)) Option(
+    if (without != SiteRules.VPN || own == SiteRules.VPN) Option(
         "VPN", "Through the VPN's connection" + (top?.let { ": ${it.displayName}" } ?: ""), own == SiteRules.VPN, icon = { WayIcon(TnIcons.Lock, MaterialTheme.colorScheme.primary) },
     ) { choose(SiteRules.VPN) }
     Option("Direct", "Around the VPN, over the phone's own internet", own == AppRoutes.DIRECT, icon = { WayIcon(TnIcons.Globe, StatusColors.Good) }) { choose(AppRoutes.DIRECT) }
     if ((without == AppRoutes.DIRECT && own == null || own == AppRoutes.DIRECT) && app !in vault.appRoutes.pinned) Lockdown()
-    if (!AppRouter.supported) {
-        Muted("Blocking an app, or giving it a connection of its own, needs Android 10 or newer.", Modifier.padding(horizontal = 2.dp))
-        return
-    }
-
     if (vault.shownProfiles.isEmpty()) return
     Caption("Or always through one connection", Modifier.padding(start = 2.dp, top = 6.dp))
     vault.shownProfiles.forEach { p ->

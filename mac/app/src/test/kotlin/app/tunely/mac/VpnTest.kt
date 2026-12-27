@@ -2,6 +2,8 @@ package app.tunely.mac
 
 import app.tunely.Host
 import app.tunely.data.AppRoutes
+import app.tunely.data.ChainEntry
+import app.tunely.data.DnsRoute
 import app.tunely.data.DnsSettings
 import app.tunely.data.Filter
 import app.tunely.data.Kind
@@ -17,6 +19,9 @@ import app.tunely.vpn.Requests
 import app.tunely.xray.freePort
 import java.io.File
 import java.nio.file.Files
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.concurrent.thread
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
@@ -100,12 +105,54 @@ class VpnTest {
             assertEquals("200", page("https://example.com"))
             assertFalse(seen.exists() && "example.com" in seen.readText())
 
+            // Without the firewall it is only a proxy, for programs that are pointed at it.
             tunnels.start(p, system = true)
-            waitFor("the VPN is up") { host.route.value.ownerId == p.id || host.route.value.problems.isNotEmpty() }
-            assertEquals(emptyMap<String, String>(), host.route.value.problems)
-            assertEquals(Phase.CONNECTED, TunnelHub.get(p.id)?.phase)
+            fun connected(which: Profile = p) = TunnelHub.get(which.id)?.phase == Phase.CONNECTED
+            waitFor("the connection is up") { connected() }
+            assertEquals("200", page("https://example.com"))
+            assertFalse("example.com" in seen.readText())
+            val shared = Store.vault.value.proxyPorts
+            fun through(proxy: String) = run("/usr/bin/curl", "-sS", "-m", "15", "-x", proxy, "-o", "/dev/null", "-w", "%{http_code}", "https://example.com", timeoutSec = 20).output
+            waitFor("SOCKS5 at the shared port") { through("socks5h://127.0.0.1:${shared.socks}") == "200" }
+            assertTrue(seen.readText(), "example.com:443" in seen.readText())
+            assertEquals("200", through("http://127.0.0.1:${shared.http}"))
+            seen.writeText("")
+
+            tunnels.setFirewall(true)
+            waitFor("the VPN is up") { host.route.value.ownerId == p.id || host.wall.value.problem != null }
+            assertEquals(WallState(up = true), host.wall.value)
             assertEquals("200", page("https://example.com"))
             assertTrue(seen.readText(), "example.com:443" in seen.readText())
+
+            // The tunnel is made again and again, and another connection takes over. macOS never leads a program around it.
+            val q = p.copy(id = "other", name = "B", dns = DnsSettings(DnsRoute.TUNNEL))
+            Store.upsert(q)
+            val ways = ConcurrentHashMap<String, Int>()
+            val looks = AtomicBoolean(true)
+            val watch = thread {
+                while (looks.get()) listOf("1.1.1.1", "93.184.216.34", "198.51.100.1").forEach { ip ->
+                    val way = run("/sbin/route", "-n", "get", ip).output.lines().firstOrNull { "interface:" in it }?.substringAfter(':')?.trim() ?: "none"
+                    ways.merge(way, 1, Int::plus)
+                }
+            }
+            try {
+                waitFor("the way is looked at") { ways.isNotEmpty() }
+                repeat(3) { host.refreshVpn(cut = true) }
+                tunnels.run(listOf(ChainEntry(q.id, vpn = true)))
+                waitFor("the other one has the traffic") { host.route.value.ownerId == q.id && connected(q) }
+                seen.writeText("")
+                // It looks names up itself, so its server only gets addresses.
+                fun addresses() = run("/usr/bin/curl", "-sS", "-m", "15", "-o", "/dev/null", "-w", "%{http_code} %{remote_ip}", "https://example.com", timeoutSec = 20).output.trim().split(' ')
+                waitFor("traffic goes through the other") { addresses().let { it.first() == "200" && "${it.last()}:443" in seen.readText() } }
+                tunnels.run(listOf(ChainEntry(p.id, vpn = true)))
+                waitFor("the first one has it again") { host.route.value.ownerId == p.id && connected() }
+            } finally {
+                looks.set(false)
+                watch.join()
+            }
+            println("Ways while switching: $ways")
+            assertTrue("$ways", ways.keys.all { it.startsWith("utun") })
+            waitFor("traffic goes through the first") { page("https://example.com") == "200" }
 
             // macOS says who uses how much, and what Tunely carries is not counted again.
             val looking = CoroutineScope(Dispatchers.IO).also { it.launch { Usage.watch() } }
@@ -142,22 +189,19 @@ class VpnTest {
 
             tunnels.stop(p.id)
             waitFor("the VPN is off") { host.route.value.ownerId == null }
+            assertEquals(WallState(up = true), host.wall.value)
             seen.writeText("")
             assertEquals("200", page("https://example.org"))
             assertFalse("example.org" in seen.readText())
 
             // The firewall alone: it stops an app, then only its way to one site, and tells who asked.
-            tunnels.setFirewall(true)
             Store.setApp("/usr/bin/curl", AppRoutes.BLOCK)
-            waitFor("the firewall is up") { host.wall.value.up || host.wall.value.problem != null }
-            assertEquals(WallState(up = true), host.wall.value)
             waitFor("curl is blocked") { refused("https://example.org") }
             Store.setApp("/usr/bin/curl", null)
-            waitFor("the firewall has nothing to do") { !host.wall.value.up }
-            assertEquals("200", page("https://example.org"))
+            waitFor("curl is free again") { page("https://example.org") == "200" }
+            assertEquals(WallState(up = true), host.wall.value)
 
             Store.putFilter("/usr/bin/curl", Filter("example.org"))
-            waitFor("the firewall is up for a filter") { host.wall.value.up }
             waitFor("curl can't open that site") { refused("https://example.org") }
             assertEquals("200", page("https://example.com"))
             // All others go straight out over the network card, and Tunely doesn't see them.
@@ -175,6 +219,11 @@ class VpnTest {
             tunnels.start(p, system = true)
             waitFor("the VPN is up again") { host.route.value.ownerId == p.id }
             waitFor("traffic goes through it") { page("https://example.net") == "200" && "example.net" in seen.readText() }
+            // A blocked app gets nothing at the proxy's port either.
+            waitFor("curl may use the proxy") { through("socks5h://127.0.0.1:${shared.socks}") == "200" }
+            Store.setApp("/usr/bin/curl", AppRoutes.BLOCK)
+            waitFor("curl is refused there") { through("socks5h://127.0.0.1:${shared.socks}").endsWith("000") }
+            Store.setApp("/usr/bin/curl", null)
             tunnels.disconnect()
             waitFor("only the firewall stays") { host.route.value.ownerId == null && host.wall.value.up }
             seen.writeText("")
@@ -188,7 +237,8 @@ class VpnTest {
             waitFor("names come to Tunely") {
                 !refused("https://www.iana.org") && NameLog.latest().any { it.name == "www.iana.org" && it.by != null && it.by != NameLog.NETWORK && it.error == null }
             }
-            assertEquals("200", page("https://example.org"))
+            // Both changes may each make the tunnel again, which ends what is open.
+            waitFor("sites open") { page("https://example.org") == "200" }
             Store.setDns(DnsSettings())
             tunnels.setFirewall(false)
             waitFor("the firewall is off") { !host.wall.value.up }

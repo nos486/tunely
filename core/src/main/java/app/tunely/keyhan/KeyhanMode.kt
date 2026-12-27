@@ -6,7 +6,7 @@ import app.tunely.data.Vault
 enum class KeyhanMode {
     /** Nothing runs: connecting starts Keyhan for the whole phone. */
     READY,
-    /** It is in the running chain, as VPN or proxy. */
+    /** It is in the running chain. */
     RUNNING,
     /** Another connection is the VPN, and Keyhan runs next to it for the apps given to it. */
     FOR_APPS,
@@ -14,14 +14,14 @@ enum class KeyhanMode {
     PAUSED,
     /** Another connection is the VPN and no app was given to Keyhan yet. */
     NEEDS_APPS,
-    /** Only proxies run. Keyhan can't go through them, and there is no VPN whose apps it could take. */
+    /** Another connection runs, but only as a proxy: the firewall is off, and without it no app can be sent to Keyhan. */
     BLOCKED;
 
     companion object {
         fun of(v: Vault, id: String): KeyhanMode = when {
             v.chain.any { it.id == id } -> RUNNING
             v.chain.isEmpty() -> READY
-            !v.chain.last().vpn -> BLOCKED
+            !v.leads -> BLOCKED
             v.appRoutes.appsOf(id).isEmpty() -> NEEDS_APPS
             id in v.paused -> PAUSED
             else -> FOR_APPS

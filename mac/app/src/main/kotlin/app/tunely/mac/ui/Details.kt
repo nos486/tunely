@@ -31,6 +31,7 @@ import app.tunely.ui.Badge
 import app.tunely.ui.Sparkline
 import app.tunely.ui.TnIcons
 import app.tunely.ui.Traffic
+import app.tunely.vpn.ProxyDoors
 
 /** One connection: how it is doing, how to use it, and what is known about it. */
 @Composable
@@ -94,7 +95,9 @@ fun DetailsPage(id: String, host: MacHost, actions: Actions) {
             }
         }
 
-        val port = s?.proxyPort ?: 0
+        val taken by ProxyDoors.taken.collectAsState()
+        val ports = (ProxyDoors.of(vault, id) - taken).ifEmpty { listOfNotNull(s?.proxyPort?.takeIf { it > 0 && !hasMac }) }
+        val port = ports.firstOrNull() ?: 0
         val path = vault.pathOf(id).dropLast(1).mapNotNull(Store::profile)
         val above = vault.above(id).filter { it != id }.mapNotNull(Store::profile)
         val hops = if (p.isSsh) Store.chainFor(p)?.dropLast(1)?.map { it.displayName } ?: listOf("a deleted connection") else emptyList()
@@ -107,7 +110,7 @@ fun DetailsPage(id: String, host: MacHost, actions: Actions) {
                 ) {}
             }
             if (runs && port > 0) add {
-                Setting("SOCKS5 proxy", "127.0.0.1:$port, for programs that take one") {
+                Setting("Proxy", "${ProxyDoors.address(ports)}, SOCKS5 or HTTP, for programs that take one") {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Action("Copy") { actions.copy("127.0.0.1:$port") }
                         Action("For Terminal") { actions.copy("export ALL_PROXY=socks5h://127.0.0.1:$port", "Copied. Paste it in Terminal") }

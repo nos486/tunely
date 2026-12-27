@@ -2,7 +2,6 @@ package app.tunely.ui
 
 import android.content.Intent
 import android.net.ConnectivityManager
-import android.os.Build
 import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -40,7 +39,6 @@ import app.tunely.data.Store
 import app.tunely.geo.AdBlock
 import app.tunely.geo.AdCount
 import app.tunely.geo.NameSet
-import app.tunely.vpn.AppRouter
 import app.tunely.vpn.DnsResolver
 import kotlinx.coroutines.delay
 import java.time.LocalDate
@@ -60,7 +58,7 @@ internal fun PrivateDnsNote() {
     val server = remember {
         runCatching {
             val cm = ctx.getSystemService(ConnectivityManager::class.java)
-            if (Build.VERSION.SDK_INT >= 28) cm.getLinkProperties(cm.activeNetwork)?.privateDnsServerName else null
+            cm.getLinkProperties(cm.activeNetwork)?.privateDnsServerName
         }.getOrNull()
     } ?: return
     Note("Android's \"Private DNS\" is set to $server, so names don't come to Tunely. Set it to \"Off\" or \"Automatic\" in Android's network settings.") {
@@ -103,7 +101,7 @@ internal fun AdBlockPart(padding: PaddingValues) {
             })
         }
         if (ads.on) {
-            if (AppRouter.supported) FirewallHint(vault) else Note("Without a VPN connection, this needs Android 10 or newer.")
+            FirewallHint(vault)
             PrivateDnsNote()
             status.error?.let { e ->
                 Note(if (status.names == 0) "The list could not be downloaded, so nothing is blocked yet: $e" else "The list was not updated: $e", if (status.names == 0) Tone.Bad else Tone.Warn) {

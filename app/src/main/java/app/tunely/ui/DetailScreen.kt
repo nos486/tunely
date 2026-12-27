@@ -31,6 +31,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.tunely.data.ChainEntry
 import app.tunely.data.Store
 import app.tunely.data.newId
 import app.tunely.service.Phase
@@ -38,6 +39,7 @@ import app.tunely.service.TunnelHub
 import app.tunely.service.TunnelService
 import app.tunely.ssh.KeyTools
 import app.tunely.ssh.formatBytes
+import app.tunely.vpn.ProxyDoors
 import app.tunely.vpn.VpnBridge
 import java.text.DateFormat
 import java.util.Date
@@ -48,7 +50,6 @@ fun DetailScreen(id: String, onBack: () -> Unit, onUsage: () -> Unit, onEdit: ()
     val vault by Store.vault.collectAsState()
     val statuses by TunnelHub.status.collectAsState()
     val vpnState by VpnBridge.state.collectAsState()
-    val connect = rememberConnect()
     val run = rememberRun()
     val now = rememberNow()
     var detailsOpen by remember { mutableStateOf(false) }
@@ -65,7 +66,6 @@ fun DetailScreen(id: String, onBack: () -> Unit, onUsage: () -> Unit, onEdit: ()
     val entryVpn = chain.getOrNull(position)?.vpn == true
     val below = chain.getOrNull(position - 1)?.let { e -> vault.profiles.firstOrNull { it.id == e.id } }
     val above = if (running) chain.drop(position + 1).mapNotNull { e -> vault.profiles.firstOrNull { it.id == e.id } } else emptyList()
-    val closed = chain.lastOrNull()?.vpn == true
     val top = chain.lastOrNull()?.let { e -> vault.profiles.firstOrNull { it.id == e.id } }
     val sv = statusView(st, running, now)
     val hops = Store.chainFor(p)?.dropLast(1)?.map { it.displayName } ?: listOf("deleted connection")
@@ -150,21 +150,22 @@ fun DetailScreen(id: String, onBack: () -> Unit, onUsage: () -> Unit, onEdit: ()
                 }
             }
 
-            if (running) SectionCard("In the chain", action = { ModeChip(entryVpn, st) }) {
+            val taken by ProxyDoors.taken.collectAsState()
+            val ports = ProxyDoors.of(vault, p.id) - taken
+            if (running) SectionCard("In the chain", action = { ModeChip(entryVpn) }) {
                 Text(
                     buildString {
                         append("#${position + 1} · ")
                         append(if (below == null) "Connects directly." else "Connects through ${below.displayName}.")
                         if (above.isNotEmpty()) append(" ${above.joinToString(", ") { it.displayName }} " + (if (above.size == 1) "goes" else "go") + " through this one.")
-                        if (!entryVpn && st?.proxyPort != null && st.proxyPort > 0) {
-                            append(" Apps on this phone can use the SOCKS5 proxy 127.0.0.1:${st.proxyPort}.")
-                        }
+                        if (ports.isNotEmpty()) append(" Apps on this phone can use its proxy at ${ProxyDoors.address(ports)}, as SOCKS5 or HTTP.")
                     },
                     fontSize = 12.5.sp,
                 )
                 if (entryVpn) {
                     val problem = vpnState.problems[p.id]
                     val (color, note) = when {
+                        !vault.on -> StatusColors.Off to "Only a proxy while the firewall is off"
                         vpnState.ownerId == p.id && vpnState.up -> StatusColors.Good to (if (vault.appRoutes.apps.isEmpty()) "VPN on: all phone traffic goes through this chain" else "VPN on: apps without a connection of their own go through this chain")
                         vpnState.ownerId == p.id -> StatusColors.Off to "VPN starting…"
                         problem != null -> StatusColors.Bad to problem
@@ -195,10 +196,14 @@ fun DetailScreen(id: String, onBack: () -> Unit, onUsage: () -> Unit, onEdit: ()
                 }
             } else {
                 SectionCard(null) {
-                    if (closed) {
-                        Muted("${top?.displayName ?: "Another connection"} is the VPN now. Switching puts this one in its place.")
-                        PrimaryButton(onClick = { run(vault.planWith(p.id)) }, modifier = Modifier.fillMaxWidth()) { Text("Switch to this connection") }
-                    } else StartButtons(topName = top?.displayName) { vpn -> connect(p, vpn) }
+                    Muted(
+                        if (top != null) "${top.displayName} is the VPN now. Switching puts this one in its place."
+                        else if (vault.on) "The firewall sends this phone's apps through it."
+                        else "The firewall is off, so only apps that you point at its proxy use it.",
+                    )
+                    PrimaryButton(onClick = { run(if (top != null) vault.planWith(p.id) else listOf(ChainEntry(p.id, vpn = true))) }, modifier = Modifier.fillMaxWidth()) {
+                        Text(if (top != null) "Switch to this connection" else "Connect")
+                    }
                 }
             }
             AdvancedSection(

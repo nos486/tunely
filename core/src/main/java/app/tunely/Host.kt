@@ -4,6 +4,7 @@ import app.tunely.data.Profile
 import app.tunely.service.Link
 import java.io.File
 import java.io.InputStream
+import java.net.Socket
 
 /**
  * What the shared part of Tunely needs from the system it runs on. The Android app has one
@@ -36,7 +37,10 @@ interface Host {
     /** A Keyhan connection with its proxy on [socksPort]. [onDns] gets the DNS servers inside its network. */
     fun keyhan(profile: Profile, socksPort: Int, onDns: (List<String>) -> Unit): Link
 
-    /** The connection of [profile] is up: send the whole device's traffic into the proxy on [socksPort]. */
+    /** Whether the program at the other end of [client], a connection to one of Tunely's own ports, may use the proxy; see [app.tunely.data.Vault.mayUseProxy]. */
+    fun allowsProxy(client: Socket): Boolean = true
+
+    /** The connection of [profile] is up. While the firewall is on, the whole device's traffic goes into the proxy on [socksPort]. */
     fun vpnUp(profile: Profile, socksPort: Int)
 
     /** It dropped and will be tried again. Traffic waits meanwhile, and does not go around it. */

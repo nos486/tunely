@@ -40,7 +40,6 @@ import app.tunely.data.DnsRoute
 import app.tunely.data.DnsSettings
 import app.tunely.data.Store
 import app.tunely.data.Vault
-import app.tunely.vpn.AppRouter
 import app.tunely.vpn.DnsResolver
 import app.tunely.vpn.DnsUpstream
 import app.tunely.vpn.LookedUp
@@ -93,7 +92,7 @@ private fun DnsServerPart(vault: Vault, padding: PaddingValues) {
         Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(padding),
         verticalArrangement = Arrangement.spacedBy(Ds.gapXl),
     ) {
-        if (AppRouter.supported) Alone(vault, ::set) else Note("To use your DNS server without a VPN too, Android 10 or newer is needed.")
+        Alone(vault, ::set)
         Servers(dns, inUse = dns.alone || vault.effectiveDns.route != DnsRoute.REMOTE, ::set)
         SectionCard("While a VPN is connected") {
             DnsWays(dns.route) { set(dns.copy(route = it)) }
@@ -222,9 +221,9 @@ private fun NamesPart(vault: Vault, padding: PaddingValues) {
                 Segmented(listOf("All", "Blocked"), show, { show = it })
             }
         }
-        val vpn = vault.chain.lastOrNull()?.vpn == true
+        val vpn = vault.leads
         val unseen = when {
-            !vault.on && !vpn -> "Names are not seen now, because the firewall and the VPN are off."
+            !vault.on -> "Names are not seen now, because the firewall is off."
             vpn && vault.effectiveDns.route == DnsRoute.REMOTE ->
                 if (vault.ads.on) "The VPN's own server looks names up now, so only what apps then connect to is listed. To see every request, choose \"Through the VPN\" under Server."
                 else "The VPN's own server looks names up now, so few or none are seen here. To see them, choose \"Through the VPN\" under Server."

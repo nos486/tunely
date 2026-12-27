@@ -60,7 +60,6 @@ import app.tunely.service.TunnelHub
 import app.tunely.service.TunnelService
 import app.tunely.service.TunnelStatus
 import app.tunely.ssh.formatBytes
-import app.tunely.vpn.AppRouter
 import app.tunely.vpn.Socks5Client
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -130,7 +129,7 @@ fun KeyhanScreen(onBack: () -> Unit, onDetails: (String) -> Unit, onApps: (Strin
 
     val mode = KeyhanMode.of(vault, id)
     val top = vault.chain.lastOrNull()?.let { e -> vault.profiles.firstOrNull { it.id == e.id } }
-    val running = mode == KeyhanMode.RUNNING || (mode == KeyhanMode.FOR_APPS && AppRouter.supported)
+    val running = mode == KeyhanMode.RUNNING || mode == KeyhanMode.FOR_APPS
 
     /** Saves what is on screen. Null, with [error] set, when something is missing. */
     fun save(): Profile? {
@@ -177,7 +176,7 @@ fun KeyhanScreen(onBack: () -> Unit, onDetails: (String) -> Unit, onApps: (Strin
     fun start() {
         val p = save() ?: return
         when (mode) {
-            KeyhanMode.READY -> connect(p, true)
+            KeyhanMode.READY -> connect(p)
             // Running already: start again with what is on screen now.
             KeyhanMode.RUNNING, KeyhanMode.FOR_APPS, KeyhanMode.PAUSED -> {
                 Store.setPaused(id, false)
@@ -251,7 +250,7 @@ fun KeyhanScreen(onBack: () -> Unit, onDetails: (String) -> Unit, onApps: (Strin
             } else {
                 PrimaryButton(
                     onClick = { start() },
-                    enabled = KeyhanSupport.built && mode != KeyhanMode.BLOCKED && (mode == KeyhanMode.READY || AppRouter.supported),
+                    enabled = KeyhanSupport.built && mode != KeyhanMode.BLOCKED,
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text(if (mode == KeyhanMode.NEEDS_APPS) "Choose apps and connect" else "Connect") }
             }
@@ -296,7 +295,7 @@ fun KeyhanScreen(onBack: () -> Unit, onDetails: (String) -> Unit, onApps: (Strin
                 }
             }
 
-            if (saved != null && AppRouter.supported) ConnectionAppsSection(id) { onApps(id) }
+            if (saved != null) ConnectionAppsSection(id) { onApps(id) }
 
             NetworkSection(net) { net = it }
 
@@ -422,14 +421,12 @@ fun KeyhanScreen(onBack: () -> Unit, onDetails: (String) -> Unit, onApps: (Strin
 }
 
 private fun modeHelp(mode: KeyhanMode, other: String): String = when (mode) {
-    KeyhanMode.READY -> "The whole phone uses Keyhan. To use it together with V2Ray, start V2Ray as VPN first, then choose the apps for Keyhan here."
-    KeyhanMode.RUNNING -> "To use Keyhan together with V2Ray, disconnect it, start V2Ray as VPN, then choose the apps for Keyhan here."
+    KeyhanMode.READY -> "While the firewall is on, the whole phone uses Keyhan. To use it together with V2Ray, connect V2Ray first, then choose the apps for Keyhan here."
+    KeyhanMode.RUNNING -> "To use Keyhan together with V2Ray, disconnect it, connect V2Ray, then choose the apps for Keyhan here."
     KeyhanMode.FOR_APPS -> "The apps below use Keyhan. The others use $other."
     KeyhanMode.PAUSED -> "While Keyhan is disconnected, the apps below have no internet. The others use $other."
-    KeyhanMode.NEEDS_APPS ->
-        if (AppRouter.supported) "$other is the VPN now. Choose which apps use Keyhan; the others stay on $other."
-        else "$other is the VPN now. Using Keyhan next to it needs Android 10 or newer; stop it to connect Keyhan."
-    KeyhanMode.BLOCKED -> "$other runs as a proxy, and Keyhan can't go through it. Stop it, or start it as VPN to use both."
+    KeyhanMode.NEEDS_APPS -> "$other is the VPN now. Choose which apps use Keyhan; the others stay on $other."
+    KeyhanMode.BLOCKED -> "$other is connected, and the firewall is off, so no app can be sent to Keyhan. Turn the firewall on to use both, or disconnect $other."
 }
 
 /** One line: what Keyhan is doing, and its traffic or its last problem. */
@@ -459,7 +456,7 @@ private fun KeyhanStatus(st: TunnelStatus?, running: Boolean, mode: KeyhanMode, 
 fun KeyhanPanel(p: Profile, st: TunnelStatus?, onClick: () -> Unit) {
     val vault by Store.vault.collectAsState()
     val mode = KeyhanMode.of(vault, p.id)
-    val running = mode == KeyhanMode.RUNNING || (mode == KeyhanMode.FOR_APPS && AppRouter.supported)
+    val running = mode == KeyhanMode.RUNNING || mode == KeyhanMode.FOR_APPS
     val sv = statusView(st, running, rememberNow())
     Panel(onClick = onClick, color = if (running) Fill.active else Fill.panel) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {

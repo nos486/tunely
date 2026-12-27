@@ -2,6 +2,7 @@ package app.tunely.ui
 
 import android.app.Activity
 import android.content.Context
+import android.content.Intent
 import android.net.VpnService
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -19,7 +20,6 @@ import app.tunely.data.Profile
 import app.tunely.data.Store
 import app.tunely.service.TunnelService
 import app.tunely.service.keepFirewall
-import app.tunely.vpn.AppRouter
 import app.tunely.vpn.OtherVpn
 import app.tunely.vpn.VpnBridge
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -27,38 +27,31 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.withIndex
 import kotlinx.coroutines.launch
 
+/** What Android asks before Tunely may be the VPN, or null. Only the firewall needs that. */
+private fun vpnQuestion(ctx: Context): Intent? = if (Store.vault.value.on) runCatching { VpnService.prepare(ctx) }.getOrNull() else null
+
 /**
- * Starts a connection on top of the running chain, as a proxy or as the VPN. For a VPN, asks
- * Android's permission first if it is not given yet; if the answer is no, nothing starts.
+ * Starts a connection as the VPN. With the firewall on, asks Android's permission first if it is not given
+ * yet; if the answer is no, nothing starts.
  */
 @Composable
-fun rememberConnect(): (Profile, Boolean) -> Unit {
+fun rememberConnect(): (Profile) -> Unit {
     val ctx = LocalContext.current
     var pending by remember { mutableStateOf<String?>(null) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         val id = pending ?: return@rememberLauncherForActivityResult
         pending = null
-        if (r.resultCode == Activity.RESULT_OK) TunnelService.start(ctx, id, vpn = true)
+        if (r.resultCode == Activity.RESULT_OK) TunnelService.start(ctx, id)
         else LogBus.w(Store.profile(id), "VPN permission not given, so the VPN was not started")
     }
-    return { p, vpn ->
-        val ask = if (vpn) runCatching { VpnService.prepare(ctx) }.getOrNull() else null
+    return { p ->
+        val ask = vpnQuestion(ctx)
         if (ask != null) {
             pending = p.id
             launcher.launch(ask)
         } else {
-            TunnelService.start(ctx, p.id, vpn)
+            TunnelService.start(ctx, p.id)
         }
-    }
-}
-
-/** Asks Android for VPN permission now, if it is not given yet. */
-@Composable
-fun rememberVpnConsent(): () -> Unit {
-    val ctx = LocalContext.current
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {}
-    return {
-        runCatching { VpnService.prepare(ctx) }.getOrNull()?.let { launcher.launch(it) }
     }
 }
 
@@ -77,14 +70,14 @@ fun rememberFirewallStart(): () -> Unit {
     }
 }
 
-/** Starts the firewall once Tunely is on. The service that runs then sees to the rest. */
+/** Starts the firewall once it is turned on. The service that runs then sees to the rest. */
 @Composable
 fun FirewallHost() {
     val ctx = LocalContext.current
     val start = rememberFirewallStart()
     LaunchedEffect(Unit) {
         Store.vault.map { it.on }.distinctUntilChanged().withIndex().collect { (i, on) ->
-            if (!on || !AppRouter.supported) return@collect
+            if (!on) return@collect
             // From before: nobody asked just now, so another VPN app keeps the VPN.
             if (i == 0) {
                 keepFirewall(ctx)
@@ -95,18 +88,18 @@ fun FirewallHost() {
     }
 }
 
-/** Runs [entries] in the place of what runs. Without VPN permission it can't become the VPN. */
+/** Runs [entries] in the place of what runs. */
 internal fun runNow(ctx: Context, entries: List<ChainEntry>) {
     val ok = Store.vault.value.runnable(entries)
     if (ok.isEmpty()) return
     Store.setPlan(ok)
     Store.setChain(ok)
-    TunnelService.send(ctx, TunnelService.ACTION_RESTART)
+    TunnelService.restart(ctx)
 }
 
 /**
- * Runs a chain of connections, in the place of the one that runs: each through the one before it. Asks
- * for VPN permission first if it ends in a VPN; if the answer is no, nothing changes.
+ * Runs a chain of connections, in the place of the one that runs: each through the one before it. With
+ * the firewall on, asks for VPN permission first; if the answer is no, nothing changes.
  */
 @Composable
 fun rememberRun(): (List<ChainEntry>) -> Unit {
@@ -115,7 +108,7 @@ fun rememberRun(): (List<ChainEntry>) -> Unit {
     var pending by remember { mutableStateOf<List<ChainEntry>?>(null) }
     fun start(entries: List<ChainEntry>) {
         // Another app's VPN ends now. Until it has, a connection would still go through it.
-        if (entries.lastOrNull()?.vpn == true && VpnBridge.othersVpn(ctx)) scope.launch {
+        if (Store.vault.value.on && VpnBridge.othersVpn(ctx)) scope.launch {
             OtherVpn.gone(ctx)
             runNow(ctx, entries)
         } else runNow(ctx, entries)
@@ -127,7 +120,7 @@ fun rememberRun(): (List<ChainEntry>) -> Unit {
         else LogBus.w(null, "VPN permission not given, so nothing was started")
     }
     return { entries ->
-        val ask = if (entries.lastOrNull()?.vpn == true) runCatching { VpnService.prepare(ctx) }.getOrNull() else null
+        val ask = vpnQuestion(ctx)
         if (ask != null) {
             pending = entries
             launcher.launch(ask)

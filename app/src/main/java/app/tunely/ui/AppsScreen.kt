@@ -39,7 +39,6 @@ import app.tunely.data.AppRoutes
 import app.tunely.data.NetPin
 import app.tunely.data.OnNewApp
 import app.tunely.data.Store
-import app.tunely.vpn.AppRouter
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -78,16 +77,12 @@ fun FirewallApps(padding: PaddingValues, onApp: (String) -> Unit, onPickApps: (S
     val shown = installed.orEmpty().filter { (only == null || wayOf(it.pkg) == only) && (query.isBlank() || it.label.contains(query.trim(), ignoreCase = true)) }
 
     LazyColumn(Modifier.imePadding(), contentPadding = padding) {
-        if (!AppRouter.supported) item(key = "old") {
-            Note("Blocking apps, and giving one a connection of its own, needs Android 10 or newer. On this phone, apps can only be kept out of the VPN.")
-        } else {
-            item(key = "rest") { Others(vault, Modifier) { onPickApps(SiteRules.VPN) } }
-        }
+        item(key = "rest") { Others(vault, Modifier) { onPickApps(SiteRules.VPN) } }
         // Not the first item: it arrives after the others, and the list would keep it out of sight above them.
         if (suggested.isNotEmpty()) item(key = "iranian") {
             IranianSuggestion(suggested, Modifier.animateItem().padding(top = Ds.gapXl)) { onPickApps(AppRoutes.DIRECT) }
         }
-        if (AppRouter.supported) item(key = "limits") {
+        item(key = "limits") {
             Column(Modifier.padding(top = Ds.gapXl), verticalArrangement = Arrangement.spacedBy(Ds.gapXl)) {
                 FirewallLimits(vault, onPickApps)
                 VpnOnlyProblem(vault)
@@ -231,12 +226,10 @@ fun PickAppsScreen(
     val shown = apps.orEmpty().filter { query.isBlank() || it.label.contains(query.trim(), ignoreCase = true) }
         .sortedBy { if (it.pkg in before) 0 else if (it.pkg in iranian) 1 else 2 }
 
-    val allowed = direct || everyone || AppRouter.supported
-
     fun save() {
         val picked = ticks ?: return
         val installed = apps?.map { it.pkg } ?: return
-        if (make != null || !allowed) return
+        if (make != null) return
         // Not what this page began with: it may have saved before, as the user went to another app and came back.
         val now = Store.vault.value
         val pick = installed.filter { it in picked }
@@ -284,7 +277,7 @@ fun PickAppsScreen(
                 else PrimaryButton(onClick = {
                     switchProfile { Store.addRoutes(make.copy(appRoutes = routes.assign(target, apps.orEmpty().map { it.pkg }.filter { it in chosen }))) }
                     onBack()
-                }, enabled = apps != null && allowed && chosen.isNotEmpty()) { Text("Create") }
+                }, enabled = apps != null && chosen.isNotEmpty()) { Text("Create") }
             }
         },
     ) { pad ->
@@ -293,7 +286,6 @@ fun PickAppsScreen(
                 Modifier.padding(horizontal = Ds.screen, vertical = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(Ds.gapM),
             ) {
-                if (!allowed) Note((if (block) "Blocking an app" else if (only) "Keeping an app to the VPN" else if (net != null) "Keeping an app to one network" else "Choosing a connection for an app") + " needs Android 10 or newer.")
                 val uses = if (vpn) vault.plan.lastOrNull()?.let { e -> vault.profiles.firstOrNull { it.id == e.id } } else profile
                 if (onDetails != null && uses != null) Panel(onClick = { onDetails(uses.id) }, padding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
                     ListRow(uses.displayName, "Connection status and settings", leading = { Badge(uses, vault.exitIps[uses.id]) }, trailing = {
@@ -310,7 +302,7 @@ fun PickAppsScreen(
                         trailing = { TonalButton(onClick = { ticks = chosen + toTick }) { Text("Tick all") } },
                     )
                 }
-                if ((block || only || net != null) && AppRouter.supported) FirewallHint(vault)
+                if (block || only || net != null) FirewallHint(vault)
                 if (vpn && routes.othersBlocked) Note("All others are blocked. If an app's notifications stay away, tick Google Play services too: it brings them.", Tone.Neutral)
                 val count = apps.orEmpty().count { it.pkg in chosen }
                 Caption(

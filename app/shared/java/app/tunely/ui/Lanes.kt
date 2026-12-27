@@ -107,7 +107,8 @@ fun lanesOf(vault: Vault, used: List<String>, last: Map<String, Long> = emptyMap
     val byId = vault.shownProfiles.associateBy { it.id }
     val plan = chain.filter { it.id in byId }
     val top = plan.lastOrNull()
-    val vpn = top?.vpn == true
+    // A connection that runs without the firewall is a proxy. Before one runs, this is what will be with both.
+    val vpn = top?.vpn == true && (vault.on || vault.chain.isEmpty())
     val given = vault.appRoutes.apps.filter { (_, way) -> split || way == AppRoutes.DIRECT }
     fun appsOf(way: String) = given.filterValues { it == way }.keys.toList()
     fun sitesOf(way: String) = vault.ownRules.filter { it.on && it.target == way }.map { it.displayName } +

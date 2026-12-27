@@ -7,6 +7,7 @@ import android.net.NetworkCapabilities
 import android.net.VpnService
 import android.os.Handler
 import android.os.Looper
+import app.tunely.Attention
 import app.tunely.data.AppRoutes
 import app.tunely.data.LogBus
 import app.tunely.data.Net
@@ -14,8 +15,6 @@ import app.tunely.data.Profile
 import app.tunely.data.Store
 import app.tunely.data.Wall
 import app.tunely.service.Notifier
-import app.tunely.ssh.LocalSocksServer
-import com.jcraft.jsch.Session
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.getAndUpdate
@@ -37,12 +36,12 @@ data class VpnState(
 )
 
 /**
- * Ties a connected tunnel to the Android VPN.
+ * Ties Android's VPN, which is up while the firewall is on, to the connection that has the phone's traffic.
  *
- * Apps' traffic goes: VPN interface → hev-socks5-tunnel → a private SOCKS5 server on 127.0.0.1 →
- * a direct-tcpip channel of the current SSH session. The SOCKS server and the VPN stay up while the
- * tunnel reconnects; connections made in that gap fail instead of leaking outside the tunnel.
- * A V2Ray profile instead points the VPN straight at Xray's SOCKS port, which carries UDP too.
+ * Apps' traffic goes: VPN interface → hev-socks5-tunnel → the connection's SOCKS port on 127.0.0.1. The VPN
+ * stays up while the connection is made again or another one takes its place; what apps open in that gap
+ * fails instead of leaking outside the tunnel. With the firewall off, a connection is known here all the
+ * same, so that its traffic starts to come the moment the firewall is turned on.
  */
 object VpnBridge {
     private val _state = MutableStateFlow(VpnState())
@@ -52,81 +51,42 @@ object VpnBridge {
 
     private val main = Handler(Looper.getMainLooper())
     private var owner: String? = null
-    @Volatile private var session: Session? = null
-    private var socks: LocalSocksServer? = null
-    /** The SOCKS port the VPN engine uses: [socks]'s, or Xray's. */
+    /** The SOCKS port of [owner]. */
     private var socksPort = 0
-    /** Profiles whose VPN the user or another VPN app turned off; not brought back until restarted. */
-    private val revoked = mutableSetOf<String>()
 
     /** Android gave the VPN to Tunely, and no other app took it since. */
     @Volatile private var ours = false
+    /** The user was told that Android has to allow the VPN. */
+    @Volatile private var told = false
     /** When Tunely's own VPN ended, by [System.nanoTime]. Android still lists it for a moment, and it is nobody else's. */
     @Volatile private var goneAt = 0L
 
     @Volatile var service: TunelyVpnService? = null
 
-    /** The tunnel of [profile] is connected; send the VPN's traffic into [upstream]. */
-    @Synchronized
-    fun attach(ctx: Context, profile: Profile, upstream: VpnUpstream?) {
-        if (upstream == null || profile.id in revoked) return
-        val holder = owner
-        if (holder != null && holder != profile.id) {
-            problem(profile, "VPN is already used by ${Store.profile(holder)?.displayName ?: "another server"}")
-            return
-        }
-        TProxy.loadError()?.let {
-            problem(profile, "The VPN engine could not load on this phone (${it.javaClass.simpleName})")
-            return
-        }
-        if (VpnService.prepare(ctx) != null) {
-            problem(profile, "VPN permission not given. Open Tunely and connect this server to allow it")
-            Notifier.alert(ctx, ("vpn" + profile.id).hashCode(), profile.displayName, "Tunely needs your OK to start the VPN. Open the app and connect the server again.")
-            return
-        }
-        ours = true
-        val port: Int
-        when (upstream) {
-            is VpnUpstream.Ssh -> {
-                session = upstream.session
-                if (holder == profile.id && socks != null) return
-                val srv = LocalSocksServer("127.0.0.1", 0, profile) { session }
-                try {
-                    srv.start()
-                } catch (e: Exception) {
-                    session = null
-                    problem(profile, "VPN could not start its local proxy: ${e.message}")
-                    return
-                }
-                socks = srv
-                port = srv.localPort
+    /** [profile] is connected, with its proxy on [port]: that is where the phone's traffic goes while the firewall is on. */
+    fun attach(ctx: Context, profile: Profile, port: Int) {
+        synchronized(this) {
+            val holder = owner
+            if (holder == profile.id && socksPort == port) return
+            if (holder != null && holder != profile.id) {
+                problem(profile, "VPN is already used by ${Store.profile(holder)?.displayName ?: "another server"}")
+                return
             }
-            is VpnUpstream.Socks -> {
-                if (holder == profile.id && socksPort == upstream.port) return
-                if (holder == profile.id) dropOwner()
-                port = upstream.port
-            }
+            owner = profile.id
+            socksPort = port
+            _state.update { it.copy(ownerId = profile.id, up = false, problems = it.problems - profile.id) }
         }
-        socksPort = port
-        owner = profile.id
-        _state.update { it.copy(ownerId = profile.id, up = false, problems = it.problems - profile.id) }
-        LogBus.i(profile, "Starting VPN")
-        try {
-            ctx.startService(
-                Intent(ctx, TunelyVpnService::class.java)
-                    .setAction(TunelyVpnService.ACTION_SYNC),
-            )
-        } catch (e: Exception) {
-            dropOwner()
-            problem(profile, "VPN could not start: ${e.message}")
-        }
+        if (guards()) syncWall(ctx)
     }
 
     /** What the firewall has to do by itself now, while no connection has the VPN. */
     fun walled(): Wall? = if (guards()) Store.vault.value.wall(Net.current) else null
 
     /** Android's VPN is to be up, connection or not, because the firewall is on; see [app.tunely.data.Vault.on]. */
-    fun guards(): Boolean = AppRouter.supported && !_state.value.takenAway && Store.vault.value.on
+    fun guards(): Boolean = !_state.value.takenAway && Store.vault.value.on
+
+    /** The same, and Android allows it as far as is known, so there is a reason to stay while nothing is up yet. */
+    fun expects(): Boolean = guards() && ours
 
     /** Names have to come to Tunely without a connection too; see [app.tunely.data.Vault.namesHere]. */
     fun names(): Boolean = guards() && Store.vault.value.namesHere
@@ -146,8 +106,14 @@ object VpnBridge {
             if (!asked && othersVpn(ctx)) _state.update { it.copy(takenAway = true) }
             else if (VpnService.prepare(ctx) != null) {
                 LogBus.w(null, "The firewall is not working: Tunely has no VPN permission")
+                // With a page open, that says so, and Android may be asking already.
+                if (!told && !Attention.watched.value) Notifier.alert(ctx, "vpn".hashCode(), "The firewall is not working", "Android has to allow it again, as if for a VPN. Open Tunely and turn the firewall on.")
+                told = true
                 return false
-            } else ours = true
+            } else {
+                ours = true
+                told = false
+            }
         }
         if (!guards()) service?.sync()
         else try {
@@ -192,20 +158,15 @@ object VpnBridge {
         if (up && !before) LogBus.i(null, "The VPN is up without a connection")
     }
 
-    /** The tunnel of [profileId] lost its session; keep the VPN up and wait for the next one. */
-    @Synchronized
-    fun detach(profileId: String) {
-        if (owner == profileId) session = null
-    }
+    /** Android's VPN is down: the firewall was turned off, or it could not start. */
+    fun onDown() = _state.update { it.copy(up = false, walled = false) }
 
-    /** The user turned the tunnel off (or it gave up): take the VPN down. */
+    /** The user turned the connection off, or it gave up. The VPN goes on without one while the firewall is on. */
     @Synchronized
     fun release(profileId: String) {
-        revoked -= profileId
         _state.update { it.copy(problems = it.problems - profileId) }
         if (owner != profileId) return
         dropOwner()
-        LogBus.i(Store.profile(profileId), "VPN stopped")
         main.post { service?.sync() }
     }
 
@@ -235,22 +196,16 @@ object VpnBridge {
         problem(Store.profile(id), reason)
     }
 
-    /** Android revoked the VPN: turned off in settings, or another VPN app started. The SSH tunnel stays. */
+    /** Android revoked the VPN: turned off in settings, or another VPN app started. The connection stays, as a proxy. */
     @Synchronized
     fun onRevoked() {
         ours = false
-        _state.update { it.copy(takenAway = true) }
-        val id = owner ?: return
-        revoked += id
-        dropOwner()
-        problem(Store.profile(id), "VPN was turned off by Android or another VPN app. The SSH tunnel stays up; reconnect the server to bring the VPN back")
+        _state.update { it.copy(up = false, takenAway = true) }
+        LogBus.w(null, "Android or another VPN app turned the VPN off, so the firewall is not working")
     }
 
     private fun dropOwner() {
         owner = null
-        session = null
-        socks?.close()
-        socks = null
         socksPort = 0
         _state.update { it.copy(ownerId = null, up = false) }
     }

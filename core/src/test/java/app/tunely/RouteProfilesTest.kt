@@ -89,7 +89,7 @@ class RouteProfilesTest {
     @Test
     fun onlyTheChosenAppsHaveInternet() {
         val r = AppRoutes(mapOf("mail" to SiteRules.VPN, "tube" to "a", "bank" to AppRoutes.DIRECT, "game" to AppRoutes.BLOCK)).withOthers(AppRoutes.BLOCK)
-        val v = Vault(profiles = listOf(Profile(id = "a"), Profile(id = "b")), chain = listOf(ChainEntry("b", true)), appRoutes = r)
+        val v = Vault(profiles = listOf(Profile(id = "a"), Profile(id = "b")), chain = listOf(ChainEntry("b", true)), appRoutes = r, power = true)
         assertEquals(listOf(SiteRules.VPN, "a", AppRoutes.DIRECT, AppRoutes.BLOCK, AppRoutes.BLOCK), listOf("mail", "tube", "bank", "game", "other").map(v::wayOfApp))
         assertEquals(AppRoutes.BLOCK, v.wayOfApp("com.android.bips"))
         assertTrue(v.splitsApps)

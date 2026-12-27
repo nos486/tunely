@@ -140,10 +140,22 @@ class VpnTest {
             assertEquals("200", page("https://example.com"))
             assertFalse(seen.exists() && "example.com" in seen.readText())
 
+            // Without the firewall it is only a proxy, for programs that are pointed at it.
             tunnels.start(p, system = true)
-            waitFor("the VPN is up", 60) { host.route.value.ownerId == p.id || host.route.value.problems.isNotEmpty() }
-            assertEquals(emptyMap<String, String>(), host.route.value.problems)
-            assertEquals(Phase.CONNECTED, TunnelHub.get(p.id)?.phase)
+            waitFor("the connection is up", 60) { TunnelHub.get(p.id)?.phase == Phase.CONNECTED }
+            assertEquals("200", page("https://example.com"))
+            assertFalse("example.com" in seen.readText())
+            assertFalse(interfaceIsThere())
+            val shared = Store.vault.value.proxyPorts
+            fun through(proxy: String) = run(curl.path, "-sS", "-m", "15", "-x", proxy, "-o", nowhere, "-w", "%{http_code}", "https://example.com", timeoutSec = 20).output
+            waitFor("SOCKS5 at the shared port") { through("socks5h://127.0.0.1:${shared.socks}") == "200" }
+            assertTrue(seen.readText(), "example.com:443" in seen.readText())
+            assertEquals("200", through("http://127.0.0.1:${shared.http}"))
+            seen.writeText("")
+
+            tunnels.setFirewall(true)
+            waitFor("the VPN is up", 60) { host.route.value.ownerId == p.id || host.wall.value.problem != null }
+            assertEquals(WallState(up = true), host.wall.value)
             assertTrue(host.arrives())
             assertEquals("200", page("https://example.com"))
             assertTrue(seen.readText(), "example.com:443" in seen.readText())
@@ -193,22 +205,21 @@ class VpnTest {
 
             tunnels.stop(p.id)
             waitFor("the VPN is off") { host.route.value.ownerId == null }
+            // The system's VPN stays for as long as the firewall is on, with nothing in it now.
+            assertEquals(WallState(up = true), host.wall.value)
+            assertTrue(interfaceIsThere())
             seen.writeText("")
             waitFor("traffic goes out again") { page("https://example.org") == "200" }
             assertFalse("example.org" in seen.readText())
 
             // The firewall alone: it stops an app, then only its way to one site, and tells who asked.
-            tunnels.setFirewall(true)
             Store.setApp(curlApp, AppRoutes.BLOCK)
-            waitFor("the firewall is up") { host.wall.value.up || host.wall.value.problem != null }
-            assertEquals(WallState(up = true), host.wall.value)
             waitFor("curl is blocked") { refused("https://example.org") }
             Store.setApp(curlApp, null)
-            waitFor("the firewall has nothing to do") { !host.wall.value.up }
             waitFor("curl is free") { page("https://example.org") == "200" }
+            assertEquals(WallState(up = true), host.wall.value)
 
             Store.putFilter(curlApp, Filter("example.org"))
-            waitFor("the firewall is up for a filter") { host.wall.value.up }
             waitFor("curl can't open that site") { refused("https://example.org") }
             assertEquals("200", page("https://example.com"))
             // All others go straight out over the network card, and Tunely doesn't see them.
@@ -225,6 +236,12 @@ class VpnTest {
             tunnels.start(p, system = true)
             waitFor("the VPN is up again", 60) { host.route.value.ownerId == p.id }
             waitFor("traffic goes through it") { page("https://example.net") == "200" && "example.net" in seen.readText() }
+            // A blocked app gets nothing at the proxy's port either.
+            waitFor("curl may use the proxy") { through("socks5h://127.0.0.1:${shared.socks}") == "200" }
+            Store.setApp(curlApp, AppRoutes.BLOCK)
+            waitFor("curl is refused there") { through("socks5h://127.0.0.1:${shared.socks}").endsWith("000") }
+            Store.setApp(curlApp, null)
+            waitFor("curl is let in again") { through("socks5h://127.0.0.1:${shared.socks}") == "200" }
             tunnels.disconnect()
             waitFor("only the firewall stays") { host.route.value.ownerId == null && host.wall.value.up }
             seen.writeText("")

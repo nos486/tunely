@@ -47,6 +47,7 @@ import app.tunely.data.NetPin
 import app.tunely.data.OnNewApp
 import app.tunely.data.OwnRule
 import app.tunely.data.Profile
+import app.tunely.data.ProxyPorts
 import app.tunely.data.SiteRules
 import app.tunely.data.Store
 import app.tunely.data.Usage
@@ -182,7 +183,9 @@ class ScreensTest {
         assertEquals("Cloud provider", sub.displayName)
     }
 
+    /** With the firewall on, as most use it. */
     private fun connect() {
+        Store.setFirewall(true)
         val now = System.currentTimeMillis()
         Store.setChain(Store.vault.value.plan)
         listOf(ssh to 48_000_000L, v2ray to 47_000_000L, wireGuard to 3_000_000L).forEachIndexed { i, (p, bytes) ->
@@ -622,7 +625,7 @@ class ScreensTest {
         tap("Blocked")
         compose.onAllNodesWithText("2 chosen").onFirst().assertExists()
         shoot("blocked-apps")
-        // Tunely is off, so the page offers to turn it on.
+        // The firewall is off, so the page offers to turn it on.
         tap("Turn on")
         assertEquals(true, Store.vault.value.power)
         assertEquals(setOf("com.weather", "com.game"), Store.vault.value.wall(NetPin.ANY)?.apps)
@@ -633,11 +636,11 @@ class ScreensTest {
         assertEquals(listOf("com.game"), Store.vault.value.appRoutes.appsOf(AppRoutes.BLOCK))
     }
 
-    @Test fun tunelyIsOnWithoutAVpnAndItsFirewallHoldsAllTheRules() {
+    @Test fun theFirewallIsOnWithoutAVpnAndHoldsAllTheRules() {
         ShadowVpnService.setPrepareResult(null)
         fill()
         open()
-        compose.onAllNodes(hasText("Tunely is off", substring = true)).onFirst().assertExists()
+        compose.onAllNodes(hasText("The VPN without it is only a proxy", substring = true)).onFirst().assertExists()
         tap("Turn the firewall on")
         assertEquals(true, Store.vault.value.on)
         assertEquals(emptyList<ChainEntry>(), Store.chain)
@@ -681,7 +684,7 @@ class ScreensTest {
         assertEquals(false, Store.vault.value.on)
         assertEquals(emptyList<ChainEntry>(), Store.vault.value.alone)
         assertEquals(emptyList<ChainEntry>(), Store.bootChain())
-        shoot("home-tunely-off")
+        shoot("home-all-off")
     }
 
     @Test fun blocksAdsWithoutAVpn() {
@@ -695,7 +698,7 @@ class ScreensTest {
         }
         AdBlock.init()
         fill()
-        Store.setPower(true)
+        Store.setFirewall(true)
         open()
         tab("DNS")
         tap("Ad blocker")
@@ -744,19 +747,44 @@ class ScreensTest {
         shoot("reports-blocked")
     }
 
-    @Test fun theFirewallEndsTheVpnOnlyWhenTheUserSaysSo() {
+    @Test fun withoutTheFirewallAConnectionIsOnlyAProxy() {
+        ShadowVpnService.setPrepareResult(null)
         fill()
         connect()
         open()
         tap("Turn the firewall off")
-        shoot("home-end-both")
-        assertEquals(true, Store.vault.value.on)
-        tap("Cancel", sheet = true)
-        assertEquals(2, Store.chain.size)
-        tap("Turn the firewall off")
-        tap("Turn off both", sheet = true)
         assertEquals(false, Store.vault.value.on)
-        assertEquals(emptyList<ChainEntry>(), Store.chain)
+        assertEquals(2, Store.chain.size)
+        vpnState().value = VpnState(ownerId = v2ray.id)
+        settle()
+        compose.onAllNodesWithText("Proxy only").onFirst().assertExists()
+        compose.onAllNodes(hasText("127.0.0.1:1080 or :8080", substring = true)).onFirst().assertExists()
+        shoot("home-proxy-only")
+        tap("Firewall rules")
+        shoot("firewall-off")
+        tab("Settings")
+        scrollTo("Proxy")
+        shoot("settings-proxy")
+        tab("VPN")
+        tap("Frankfurt")
+        compose.onAllNodes(hasText("127.0.0.1:1080 or :8080", substring = true)).onFirst().assertExists()
+        shoot("detail-proxy-only")
+        Store.setProxyPorts(ProxyPorts(2080, 2081))
+        settle()
+        compose.onAllNodes(hasText("127.0.0.1:2080 or :2081", substring = true)).onFirst().assertExists()
+    }
+
+    @Test fun oneTapTurnsTheFirewallOnForWhatIsConnected() {
+        ShadowVpnService.setPrepareResult(null)
+        fill()
+        connect()
+        Store.setFirewall(false)
+        vpnState().value = VpnState(ownerId = v2ray.id)
+        open()
+        compose.onAllNodesWithText("Turn the firewall on").onFirst().assertExists()
+        tap("Turn the firewall on")
+        assertEquals(true, Store.vault.value.leads)
+        assertEquals(2, Store.chain.size)
     }
 
     @Test fun aNewAppIsAskedAboutAndCanBeBlockedFromTheNotification() {
@@ -774,7 +802,7 @@ class ScreensTest {
             NewApps.javaClass.getDeclaredField("changes").apply { isAccessible = true }.setInt(NewApps, -1)
             NewApps.check(ctx)
         }
-        Store.setPower(true)
+        Store.setFirewall(true)
         come("com.old", 500)
         come("com.fresh", 2_000)
         look()
@@ -787,12 +815,12 @@ class ScreensTest {
         look()
         assertEquals(AppRoutes.BLOCK, Store.vault.value.appRoutes.apps["com.next"])
         assertEquals("next is blocked", shadowOf(shown.getNotification("com.next", NewApps.NOTIFICATION)).contentTitle)
-        // Nobody is told twice, or about what came while Tunely was off.
+        // Nobody is told twice, or about what came while the firewall was off.
         ctx.getSystemService(NotificationManager::class.java).cancelAll()
-        Store.setPower(false)
+        Store.setFirewall(false)
         come("com.off", 4_000)
         look()
-        Store.setPower(true)
+        Store.setFirewall(true)
         look()
         assertEquals(0, shown.size())
     }
@@ -801,7 +829,7 @@ class ScreensTest {
         ShadowVpnService.setPrepareResult(null)
         fill()
         Requests.clear()
-        Store.setPower(true)
+        Store.setFirewall(true)
         open()
         firewall("Live")
         shoot("requests-none")
@@ -843,7 +871,7 @@ class ScreensTest {
         ShadowVpnService.setPrepareResult(null)
         fill()
         Requests.clear()
-        Store.setPower(true)
+        Store.setFirewall(true)
         Store.setWatchAll(true)
         Store.putFilter("com.chat", Filter("198.51.100.0/24", target = ssh.id))
         Store.putFilter("com.chat", Filter("ads.example.com"))
@@ -906,6 +934,8 @@ class ScreensTest {
         val caps = ShadowNetworkCapabilities.newInstance().also { shadowOf(it).addTransportType(NetworkCapabilities.TRANSPORT_VPN) }
         shadowOf(cm).addNetwork(vpn, null)
         shadowOf(cm).setNetworkCapabilities(vpn, caps)
+        // Without the firewall, the other one is in nobody's way.
+        Store.setFirewall(true)
         open()
         await("Turn it off and connect")
         compose.onAllNodes(hasText("probably Other VPN", substring = true)).onFirst().assertExists()

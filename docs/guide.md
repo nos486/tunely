@@ -1,0 +1,244 @@
+# Using Tunely
+
+Everything Tunely does, in detail. For what it is and how to install it, see the [README](../README.md).
+
+[The firewall and the VPN](#the-firewall-and-the-vpn) · [Connections](#connections) · [The chain](#the-chain) · [Routing](#routing) · [Everyday tools](#everyday-tools) · [Always on](#always-on) · [Security](#security) · [Keyhan Enterprise VPN](#keyhan-enterprise-vpn) · [Server setup](#server-setup) · [Keep it alive on your phone](#keep-it-alive-on-your-phone)
+
+## The firewall and the VPN
+
+The same on every system:
+
+- **The VPN alone is a proxy.** While it is connected, other apps can use it at `127.0.0.1:1080` or `127.0.0.1:8080`, each for SOCKS5 and HTTP. Both ports can be changed in **Settings**. A connection with a port of its own (**Advanced settings**) is reached there instead. Home says **Proxy only** then, and has a button that turns the firewall on.
+- **The firewall leads everybody into it.** While it is on, the system's own VPN is up and takes the traffic of all apps, and you choose who goes through the VPN, who goes direct and who is blocked. To connect, disconnect or switch happens inside it: the system's VPN doesn't end, and nothing goes around it while a connection is starting.
+- Apps that the firewall blocks are refused at the proxy ports as well. Each connection also has a port for Tunely itself, a random one that changes with each start.
+
+## Connections
+
+| | Add it with | Runs over | Carries UDP |
+| --- | --- | --- | --- |
+| **V2Ray** | A `vless://`, `vmess://`, `trojan://` or `ss://` link, or a subscription | TCP, WebSocket, gRPC, HTTPUpgrade, XHTTP, mKCP; TLS and REALITY | Yes |
+| **SOCKS5 proxy** | An address and a port, with a username and password if it has them, or a `socks5://` link | TCP, not encrypted by itself | If the proxy does |
+| **SSH** | A password or a key (OpenSSH, PEM, PKCS#8; RSA, ECDSA, Ed25519), with a passphrase if it has one | SSH, through jump hosts if you like (`ssh -J a,b`) | No, SSH has no UDP |
+| **OpenVPN** | An `.ovpn` file, chosen or pasted, with a username and password if it needs them | UDP or TCP | Yes |
+| **WireGuard, AmneziaWG** | A `.conf` file, chosen or pasted, or a `wireguard://` link | UDP | Yes |
+| **Cisco AnyConnect, ocserv** | An address, a username and a password | TLS | Yes |
+| **IKEv2** | An address, with a username and password or a pre-shared key | UDP | Yes |
+| **L2TP, L2TP/IPsec** | An address, a username and a password, and the pre-shared key if there is one | UDP | Yes |
+| **SSTP** | An address, a username and a password | TLS | Yes |
+
+Each one can go through any other, with one limit: SSH has no UDP, so a protocol that runs over UDP can't go through it. V2Ray links and SOCKS5 proxies are run by [Xray-core](https://github.com/XTLS/Xray-core) and SSH by [JSch](https://github.com/mwiede/jsch). The rest are Tunely's own code and need no other app.
+
+A SOCKS5 proxy can also be one that another app opens on the phone itself (`127.0.0.1`). Set that app to **Direct**, or its own traffic comes back to Tunely.
+
+PPTP isn't possible: it needs GRE packets, which Android lets no app send. A server that offers PPTP usually offers L2TP or SSTP too.
+
+### What each VPN protocol supports
+- **OpenVPN.** Certificates inside the file or chosen with it, PKCS#12 and encrypted keys; tls-auth, tls-crypt and tls-crypt-v2; AES-GCM, ChaCha20-Poly1305, AES-CBC and Blowfish; several servers tried in turn. Not supported: `tap`, static keys, `fragment` and one-time codes.
+- **WireGuard.** One server per file, IPv4 inside the tunnel, and `reserved` as Cloudflare WARP uses it. AmneziaWG's first version (`Jc`, `Jmin`, `Jmax`, `S1`, `S2`, `H1` to `H4`).
+- **AnyConnect and ocserv.** Groups, one-time codes in a dialog, and ocserv's camouflage secret in the address (`https://host/?secret`). A reconnect doesn't ask again while the session lasts. Not supported: DTLS, client certificates, single sign-on in a browser and Cisco's Host Scan.
+- **IKEv2.** EAP-MSCHAPv2, or a pre-shared key for both sides. AES-GCM, AES-CBC and 3DES. Not supported: client certificates and EAP-TLS.
+- **L2TP.** PAP, CHAP and MS-CHAPv2. IPsec with IKEv1, AES or 3DES.
+- **IPsec, for IKEv2 and L2TP.** An app can't send plain ESP, so the server must allow NAT traversal (UDP port 4500), as nearly all do.
+- **SSTP.** Microsoft's VPN over HTTPS, with crypto binding.
+
+A server whose certificate isn't signed by a known authority works once you accept that certificate. If it changes later, the connection stops.
+
+Tunely can also make an Ed25519 key on the phone, with the public key ready to copy into `authorized_keys`.
+
+### SSH port forwarding, in four directions
+| Forward | Like | What it does |
+| --- | --- | --- |
+| **Server → phone** | `ssh -R` | A port on the server, such as 8080, stays open and reaches the phone |
+| **Phone → server** | `ssh -L` | A port on the phone reaches something next to the server |
+| **SOCKS5 on server** | `ssh -R 1080` | The server's clients exit through the phone's network |
+| **SOCKS5 on phone** | `ssh -D` | The phone's apps exit through the server |
+
+Forwards that listen on the server need a small change there: see [Server setup](#server-setup).
+
+## The chain
+
+A connection can go through others. For example: SSH, then V2Ray A through the SSH server, then V2Ray B through V2Ray A. The last one is where the traffic comes out.
+
+### How the chain behaves
+- **Connections → Order** shows the chain. Drag its connections into another order, and add or take one out.
+- Stopping a connection stops the ones on top of it.
+- After a reboot the chain comes back up to the first connection without "Start on boot".
+- The start/stop button on the home screen stops everything, or starts the last session again exactly as it was: same connections in the same order.
+- A connection that runs over UDP (WireGuard, IKEv2, L2TP, OpenVPN with `proto udp`, V2Ray with mKCP) can't go through SSH. Put V2Ray or another VPN below it instead.
+
+## Routing
+
+| | Default | What it does |
+| --- | --- | --- |
+| **Profiles** | One | Named sets of the choices below for apps, sites and addresses, with a switch at the top of the app |
+| **Connection per app** | Off until you choose an app | Chosen apps use a connection of their own, go direct, or have no internet. |
+| **Wi-Fi or mobile data only** | Off | An app or a connection uses only that network, and nothing without it. For apps, while the firewall is on |
+| **Rules** | Iran goes direct | IP ranges and sites that you list, sites of a country, or a service such as Google or Instagram, go direct, through a connection of their own, or nowhere |
+| **Data usage** | On | Which apps use the internet now, and what each used today and in the last 7 or 30 days. In the **Reports** tab. With Usage access, direct apps count too, also without a connection. |
+| **Internet speed** | On | The phone's speed in the status bar, and what it sent and received today over mobile data and Wi-Fi, in the notification. On the Mac, Windows and Linux, the speed in the menu bar or the tray. Also without a connection |
+| **Another VPN** | On | Says on **Home** when another app's VPN has the traffic, with a button that turns it off and connects Tunely. Android doesn't tell whose VPN it is, so the name is a guess and is shown as one. If the other one is set to always-on, that has to be changed in Android's settings first |
+| **Everything without a rule** | Uses the VPN | Or goes direct, so that only what you list uses the VPN |
+| **Local network direct** | On | Devices at home are reached directly, never through the chain |
+| **DNS server** | Far end of the chain | Or your own servers, over plain DNS, DoH or DoT. All of it is on the **DNS** page |
+| **Ad blocker** | Off | Blocks ads and trackers in all apps, with a VPN and without one, and counts them. |
+| **IPv6** | Off | Servers are reached over IPv4, and apps are told at once to use IPv4 |
+
+### Profiles
+A profile holds the way of each app, what all other apps do, and the rules for sites and addresses. For example, one for work and one where only a single app has internet. The switch is at the top of **Home** and **Firewall** on Android, and at the top of the sidebar on the Mac.
+
+- What you change is saved in the profile in use. A running VPN follows a switch by itself.
+- A new one starts empty, as a copy of the one in use, or with only the apps you choose: either only they have internet, or only they use the VPN.
+- **All other apps** can use the VPN, go direct or be blocked. While they are blocked, Android's own parts still have internet, because they look up names for every app. Google Play services doesn't, so choose it as well if notifications stay away.
+- Connections, the chain, DNS and the other settings are the same in all profiles.
+
+### The firewall
+The **Firewall** button at the top of **Home**, and the switch in the **Firewall** tab, turn it on or off. It works with the VPN and without one. To connect or disconnect leaves it as it is, and to turn it off leaves the VPN connected, as a proxy.
+
+The **Firewall** tab has four parts: **Overview** with what it does in numbers, **Apps**, **Rules** for sites and addresses, and **Live** with the requests as they happen. Under **Apps** is what holds with the VPN and without it:
+
+- **Blocked** apps have no internet. With **All other apps** on **Blocked** it is the other way around: only the apps you choose have internet.
+- **Wi-Fi only** apps never use mobile data. Right after the phone changes from Wi-Fi to mobile data, it takes the firewall a moment to follow.
+- **Mobile data only** apps go over mobile data even while the phone is on Wi-Fi.
+- **VPN only** apps go through a VPN connection or nowhere, also while you have the VPN off for all others. An app uses its own connection if you gave it one, and otherwise the one that **Connect** would start. That connection then stays on for them, which takes some battery. No rule sends such an app direct, and only the local network is reached without the VPN. While there is one, no app may go around the VPN on its own.
+- The firewall uses Android's VPN for this, so Android asks for that permission and shows the VPN key while the firewall is on. Another VPN app that you start takes over from it.
+- It only takes in the apps it has to stop at that moment, and nothing runs for them, so it costs practically no battery. With nothing to stop, the only app in it is one that has no internet permission anyway. Tunely only carries traffic for **VPN only** apps, and for **Mobile data only** apps on Wi-Fi, with mobile data switched on while they use the internet.
+- **Newly installed apps** can be blocked at once, or a notification asks what to do with each. It has the buttons to allow or block the app.
+- **Live** shows where apps connect to, and filters it: see below.
+- Rules for sites, and connections for single apps, need the VPN.
+
+While the firewall is on, Android's VPN stays up. To connect, disconnect or switch to another connection doesn't end it, and nothing goes out while a connection is starting: apps that use the VPN have no internet until it is there, or until you turn the VPN off.
+
+### Requests of an app
+Under **Firewall → Live**, or with a tap on an app, you see what apps do on the internet while they do it:
+
+- **Show all requests live** lists every request of every app, with the VPN and without it. Or check only one app, which takes less battery.
+- **Requests** has them one by one: the time, the port, the way it went (direct, the VPN or another connection) and whether it was blocked. Search them by app, site, address or port, show only the blocked, open or failed ones, or those that went one way, and pause the list to read it. **Places** lists every site and address with its number of requests and the data. How many there were, and how many were blocked, is counted for each day.
+- Tap one to make a **filter**, for this app or for all: about the site, its whole domain, one address or a port. It can **block** it, **allow** it as an exception, or send it **direct**, through the **VPN**, or through **one connection**. A filter can also be typed in: `example.com:443`, a range such as `1.2.3.0/24`, `:25`, or `*` for everything, and only for TCP or UDP. To let an app go to a few places only, block `*` and allow these.
+- Blocking holds with the VPN and without it, at once, also for connections that are open. Where a filter sends traffic holds while the VPN is on. All filters are in one list, under **Filters** and on the **Rules** page. A filter wins over the other rules, an app's own over those for all apps, and then the narrower one.
+- **Save traffic to a file** writes a pcap file that Wireshark opens. Tunely carries streams rather than packets, so the packets in it are made again from what was sent: contents, order and times are real, packet sizes and the app's own address are not. It stops at 200 MB.
+- Most apps encrypt what they send. Tunely doesn't break that, so you see where it goes, when and how much, but not what it says. Only plain HTTP can be read. Some sites are known only by address, and the address of a site that the VPN server looks up isn't known.
+- Nothing is recorded until you ask for it. The list holds the last 3,000 requests, in memory only.
+- An app that is checked passes through Tunely, which takes some battery. A direct app still uses your own internet meanwhile, but may notice a VPN. **Show all requests live** leaves the direct ones out unless you ask for them too. With **Local network direct**, devices at home aren't shown while a VPN is connected.
+
+### Connection per app
+Tap an app under **Firewall → Apps**, in **Reports** or on **Home**, or choose apps in a connection's settings under **Apps**. The graph on **Home** shows which way each app goes, the one used last first. Apps that are **VPN only**, **Wi-Fi only** or **Mobile data only** have a line of their own there, through a sign that opens their list, and the line is broken while they have no connection. For direct apps, whose traffic Tunely doesn't see, that needs **Usage access**.
+
+- These connections run next to the chain, each connecting directly, and start and stop with the VPN.
+- Under **Firewall**, an app can be kept to **Wi-Fi only** or **Mobile data only**, whichever way it goes. A connection has the same choice in its settings. If the two disagree, the app has no internet, and its sheet says why.
+- While you are on the other network, V2Ray and SSH connections run a second time for such an app. Other kinds allow one sign-in at a time, so there the app waits until the phone is on its network. Mobile data stays on next to Wi-Fi only while something needs it.
+- Every other app uses the connection started as VPN or, if you choose so, stays out of it.
+- Blocking an app, and keeping it to one network, also hold without a VPN: see **Firewall**.
+- Tunely recognizes the Iranian apps on the phone and offers to send them all direct, under **Firewall → Apps**. The list of direct apps has them first too. Apps you install later are offered in the same way. Browsers, and other apps for Telegram, are left out.
+- A page that an app shows inside itself goes the app's way. One that it opens in the browser is the browser's traffic and goes the browser's way.
+- If an app's connection is down, its traffic is refused rather than sent another way.
+- DNS, the rules and "Local network direct" apply to all apps in the VPN alike, except those using Keyhan.
+
+### Rules
+Under **Firewall → Rules**, add a list of your own, with IP addresses, ranges such as `10.20.0.0/16` and sites such as `company.com`, or pick a country or a service. Then choose where it goes while the VPN is on: **direct**, the **VPN connection**, **a connection of its own**, or nowhere (**blocked**). The one rule there from the start sends Iran direct: the known Iranian sites, under `.ir` and outside it, and the addresses in Iran. Other `.ir` sites, which may be hosted abroad, are not part of it. A second switch, **Every .ir site**, is for all of `.ir`: turn it on to send that direct too, or anywhere else.
+
+- A rule's connection starts and stops with the VPN and runs next to the chain, connecting directly. If it is down, its sites are refused rather than sent another way.
+- If two rules match, your own lists win over the others, and in them the narrowest range or longest name. A service wins over `.ir` sites, those win over a country, and the narrower service wins (YouTube over Google).
+- A list with IP ranges also holds for sites whose address is in them. A range of a local network, such as `192.168.5.0/24`, can go through a VPN too: that is how to reach a company's network.
+- Iran, China and Russia have lists of their sites. Other countries are known by their domain ending, such as `.tr`, and by address. Addresses are only known when the DNS server is one of your own, so with DNS at the far end, their sites under names like `.com` are missed.
+- A site asked for by its address, by a browser with a DNS server of its own for example, is known by the name in its first TLS message.
+- With a DNS server of your own, names of sites that go direct are looked up on the phone's network, because some Iranian sites can only be found inside Iran.
+- Iran's list ships with the app. The others are downloaded when you add the rule. All update weekly by themselves, through the running chain if there is one.
+
+Iranian apps are known by their package name: it starts with `ir.`, is an Iranian domain backwards, or is in [arman-org/android-direct-apps](https://github.com/arman-org/android-direct-apps), a list that is downloaded weekly.
+
+Iran's domains come from [bootmortis/iran-hosted-domains](https://github.com/bootmortis/iran-hosted-domains), other domains from [v2fly/domain-list-community](https://github.com/v2fly/domain-list-community), and addresses from [Loyalsoldier/geoip](https://github.com/Loyalsoldier/geoip).
+
+### Local network direct, casting and Android Auto
+- 10.x, 172.16–31.x, 192.168.x, link-local and multicast addresses are left out of the VPN's routes.
+- Wireless display, casting and file sharing over Wi-Fi (Samsung, Xiaomi, Oppo, Vivo, Huawei and others) stay outside the VPN too, unless you choose another way for one of them. Tapping such an app says so.
+- Google Cast and Quick Share run inside Google Play services, which stays in the VPN but may use the Wi-Fi network when it asks for it. Android allows that for all apps or none, so while this is on, any app that asks for a specific network can go around the VPN. Turn it off to forbid that.
+- **Android Auto works with the VPN on.** Android Auto itself always stays out of the VPN, because it can't reach the car from inside one. Maps, music and other apps on the car's screen still use the VPN. If Android's own "Block connections without VPN" is on for Tunely, turn it off: it cuts off every app outside the VPN.
+
+### DNS
+The **DNS** page has the server, the latest requests and the ad blocker, on all systems.
+
+By default the far end of the chain resolves names while a VPN is connected. You can use your own servers instead, asked **through the VPN**, **through the first connection only**, or **directly** from the network beside it.
+
+| Kind | Example |
+| --- | --- |
+| Plain DNS | `1.1.1.1`, `tcp://1.1.1.1` |
+| DNS over HTTPS | `https://1.1.1.1/dns-query` |
+| DNS over TLS | `tls://8.8.8.8` |
+
+- Servers are tried in order, and answers are cached for their TTL.
+- A test on the same screen looks a name up with the settings you entered.
+- **My DNS server without a VPN** asks them, directly, also while Tunely is on without a VPN connection, as the [Intra](https://github.com/Jigsaw-Code/Intra) app does. Only names go through Tunely then, so it costs little battery. Otherwise the network's own DNS server is used. It is not used while some apps may only use the VPN, so that their names never go around it.
+- **Open sites blocked by name** is Intra's other trick, for networks that read the site's name in the first TLS message. A site that doesn't answer is opened once more, with that message in two TLS records, cut inside the name. All traffic has to pass through Tunely for it, which takes more battery. It doesn't help against filters that put the records together, or that block addresses.
+- **Requests** lists the last 500 names that were looked up, with the server, the time it took and the blocked ones. A name can be blocked or allowed there. The list is only kept in memory. While the far end of the chain resolves names, few of them are seen.
+- Quad9 takes DoH only over HTTP/2, which Tunely doesn't speak, so use its DoT.
+- A connection can have DNS settings of its own, which apply while it holds the VPN.
+
+### Ad blocker
+**DNS → Ad blocker** blocks the names that ads and trackers come from, for all apps.
+
+- Without a VPN connection, only the names that apps look up go through Tunely, so it costs little battery. If the firewall has apps to stop at the same time, all traffic has to go through Tunely, which costs more.
+- It counts the requests and the blocked ones, and shows which names were blocked most. Names can be allowed there, and others blocked by hand.
+- The lists are [HaGeZi's](https://github.com/hagezi/dns-blocklists) (GPL-3.0) and [PersianBlocker](https://github.com/MasterKia/PersianBlocker) (AGPL-3.0). They are downloaded when it is turned on, and every week.
+- Ads that come from the same address as the rest of an app, as in YouTube, stay. So do ads in apps that go direct.
+- With a host name set under Android's **Private DNS**, names don't come to Tunely. The page says so.
+
+## Everyday tools
+
+- **Test all** checks every connection directly from the phone and shows its delay or error. For V2Ray that is a real request through the server; for the others, signing in and closing.
+- **Check IP** finds the address each connection comes out of and shows it with the country's flag. It asks Cloudflare (`1.1.1.1/cdn-cgi/trace`), then `api.country.is`, then `ipwho.is`.
+- **Export and import** turns any connection into one `tunely://` link, or all of them into a file. Import also takes V2Ray and `wireguard://` links, base64 subscription lists, and the text of an `.ovpn` or WireGuard file. Exports include passwords and keys, so keep them private.
+- **Quick Settings tile**, a logs screen, and light and dark themes.
+
+## Always on
+
+A foreground service holds the connections. They reconnect at once when the network changes, and otherwise retry after 2 seconds, then at longer gaps up to 60. A watchdog looks every 15 minutes in case Android killed the service, and connections with "Start on boot" return after a restart.
+
+## Security
+
+- Passwords and keys are encrypted with AES-256-GCM. The key is held in Android Keystore, and the data is left out of backups.
+- An SSH server's host key is trusted on first use, and the connection is blocked if it changes. The same goes for a VPN server whose certificate you accepted.
+
+## Keyhan Enterprise VPN
+
+For people with a licence from their company. It is **off by default**: until you turn it on in **Settings → Keyhan VPN** it is hidden and nothing of it runs.
+
+### Using Keyhan
+Choose the `.usf` licence file, type its password, and connect. Codes the server asks for while signing in come up as a dialog.
+
+- It runs for the whole phone, or next to V2Ray: connect V2Ray and turn the firewall on, then choose which apps use Keyhan.
+- Those apps get Keyhan's own DNS and reach the company's private addresses. The rules for sites and the local network shortcut don't apply to them.
+- Turning it off disconnects it and gives its apps back to the VPN. The licence stays saved.
+- The licence and password are encrypted on the phone and never exported.
+- If Keyhan's library doesn't run on a phone, only Keyhan is affected. If it crashes the app, Tunely starts again without it once, so V2Ray and SSH come back.
+- It is only in builds that include Keyhan's libraries: see [Keyhan's libraries](development.md#keyhans-libraries).
+
+## Server setup
+
+You only need this for SSH forwards that listen on the server. By default `sshd` opens them on the server's localhost only. In `/etc/ssh/sshd_config`:
+
+```
+GatewayPorts clientspecified
+AllowTcpForwarding yes
+ClientAliveInterval 30
+ClientAliveCountMax 3
+```
+
+Restart it, and open the port in the firewall if it must be public:
+
+```
+sudo systemctl restart ssh
+sudo ufw allow 8080/tcp
+```
+
+> [!NOTE]
+> The `ClientAlive` lines matter. After the phone switches networks, the old session can hold port 8080 until the server drops it. Tunely retries until the port is free.
+
+## Keep it alive on your phone
+
+In Tunely's **Settings**:
+
+1. Allow notifications.
+2. Turn battery optimization off.
+3. Allow autostart, on phones that have that setting (Xiaomi, Huawei, Oppo, Vivo, Samsung).
+
+[dontkillmyapp.com](https://dontkillmyapp.com) has the steps for your phone.

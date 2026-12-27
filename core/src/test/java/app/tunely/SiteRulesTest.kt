@@ -54,9 +54,11 @@ class SiteRulesTest {
         val v = Vault(profiles = listOf(Profile(id = "a"), Profile(id = "b"), Profile(id = "c")), appRoutes = AppRoutes(mapOf("x" to "b")))
             .withRule("s-google", "a").withRule("s-youtube", "b").withRule("s-x", SiteRules.VPN).withRule("s-ai", "deleted")
         assertEquals(emptyList<String>(), v.appConnections())
-        val on = v.copy(chain = listOf(ChainEntry("c", true)))
+        // Without the firewall it is only a proxy, and nobody's traffic is told apart.
+        assertEquals(emptyList<String>(), v.copy(chain = listOf(ChainEntry("c", true))).appConnections())
+        val on = v.copy(chain = listOf(ChainEntry("c", true)), power = true)
         assertEquals(listOf("b", "a"), on.appConnections())
-        // Before Android 10 apps can't have connections, but rules can.
+        // Apps can't be told apart by the Mac's proxy settings, but sites can.
         assertEquals(listOf("a", "b"), on.appConnections(apps = false))
     }
 

@@ -217,7 +217,7 @@ object Requests {
 
     /** After the user changed a filter: ends what is open to where the app may not go, or goes another way from now on. */
     fun recheck() {
-        val vpn = Store.vault.value.chain.lastOrNull()?.vpn == true
+        val vpn = Store.vault.value.leads
         synchronized(recent) { recent.toList() }.filter { it.open }.forEach { live ->
             val now = live.filter()
             if (now?.target == AppRoutes.BLOCK) live.refuse(Why.DENIED)

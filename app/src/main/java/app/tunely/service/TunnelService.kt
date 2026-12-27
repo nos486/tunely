@@ -38,6 +38,7 @@ import app.tunely.ssh.formatBytes
 import app.tunely.ui.MainActivity
 import app.tunely.vpn.AppRouter
 import app.tunely.vpn.PinnedNetworks
+import app.tunely.vpn.ProxyDoors
 import app.tunely.vpn.Requests
 import app.tunely.vpn.VpnBridge
 import app.tunely.xray.freePort
@@ -66,16 +67,16 @@ class TunnelService : Service() {
         const val ACTION_START_ACTIVE = "app.tunely.START_ACTIVE"
         /** Runs [Store.chain] from the start, after it was changed. */
         const val ACTION_RESTART = "app.tunely.RESTART"
-        /** Turns Tunely off: every connection, and the firewall. */
+        /** Turns the firewall off, and with it Android's VPN. The connections stay, as proxies. */
         const val ACTION_OFF = "app.tunely.OFF"
         /** Makes the firewall do what the settings say; see [VpnBridge.syncWall]. */
         const val ACTION_WALL = "app.tunely.WALL"
         /** Shows the internet speed, or stops doing so, as the settings say; see [SpeedMeter]. */
         const val ACTION_METER = "app.tunely.METER"
         const val EXTRA_ID = "id"
-        /** ACTION_WALL: the user asked for it just now. */
+        /** ACTION_WALL and ACTION_RESTART: the user asked for it just now, so another VPN app has to go. */
         const val EXTRA_ASKED = "asked"
-        /** ACTION_START: true to start as VPN (closes the chain), false as proxy. */
+        /** ACTION_START: the user wants this one as the VPN, not only what is new in it. */
         const val EXTRA_VPN = "vpn"
         private const val NOTIFICATION_ID = 42
 
@@ -94,12 +95,15 @@ class TunnelService : Service() {
             ctx, Intent(ctx, TunnelService::class.java).setAction(ACTION_WALL).putExtra(EXTRA_ASKED, asked),
         )
 
-        /** Starts [id] on top of the running chain, as a proxy or as the VPN. */
-        fun start(ctx: Context, id: String, vpn: Boolean) {
-            val i = Intent(ctx, TunnelService::class.java).setAction(ACTION_START)
-                .putExtra(EXTRA_ID, id).putExtra(EXTRA_VPN, vpn)
-            ContextCompat.startForegroundService(ctx, i)
-        }
+        /** Starts [id] as the VPN; see [app.tunely.data.Vault.leads]. */
+        fun start(ctx: Context, id: String) = ContextCompat.startForegroundService(
+            ctx, Intent(ctx, TunnelService::class.java).setAction(ACTION_START).putExtra(EXTRA_ID, id).putExtra(EXTRA_VPN, true).putExtra(EXTRA_ASKED, Store.vault.value.on),
+        )
+
+        /** Runs [Store.chain] from the start, because the user wants it now. */
+        fun restart(ctx: Context) = ContextCompat.startForegroundService(
+            ctx, Intent(ctx, TunnelService::class.java).setAction(ACTION_RESTART).putExtra(EXTRA_ASKED, Store.vault.value.on),
+        )
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -126,6 +130,7 @@ class TunnelService : Service() {
         scope.launch {
             VpnBridge.state.collect { updateNotification() }
         }
+        scope.launch { ProxyDoors.watch() }
         scope.launch {
             combine(SpeedMeter.on, screenOn) { on, screen -> on && screen }.distinctUntilChanged()
                 .collectLatest { if (it) SpeedMeter.watch() }
@@ -189,8 +194,8 @@ class TunnelService : Service() {
                     // Runs only for the apps or sites given to it: same, and try again if it had given up.
                     // With EXTRA_VPN and no chain, the user wants it for all.
                     drop(id)
-                } else if (!Store.push(id, intent.getBooleanExtra(EXTRA_VPN, false))) {
-                    LogBus.w(Store.profile(id), "Not started: a VPN already closes the chain. Stop it first")
+                } else if (!Store.push(id, vpn = true)) {
+                    LogBus.w(Store.profile(id), "Not started: another connection is the VPN. Stop it first")
                 }
             }
             ACTION_STOP -> if (id != null) {
@@ -201,13 +206,14 @@ class TunnelService : Service() {
                 }
             }
             ACTION_RECONNECT -> if (id != null) runners[id]?.kick()
-            ACTION_STOP_ALL, ACTION_OFF -> {
-                if (intent?.action == ACTION_OFF) Store.setPower(false) else Store.clearChain()
+            ACTION_OFF -> Store.setFirewall(false)
+            ACTION_STOP_ALL -> {
+                Store.clearChain()
                 runners.values.forEach { it.stop() }
                 runners.clear()
                 ports.clear()
                 nets.clear()
-                LogBus.i(null, if (intent?.action == ACTION_OFF) "Tunely was turned off" else "All connections stopped")
+                LogBus.i(null, "All connections stopped")
             }
             ACTION_WALL -> VpnBridge.retryWall()
             ACTION_METER -> if (SpeedMeter.on.value) SpeedMeter.start(this, this) else SpeedMeter.stop(this, this)
@@ -266,7 +272,7 @@ class TunnelService : Service() {
 
     private val main = Handler(Looper.getMainLooper())
 
-    /** Each running connection's proxy port, kept while it stays in the chain (restarts reuse it). */
+    /** Each running connection's own port, kept while it stays in the chain (restarts reuse it). Other programs come in through [ProxyDoors]. */
     private val ports = ConcurrentHashMap<String, Int>()
 
     /** The only network that each running connection may use, by its key in [runners]. */
@@ -297,11 +303,11 @@ class TunnelService : Service() {
     private fun syncRunners() {
         val alone = if (VpnBridge.state.value.takenAway) emptyList() else AppRouter.alone(Store.vault.value)
         val forApps = if (Store.chain.isEmpty() && VpnBridge.state.value.takenAway) emptyList() else AppRouter.extras(Store.vault.value)
-        if (Store.chain.lastOrNull()?.vpn != true && alone.isEmpty() && forApps.isEmpty()) gaveUp.clear()
+        if (!Store.vault.value.leads && alone.isEmpty() && forApps.isEmpty()) gaveUp.clear()
         gaveUp -= Store.chain.map { it.id }.toSet()
         val chain = Store.chain.ifEmpty { alone.takeWhile { it.id !in gaveUp } }
         // Over the other network, for apps that may only use that one.
-        val copies = if (AppRouter.supported) Store.vault.value.copies(Net.current) else emptyList()
+        val copies = Store.vault.value.copies(Net.current)
         val copyKeys = copies.flatMap { c -> c.path.map { NetCopy.key(it, c.net) } }.toSet()
         val ids = chain.map { it.id }.toSet() + (forApps - gaveUp) + (copyKeys - gaveUp)
         // One that moves into the chain has to start again, to go through the connection below it.
@@ -331,7 +337,7 @@ class TunnelService : Service() {
         var belowSsh = false
         for (e in chain) {
             val p = Store.profile(e.id) ?: break
-            val port = ports.getOrPut(e.id) { if (p.proxyPort in 1..65535) p.proxyPort else freePort() }
+            val port = ports.getOrPut(e.id) { freePort() }
             runners.getOrPut(e.id) {
                 TunnelRunner(e.id, scope, port, below, e.vpn, belowName, belowSsh, waitsFor = waitsFor(e.id), onGiveUp = ::onRunnerGaveUp)
             }.start()
@@ -341,7 +347,7 @@ class TunnelService : Service() {
         }
         for (id in forApps - gaveUp) {
             val p = Store.profile(id) ?: continue
-            val port = ports.getOrPut(id) { if (p.proxyPort in 1..65535) p.proxyPort else freePort() }
+            val port = ports.getOrPut(id) { freePort() }
             runners.getOrPut(id) {
                 TunnelRunner(id, scope, port, portBelow(p), vpn = false, viaName = nameBelow(p), waitsFor = waitsFor(id), onGiveUp = ::onRunnerGaveUp)
             }.start()
@@ -484,7 +490,7 @@ class TunnelService : Service() {
         val active = Store.chain.mapNotNull { Store.profile(it.id) }
         val up = active.count { statuses[it.id]?.phase == Phase.CONNECTED }
 
-        val guard = Store.vault.value.takeIf { active.isEmpty() && AppRouter.supported && it.on }?.appRoutes
+        val guard = Store.vault.value.takeIf { active.isEmpty() && it.on }?.appRoutes
         val ads = AdBlock.on
 
         val title = when {
@@ -497,7 +503,7 @@ class TunnelService : Service() {
             guard != null -> listOf(guard.firewallSummary, if (ads) "Ad blocker on" else "", forSome(statuses) ?: "No connection").filter { it.isNotEmpty() }.joinToString(" · ")
             active.isEmpty() -> "VPN not connected"
             active.size == 1 -> describe(statuses[active[0].id], active[0].forwards.count { it.enabled }) +
-                if (VpnBridge.state.value.let { it.up && it.ownerId == active[0].id }) " · VPN on" else ""
+                if (VpnBridge.state.value.up) " · VPN on" else if (!Store.vault.value.on) " · proxy only" else ""
             else -> active.joinToString(" → ") { "${it.displayName} (${short(statuses[it.id])})" }
         }
 
@@ -523,7 +529,7 @@ class TunnelService : Service() {
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
         if (active.isNotEmpty()) b.addAction(0, "Stop all", stopAll)
-        if (guard != null) b.addAction(0, "Turn Tunely off", PendingIntent.getService(
+        if (guard != null) b.addAction(0, "Turn firewall off", PendingIntent.getService(
             this, 3, Intent(this, TunnelService::class.java).setAction(ACTION_OFF), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         ))
 

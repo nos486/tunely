@@ -73,7 +73,7 @@ internal fun dnsNow(vault: Vault): String {
     val dns = vault.effectiveDns
     val first = dns.servers.firstOrNull()?.let(::serverTitle) ?: "No server"
     return when {
-        vault.chain.lastOrNull()?.vpn == true -> if (dns.route == DnsRoute.REMOTE) "The VPN's own server" else first
+        vault.leads -> if (dns.route == DnsRoute.REMOTE) "The VPN's own server" else first
         vault.namesHere && vault.dns.alone -> vault.dns.servers.firstOrNull()?.let(::serverTitle) ?: "No server"
         else -> "The network's own server"
     }

@@ -15,7 +15,6 @@ import app.tunely.TunelyApp
 import app.tunely.data.LogBus
 import app.tunely.data.Store
 import app.tunely.ui.MainActivity
-import app.tunely.vpn.AppRouter
 import app.tunely.vpn.VpnBridge
 
 /** Starts the chain again after a reboot (connections with "Start on boot") or after an app update. */
@@ -44,7 +43,7 @@ class BootReceiver : BroadcastReceiver() {
 fun keepFirewall(ctx: Context) {
     // The service may run only to show the internet speed.
     if (TunnelService.running && (Store.chain.isNotEmpty() || VpnBridge.state.value.walled)) return
-    if (!AppRouter.supported || !Store.vault.value.on || VpnBridge.othersVpn(ctx)) return
+    if (!Store.vault.value.on || VpnBridge.othersVpn(ctx)) return
     try {
         TunnelService.syncWall(ctx, asked = false)
     } catch (e: Exception) {

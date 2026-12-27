@@ -42,7 +42,7 @@ class KeyhanTest {
         id = "k", kind = Kind.KEYHAN, password = "secret",
         keyhan = KeyhanLogin(fileName = "me.usf", params = "cGFyYW1z", servers = listOf(KeyhanServer("vpn.example", 1))),
     )
-    private val both = Vault(profiles = listOf(v2ray, keyhan))
+    private val both = Vault(profiles = listOf(v2ray, keyhan), power = true)
 
     @After
     fun reset() {
@@ -57,7 +57,7 @@ class KeyhanTest {
         val withApp = vpn.copy(appRoutes = AppRoutes(mapOf("com.work" to "k")))
         assertEquals(KeyhanMode.READY, mode(both))
         assertEquals(KeyhanMode.RUNNING, mode(both.copy(chain = listOf(ChainEntry("k", vpn = true)))))
-        assertEquals(KeyhanMode.BLOCKED, mode(both.copy(chain = listOf(ChainEntry("v")))))
+        assertEquals(KeyhanMode.BLOCKED, mode(vpn.copy(power = false)))
         assertEquals(KeyhanMode.NEEDS_APPS, mode(vpn))
         assertEquals(KeyhanMode.FOR_APPS, mode(withApp))
         assertEquals(KeyhanMode.PAUSED, mode(withApp.copy(paused = setOf("k"))))
@@ -70,7 +70,7 @@ class KeyhanTest {
         assertTrue(v.keyhanInVpn)
         assertEquals(emptyList<String>(), v.copy(paused = setOf("k")).appConnections())
         assertFalse(v.copy(appRoutes = AppRoutes()).keyhanInVpn)
-        assertFalse(v.copy(chain = listOf(ChainEntry("v"))).keyhanInVpn)
+        assertFalse(v.copy(power = false).keyhanInVpn)
     }
 
     @Test

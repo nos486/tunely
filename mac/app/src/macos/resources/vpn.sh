@@ -5,7 +5,10 @@
 # Anyone could write to the pipe, so it only takes words it knows, IPv4 addresses and the paths or
 # names of programs. The program it runs is its own copy, checked first, and the config is made here.
 #
-#   up <number> <names|servers> <routes 1-3> [address that stays outside | app=<1-999>:<program> | card=<name>]...
+# A new tunnel takes over from the one before while that is still there, so nothing goes around both: their
+# routes never have the same length, so that macOS keeps both and has one for every address all the time.
+#
+#   up <number> <names|servers> <routes 1-4> [address that stays outside | app=<1-9999>:<program> | card=<name>]...
 #
 # A program with app= comes to the proxy with that number as its login. A path that ends with / is all
 # in that folder. Spaces are %20 and percent signs %25.
@@ -18,7 +21,8 @@ PATH=/usr/bin:/bin:/usr/sbin:/sbin
 umask 022
 dir=$1 app=$2 pipe=$3 program=$4 sum=$5 port=$6 dns=$7
 shift 7
-routes=("$@") # each a list for the config: "1.0.0.0/8","2.0.0.0/7"
+routes=("$@") # each a list for the config: "1.0.0.0/8","2.0.0.0/7". Four for one tunnel, then the same for the next
+none=3 # the place of the one for a tunnel that has nothing to do
 key=State:/Network/Service/app.tunely.vpn
 
 say() { printf '%s\n' "$*" > "$dir/status.new" && mv "$dir/status.new" "$dir/status"; }
@@ -38,7 +42,7 @@ if [ "$(shasum -a 256 "$dir/xray" | cut -d' ' -f1)" != "$sum" ]; then
 fi
 chmod 755 "$dir/xray"
 
-pid= name= mode= range= card= outside=() apps=() router= number=0 wanted= starts=0 since=0
+pid= name= before= turn=1 mode= range= card= outside=() apps=() router= number=0 wanted= starts=0 since=0
 
 config() {
     local sniff= more= rules= extra= app n last= table= dns=front rest=front
@@ -64,7 +68,7 @@ config() {
     if [ -n "$table" ]; then
         # A rule for each app would look through all processes each time. This looks once for each connection: for
         # the program's name, its path, and then each folder that it is in, the innermost first.
-        cat > "$dir/route.lua" <<END
+        cat > "$dir/route$turn.lua" <<END
 local xray = require("xray.router")
 local apps = {
 $table}
@@ -80,12 +84,12 @@ function HandleRoute(context, inbound, source, port)
   return to or "$rest"
 end
 END
-        rules="\"script\":\"$dir/route.lua\""
+        rules="\"script\":\"$dir/route$turn.lua\""
     fi
     cat <<END
 {"log":{"loglevel":"warning"},
- "inbounds":[{"tag":"tun","protocol":"tun","port":0,"settings":{"name":"$name","mtu":4064,"gateway":["198.18.0.5/29"],
-  "autoSystemRoutingTable":[${routes[$range]}]}$sniff}],
+ "inbounds":[{"tag":"tun","protocol":"tun","port":0,"settings":{"name":"$name","mtu":4064,"gateway":["198.18.0.$((5 + turn * 8))/29"],
+  "autoSystemRoutingTable":[${routes[$((range + turn * 4))]}]}$sniff}],
  "outbounds":[{"tag":"front","protocol":"socks","settings":{"servers":[{"address":"127.0.0.1","port":$port}]}}$more]$extra,
  "routing":{$rules}}
 END
@@ -113,18 +117,35 @@ let_in() {
     router=
 }
 
+# The routes that lead into the new interface.
+led() { netstat -rn 2>/dev/null | awk -v n="$name" '$4 == n' | wc -l | tr -d ' '; }
+
+# Next to the tunnel that is there, if one is, which ends once the new one has its routes.
 start() {
-    local n=60 i
+    local n=60 i now last=-1 same=0 all
+    before=$pid turn=$((1 - turn))
     while ifconfig "utun$n" > /dev/null 2>&1; do n=$((n + 1)); done
     name=utun$n
-    config > "$dir/config.json"
+    config > "$dir/config$turn.json"
+    all=$(tr ',' '\n' <<< "${routes[$((range + turn * 4))]}" | grep -vc :)
     keep_outside
-    "$dir/xray" run -c "$dir/config.json" > "$dir/log" 2>&1 < /dev/null 3>&- &
+    rm -f "$dir/log"
+    "$dir/xray" run -c "$dir/config$turn.json" > "$dir/log" 2>&1 < /dev/null 3>&- &
     pid=$!
     for ((i = 0; i < 100; i++)); do
         kill -0 "$pid" 2>/dev/null || break
-        if route -n get "$dns" 2>/dev/null | grep -q "interface: $name\$"; then
-            printf 'd.init\nd.add ServerAddresses * %s\nd.add SupplementalMatchDomains * ""\nset %s/DNS\n' "$dns" "$key" | scutil > /dev/null
+        now=$(led)
+        if [ "$now" = "$last" ]; then same=$((same + 1)); else same=0; fi
+        last=$now
+        # One may be missing because another VPN has the same.
+        if [ "$same" -ge 1 ] && [ "$now" -ge "$all" ] || [ "$same" -ge 10 ] && [ "$now" -gt 0 ]; then
+            if [ "$range" = $none ]; then
+                printf 'remove %s/DNS\n' "$key" | scutil > /dev/null
+            else
+                printf 'd.init\nd.add ServerAddresses * %s\nd.add SupplementalMatchDomains * ""\nset %s/DNS\n' "$dns" "$key" | scutil > /dev/null
+            fi
+            finish "$before"
+            before=
             flush
             return 0
         fi
@@ -134,19 +155,25 @@ start() {
     return 1
 }
 
-stop() {
-    [ -n "$pid" ] || return
-    printf 'remove %s/DNS\n' "$key" | scutil > /dev/null
-    kill "$pid" 2>/dev/null
+finish() {
+    [ -n "$1" ] || return
+    kill "$1" 2>/dev/null
     local i
     for ((i = 0; i < 20; i++)); do
-        kill -0 "$pid" 2>/dev/null || break
+        kill -0 "$1" 2>/dev/null || break
         sleep 0.1
     done
     # One that hangs does not listen.
-    [ "$i" -lt 20 ] || kill -KILL "$pid" 2>/dev/null
-    wait "$pid" 2>/dev/null
-    pid=
+    [ "$i" -lt 20 ] || kill -KILL "$1" 2>/dev/null
+    wait "$1" 2>/dev/null
+}
+
+stop() {
+    [ -n "$pid$before" ] || return
+    printf 'remove %s/DNS\n' "$key" | scutil > /dev/null
+    finish "$before"
+    finish "$pid"
+    before= pid=
     let_in
     flush
 }
@@ -166,7 +193,8 @@ while kill -0 "$app" 2>/dev/null; do
         [ -n "$wanted" ] || continue
         if ! kill -0 "$pid" 2>/dev/null; then
             # It ended by itself: again, but not forever if it never stays.
-            stop
+            finish "$pid"
+            pid=
             [ $((SECONDS - since)) -ge 60 ] && starts=0
             if [ $starts -lt 20 ]; then
                 try
@@ -184,15 +212,15 @@ while kill -0 "$app" 2>/dev/null; do
     case "${words[0]}" in
         up)
             case "${words[2]}" in names|servers) ;; *) continue ;; esac
-            case "${words[3]}" in [1-3]) ;; *) continue ;; esac
-            stop
+            case "${words[3]}" in [1-4]) ;; *) continue ;; esac
+            let_in
             number=${words[1]} mode=${words[2]} range=$((words[3] - 1)) card= outside=() apps=() starts=0 wanted=yes
             for word in "${words[@]:4}"; do
                 if [[ $word =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]]; then
                     outside+=("$word")
                 elif [[ $word =~ ^card=[a-z]+[0-9]+$ ]]; then
                     card=${word#card=}
-                elif [[ $word =~ ^app=[1-9][0-9]{0,2}:([A-Za-z0-9._-]+|/.*)$ ]]; then
+                elif [[ $word =~ ^app=[1-9][0-9]{0,3}:([A-Za-z0-9._-]+|/.*)$ ]]; then
                     word=${word#app=} word=${word//\%20/ } word=${word//\%25/%}
                     # Nothing that could end a string in the config.
                     case "$word" in *[\"\\]* | *[[:cntrl:]]*) ;; *) apps+=("$word") ;; esac

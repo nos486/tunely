@@ -49,7 +49,7 @@ android {
 
     defaultConfig {
         applicationId = "app.tunely"
-        minSdk = 26
+        minSdk = 30
         targetSdk = 36
         versionCode = tagVersionCode ?: 1
         versionName = tagVersionName ?: "0.0.0-$shortSha"
