@@ -27,12 +27,14 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.AnnotatedString
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import app.tunely.data.AdList
@@ -332,6 +334,29 @@ class ScreensTest {
         shoot("detail-other")
         tap("Edit")
         shoot("edit-ikev2")
+    }
+
+    @Test fun aSocksProxyIsAddedAndGetsAnApp() {
+        fill()
+        open()
+        tab("VPN")
+        tap("Add")
+        tap("SOCKS5 proxy", sheet = true)
+        tap("Save")
+        compose.onAllNodesWithText("Enter the proxy's address").onFirst().assertExists()
+        fun type(label: String, text: String) = compose.onNode(hasText(label) and hasSetTextAction()).performSemanticsAction(SemanticsActions.SetText) { it(AnnotatedString(text)) }.also { settle() }
+        type("Address", "proxy.example.com")
+        type("Username (optional)", "me")
+        type("Password (optional)", "p@ss")
+        shoot("edit-socks")
+        tap("Save")
+        val saved = Store.profiles.single { it.isSocks }
+        assertEquals("socks5://me:p%40ss@proxy.example.com:1080", saved.xrayLink)
+        assertEquals("SOCKS5 · proxy.example.com:1080", saved.address)
+        // Like any other connection, it can be the way out of one app.
+        Store.setApp("com.video", saved.id)
+        assertEquals(saved.id, Store.vault.value.wayOfApp("com.video"))
+        shoot("connections-socks")
     }
 
     @Test fun anAppForDevicesNearbySaysWhyItIsDirect() {

@@ -105,8 +105,8 @@ enum class Tab(val title: String, val icon: ImageVector) {
 
 /** Pages that open over the tabs. */
 sealed interface Screen {
-    /** Edit a saved connection, or add one of [kind] when [id] is null. */
-    data class Edit(val id: String?, val kind: Kind = Kind.SSH) : Screen
+    /** Edit a saved connection, or add one of [kind] when [id] is null, with [socks] a SOCKS5 proxy. */
+    data class Edit(val id: String?, val kind: Kind = Kind.SSH, val socks: Boolean = false) : Screen
     data class Detail(val id: String) : Screen
     data object Logs : Screen
     /** The DNS server, from another page. */
@@ -190,7 +190,7 @@ fun AppRoot(start: Tab = Tab.HOME) {
                         },
                     )
                     Tab.VPN -> ConnectionsScreen(
-                        onDetails = { go(Screen.Detail(it)) }, onAdd = { go(Screen.Edit(null, it)) },
+                        onDetails = { go(Screen.Detail(it)) }, onAdd = { go(Screen.Edit(null, it)) }, onAddSocks = { go(Screen.Edit(null, Kind.XRAY, socks = true)) },
                         onSubscription = { go(Screen.Subscription(it)) }, onAddSubscription = { addingSub = true }, onKeyhan = { go(Screen.Keyhan) },
                     )
                     Tab.FIREWALL -> FirewallScreen(
@@ -244,7 +244,7 @@ private fun Page(s: Screen, stack: MutableList<Screen>, go: (Screen) -> Unit, ba
             val onOpenDns: () -> Unit = { go(Screen.Dns) }
             val onApps: (String) -> Unit = { id -> go(Screen.PickApps(id)) }
             when (Store.profile(s.id)?.kind ?: s.kind) {
-                Kind.XRAY -> XrayEditorScreen(id = s.id, onBack = back, onDeleted = onDeleted, onDetails = onDetails, onOpenDns = onOpenDns, onApps = onApps)
+                Kind.XRAY -> XrayEditorScreen(id = s.id, newSocks = s.socks, onBack = back, onDeleted = onDeleted, onDetails = onDetails, onOpenDns = onOpenDns, onApps = onApps)
                 Kind.OPENVPN -> OpenVpnEditorScreen(id = s.id, onBack = back, onDeleted = onDeleted, onDetails = onDetails, onOpenDns = onOpenDns, onApps = onApps)
                 Kind.WIREGUARD -> WireGuardEditorScreen(id = s.id, onBack = back, onDeleted = onDeleted, onDetails = onDetails, onOpenDns = onOpenDns, onApps = onApps)
                 Kind.ANYCONNECT, Kind.L2TP, Kind.SSTP, Kind.IKEV2 -> VpnServerEditorScreen(id = s.id, newKind = s.kind, onBack = back, onDeleted = onDeleted, onDetails = onDetails, onOpenDns = onOpenDns, onApps = onApps)

@@ -12,10 +12,10 @@ import app.tunely.data.Kind
 import app.tunely.data.Profile
 import app.tunely.service.TunnelStatus
 
-/** "V2Ray", "SSH", "Keyhan", "OpenVPN", "AnyConnect", "L2TP", "SSTP", "WireGuard" or "IKEv2". */
+/** "V2Ray", "SOCKS5", "SSH", "Keyhan", "OpenVPN", "AnyConnect", "L2TP", "SSTP", "WireGuard" or "IKEv2". */
 fun Profile.kindLabel(): String = when (kind) {
     Kind.SSH -> "SSH"
-    Kind.XRAY -> "V2Ray"
+    Kind.XRAY -> if (isSocks) "SOCKS5" else "V2Ray"
     Kind.KEYHAN -> "Keyhan"
     Kind.OPENVPN -> "OpenVPN"
     Kind.ANYCONNECT -> "AnyConnect"

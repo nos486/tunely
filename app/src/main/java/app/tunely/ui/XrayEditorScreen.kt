@@ -11,8 +11,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -33,6 +35,9 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.tunely.data.Kind
@@ -45,15 +50,16 @@ import app.tunely.service.TunnelService
 import app.tunely.vpn.AppRouter
 import app.tunely.service.XrayLink
 import app.tunely.xray.freePort
+import app.tunely.xray.SocksForm
 import app.tunely.xray.XrayLinks
 import app.tunely.xray.XrayNode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Add or edit a V2Ray connection: paste a share link, name it, choose VPN. */
+/** Add or edit a V2Ray connection: paste a share link, name it, choose VPN. Or a SOCKS5 proxy ([newSocks]), typed into a form. */
 @Composable
-fun XrayEditorScreen(id: String?, onBack: () -> Unit, onDeleted: () -> Unit, onDetails: (String) -> Unit, onOpenDns: () -> Unit, onApps: (String) -> Unit) {
+fun XrayEditorScreen(id: String?, newSocks: Boolean, onBack: () -> Unit, onDeleted: () -> Unit, onDetails: (String) -> Unit, onOpenDns: () -> Unit, onApps: (String) -> Unit) {
     val ctx = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
@@ -63,8 +69,11 @@ fun XrayEditorScreen(id: String?, onBack: () -> Unit, onDeleted: () -> Unit, onD
     var link by remember(id) {
         // A new connection starts with the link on the clipboard, if there is one.
         val clip = if (isNew) clipboard.getText()?.text?.trim().orEmpty() else ""
-        mutableStateOf(p.xrayLink.ifBlank { if (XrayLinks.looksLikeLink(clip)) clip else "" })
+        mutableStateOf(p.xrayLink.ifBlank { if (XrayLinks.looksLikeLink(clip) && SocksForm.isLink(clip) == newSocks) clip else "" })
     }
+    // Which of the two this is stays, whatever is typed.
+    val socks = remember(id) { if (isNew) newSocks else p.isSocks }
+    var form by remember(id) { mutableStateOf(SocksForm.of(link)) }
     var error by remember { mutableStateOf<String?>(null) }
     var testing by remember { mutableStateOf(false) }
     var testResult by remember { mutableStateOf<String?>(null) }
@@ -83,18 +92,21 @@ fun XrayEditorScreen(id: String?, onBack: () -> Unit, onDeleted: () -> Unit, onD
     }
 
     fun current(): Profile? {
-        val node = parsed?.getOrNull()
         val proxyPort = proxyPortText.toIntOrNull() ?: 0
+        val wrong = if (socks) form.problem(proxyPort) else null
+        val written = if (socks) form.link else link.trim()
+        val node = if (socks) runCatching { XrayLinks.parse(written) }.getOrNull() else parsed?.getOrNull()
         error = when {
-            link.isBlank() -> "Paste a V2Ray link"
+            wrong != null -> wrong
+            !socks && link.isBlank() -> "Paste a V2Ray link"
             proxyPort != 0 && proxyPort !in 1024..65535 -> "Proxy port must be between 1024 and 65535 (Advanced settings)"
             node == null -> parsed?.exceptionOrNull()?.message ?: "The link could not be read"
             else -> null
         }
-        if (node == null) return null
+        if (node == null || error != null) return null
         return p.copy(
             name = p.name.trim().ifBlank { node.name.ifBlank { node.host } }.take(60),
-            xrayLink = link.trim(),
+            xrayLink = written,
             proxyPort = proxyPort,
             host = node.host,
             port = node.port,
@@ -114,7 +126,7 @@ fun XrayEditorScreen(id: String?, onBack: () -> Unit, onDeleted: () -> Unit, onD
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            BackTopBar(if (isNew) "New V2Ray connection" else p.displayName, onBack) {
+            BackTopBar(if (isNew) (if (socks) "New SOCKS5 proxy" else "New V2Ray connection") else p.displayName, onBack) {
                 EditorActions(isNew, onStatus = { onDetails(p.id) }, onDelete = { confirmDelete = true }) {
                     PrimaryButton(onClick = { save() }) { Text("Save") }
                 }
@@ -132,7 +144,8 @@ fun XrayEditorScreen(id: String?, onBack: () -> Unit, onDeleted: () -> Unit, onD
             if (!isNew) RunningStrip(p.id) { onDetails(p.id) }
             error?.let { Note(it, Tone.Bad) }
 
-            SectionCard("V2Ray link", action = {
+            if (socks) SocksSections(form) { form = it }
+            else SectionCard("V2Ray link", action = {
                 GhostButton(onClick = {
                     val clip = clipboard.getText()?.text?.trim().orEmpty()
                     if (clip.isBlank()) error = "The clipboard is empty" else link = clip
@@ -212,7 +225,7 @@ fun XrayEditorScreen(id: String?, onBack: () -> Unit, onDeleted: () -> Unit, onD
             onDismissRequest = { confirmDelete = false },
             properties = SafeDialog,
             title = { Text("Delete ${p.displayName}?") },
-            text = { Text("The connection stops and its link is removed from the phone." + appsFreedNote(p.id)) },
+            text = { Text((if (socks) "The connection stops and is removed" else "The connection stops and its link is removed") + " from the phone." + appsFreedNote(p.id)) },
             confirmButton = {
                 GhostButton(onClick = {
                     TunnelService.send(ctx, TunnelService.ACTION_STOP, p.id)
@@ -238,11 +251,50 @@ private fun runXrayTest(p: Profile): String {
         link.connect()
         val route = if (viaPort > 0) " through ${Store.profile(top?.id)?.displayName}" else ""
         if (link.latencyMs >= 0) "✓ The server answered in ${link.latencyMs} ms$route."
-        else "✗ Xray started$route, but no answer through the V2Ray server.\n\n${link.lastProbeError.orEmpty()}"
+        else "✗ Xray started$route, but no answer through the ${if (p.isSocks) "proxy. Check its address, port and password" else "V2Ray server"}.\n\n${link.lastProbeError.orEmpty()}"
     } catch (e: Throwable) {
         "✗ ${TunnelRunner.friendly(e)}"
     } finally {
         link.close()
+    }
+}
+
+/** Where the proxy is, and the login if it wants one. */
+@Composable
+private fun SocksSections(f: SocksForm, onChange: (SocksForm) -> Unit) {
+    var showPassword by remember { mutableStateOf(false) }
+    SectionCard("Proxy") {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Field(
+                f.host, { onChange(f.copy(host = it.trim())) }, label = { Text("Address") }, singleLine = true,
+                placeholder = { Text("proxy.example.com") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                modifier = Modifier.weight(1f),
+            )
+            Field(
+                f.port, { t -> onChange(f.copy(port = t.filter { it in '0'..'9' }.take(5))) }, label = { Text("Port") }, singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.width(96.dp),
+            )
+        }
+        Text(
+            if (f.onThisDevice) "A proxy of another app on this phone. Set that app to Direct under Firewall, or its own traffic comes back here and nothing gets through."
+            else "SOCKS5 does not encrypt anything itself. Calls and some games need UDP, which not every proxy carries.",
+            fontSize = Ds.textMeta, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+    SectionCard("Sign in") {
+        Field(
+            f.username, { onChange(f.copy(username = it)) }, label = { Text("Username (optional)") }, singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Field(
+            f.password, { onChange(f.copy(password = it)) }, label = { Text("Password (optional)") }, singleLine = true,
+            visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            trailingIcon = { GhostButton(onClick = { showPassword = !showPassword }) { Text(if (showPassword) "Hide" else "Show") } },
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 
