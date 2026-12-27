@@ -99,7 +99,7 @@ fun Editor(saved: Profile, actions: Actions, onClose: () -> Unit) {
             *listOfNotNull<@Composable () -> Unit>(
                 {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Field("Port of its proxy on this Mac", proxyPort, { proxyPort = it }, Modifier.weight(1f), hint = "Any free one")
+                        Field("Port of its proxy on this Mac", proxyPort, { proxyPort = it }, Modifier.weight(1f), hint = "The ones in Settings")
                         if (p.isSsh) Field("Keepalive, in seconds", keepAlive, { keepAlive = it }, Modifier.weight(1f))
                     }
                 },

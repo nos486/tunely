@@ -91,6 +91,7 @@ import app.tunely.ui.Sparkline
 import app.tunely.ui.TnIcons
 import app.tunely.ui.Traffic
 import app.tunely.ui.lanesOf
+import app.tunely.vpn.ProxyDoors
 import kotlinx.coroutines.delay
 import java.time.LocalDate
 import kotlin.math.abs
@@ -248,12 +249,13 @@ private fun Hero(p: Profile, order: List<ChainEntry>, host: MacHost, actions: Ac
         if (wall.problem != null) Note("Firewall: ${wall.problem}", Status.Bad, lines = 3)
         Text(
             when (state.mood) {
-                Mood.OFF -> if (whole) "VPN connects all of this Mac" else "VPN connects browsers and other programs with proxy support"
-                Mood.ON -> "Connected for " + duration(now - (statuses[p.id]?.since ?: now))
+                Mood.OFF -> if (vault.on) "The firewall works without the VPN too" else "The firewall works alone or with the VPN. The VPN without it is only a proxy"
+                Mood.ON -> if (state.short == PROXY_ONLY) state.text else "Connected for " + duration(now - (statuses[p.id]?.since ?: now))
                 else -> state.text
             },
             Modifier.widthIn(max = 460.dp), color = muted, textAlign = TextAlign.Center, maxLines = 4, overflow = TextOverflow.Ellipsis,
         )
+        if (state.short == PROXY_ONLY) Box(Modifier.padding(top = 6.dp)) { Action("Turn the firewall on", strong = true) { actions.save { actions.tunnels.setFirewall(true) } } }
         if (on && state.mood == Mood.ON) ExitLine(p, actions)
         Box(Modifier.height(5.dp))
         Chooser(p, vault, host, actions, on)
@@ -423,12 +425,12 @@ private fun Proxies(host: MacHost, actions: Actions) {
     Rows(*vault.proxies.mapNotNull { Store.profile(it.id) }.map { q ->
         @Composable {
             val s = stateOf(q, vault, statuses, route, now)
-            val port = statuses[q.id]?.proxyPort ?: 0
+            val port = ProxyDoors.of(vault, q.id).firstOrNull() ?: statuses[q.id]?.proxyPort ?: 0
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Dot(s.color)
                 Column(Modifier.weight(1f).clickable { actions.open(Over.Details(q.id)) }) {
                     Text(q.displayName, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Note(if (s.mood == Mood.ON) "SOCKS5 on 127.0.0.1:$port" else s.text, lines = 1)
+                    Note(if (s.mood == Mood.ON) "On 127.0.0.1:$port" else s.text, lines = 1)
                 }
                 if (port > 0) IconAction(TnIcons.Copy, "Copy the address") { actions.copy("127.0.0.1:$port", "Copied 127.0.0.1:$port") }
                 IconAction(TnIcons.Power, "Stop", Status.Bad) { actions.tunnels.stop(q.id) }

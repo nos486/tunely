@@ -5,6 +5,7 @@ import app.tunely.xray.freePort
 import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
+import java.net.InetAddress
 import java.security.MessageDigest
 
 /**
@@ -27,6 +28,8 @@ class Vpn(
         /** Private addresses too, except the network the Mac is on: they may be a company's. */
         COMPANY,
         ALL,
+        /** Nothing: the tunnel is only there. */
+        NOTHING,
     }
 
     class Cancelled : IOException("The VPN needs this Mac's password, and got none. Connect again to be asked, or choose the proxy in Settings")
@@ -47,7 +50,7 @@ class Vpn(
         }
 
     /**
-     * Makes the tunnel, or a new one. [names]: programs get stand-in addresses, and the proxy the
+     * Makes the tunnel, or a new one, which takes over from the one before without a moment in between. [names]: programs get stand-in addresses, and the proxy the
      * names; otherwise the proxy gets the questions for DNS. [beside] are addresses that stay outside.
      * What the programs in [apps] send comes to the proxy with a login, whose name is their key there. With
      * [card], all others go straight out over that network card, and only their questions for DNS come here.
@@ -96,7 +99,7 @@ class Vpn(
         val script = Vpn::class.java.getResource("/vpn.sh")?.readText() ?: throw IOException("vpn.sh is missing from this build")
         val sum = MessageDigest.getInstance("SHA-256").digest(program.readBytes()).joinToString("") { "%02x".format(it) }
         val command = listOf("/bin/bash", "-c", script, "tunely", folder.path, "$pid", pipe.path, program.path, sum, "$port", VpnConfig.DNS_V4) +
-            Range.entries.map(::routes)
+            listOf(0, 1).flatMap { turn -> Range.entries.map { routes(it, turn) } }
         number = 0
         val r = admin(command.joinToString(" ") { "'" + it.replace("'", "'\\''") + "'" } + " > /dev/null 2>&1 < /dev/null &")
         if (r.code != 0) throw if ("-128" in r.output) Cancelled() else IOException("The VPN's helper did not start: ${r.output.take(300)}")
@@ -119,13 +122,26 @@ class Vpn(
             programs.filter { p -> p.none { it == '"' || it == '\\' || it.isISOControl() } }.map { "app=$n:" + it.replace("%", "%25").replace(" ", "%20") }
         }
 
-        /** The routes of [range], as a part of Xray's config. Xray leaves the zero addresses out of the last by itself. */
-        fun routes(range: Range): String = when (range) {
+        /**
+         * The routes of [range], as a part of Xray's config. macOS keeps only one route for the same addresses, so
+         * a tunnel and the one that takes over from it have different ones for the same places: with [turn] 0
+         * the length of each is even, with 1 it is odd.
+         */
+        fun routes(range: Range, turn: Int): String = when (range) {
             Range.INTERNET -> VpnConfig.routesExcluding(VpnConfig.LOCAL_V4 + ZERO_V4) + VpnConfig.routesExcludingV6(VpnConfig.LOCAL_V6 + ZERO_V6)
             Range.COMPANY -> VpnConfig.routesExcluding(VpnConfig.LOCAL_V4 - VpnConfig.PRIVATE_V4.toSet() + ZERO_V4) +
                 VpnConfig.routesExcludingV6(VpnConfig.LOCAL_V6 + ZERO_V6)
-            Range.ALL -> listOf("0.0.0.0" to 0, "::" to 0)
-        }.joinToString(",") { (a, p) -> "\"$a/$p\"" }
+            Range.ALL -> VpnConfig.routesExcluding(listOf(ZERO_V4)) + VpnConfig.routesExcludingV6(listOf(ZERO_V6))
+            Range.NOTHING -> listOf(VpnConfig.DNS_V4 to 32)
+        }.flatMap { (a, p) -> if (p % 2 == turn) listOf(a to p) else halves(a, p) }.joinToString(",") { (a, p) -> "\"$a/$p\"" }
+
+        /** The same addresses in two routes. A single one has none, and takes its neighbour in. */
+        private fun halves(address: String, prefix: Int): List<Pair<String, Int>> {
+            val low = InetAddress.getByName(address).address
+            if (prefix == low.size * 8) return listOf(address to prefix - 1)
+            val high = low.clone().also { it[prefix / 8] = (it[prefix / 8].toInt() or (0x80 shr prefix % 8)).toByte() }
+            return listOf(address, InetAddress.getByAddress(high).hostAddress).map { it to prefix + 1 }
+        }
 
         /** Runs [command] after macOS has asked the user for an administrator's password, which Tunely never sees. */
         private fun asAdministrator(command: String): Finished = run(

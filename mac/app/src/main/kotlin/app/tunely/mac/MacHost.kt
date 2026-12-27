@@ -64,12 +64,12 @@ class Alert(val title: String, val text: String)
 /** Who the Mac's traffic goes through, and why it doesn't for a connection that should have it. */
 data class SystemRoute(val ownerId: String? = null, val problems: Map<String, String> = emptyMap())
 
-/** The firewall while no connection has the Mac's traffic: whether its tunnel is [up], and why it isn't although it should. */
+/** The firewall: whether its tunnel is [up], and why it isn't although it should. */
 data class WallState(val up: Boolean = false, val problem: String? = null)
 
 /**
- * What the shared part of Tunely (core) gets from macOS. A connection started "for this Mac" gets its
- * traffic from [Vpn], or, if the user prefers that, from the system's proxy settings ([wholeMac]).
+ * What the shared part of Tunely (core) gets from macOS. While the firewall is on, the
+ * connection "for this Mac" gets its traffic from [Vpn], or, if the user prefers that, from the system's proxy settings ([wholeMac]).
  */
 class MacHost(
     override val files: File,
@@ -97,8 +97,8 @@ class MacHost(
 
     /** Stands before the connection's own proxy: follows the rules for sites, and keeps the local network out. */
     private var front: DnsFront? = null
-    /** The proxy behind [front], or 0 for none: only the firewall is there. */
-    private var routedTo = 0
+    /** The connection behind [front], or null for none: only the firewall is there. */
+    private var routed: Target? = null
     /** What the tunnel was made for, or null while the system's proxy settings are used instead, or nothing. */
     private var made: Tunnel? = null
     @Volatile private var ending = false
@@ -228,55 +228,64 @@ class MacHost(
         refreshVpn()
     }
 
-    @Synchronized
-    override fun vpnUp(profile: Profile, socksPort: Int) {
-        if (_route.value.ownerId == profile.id && routedTo == socksPort) return
-        // The firewall's tunnel becomes that of the connection, without a moment in between.
-        if (_route.value.ownerId != null) lower()
-        GeoRules.sync()
-        val whole = wholeMac.value
-        try {
-            raise(profile, socksPort)
-        } catch (e: Exception) {
-            LogBus.w(profile, "${e.message}")
-            lower()
-            _wall.value = WallState(problem = e.message.takeIf { wallWanted })
-            _route.update { it.copy(problems = it.problems + (profile.id to e.message.orEmpty())) }
-            return
-        }
-        _wall.value = WallState()
-        _route.update { SystemRoute(profile.id, it.problems - profile.id) }
-        LogBus.ok(profile, if (whole) "This Mac now goes through this connection" else "The apps on this Mac that follow its proxy settings now go through this connection")
+    /** A connection for this Mac's traffic, and the port that its proxy has while it is up. */
+    private data class Target(val id: String, val port: Int)
+
+    @Volatile private var target: Target? = null
+
+    /**
+     * [profile] is to have this Mac's traffic, with its proxy on [port], or null for none. Known from the moment
+     * it starts, so that what programs send waits for it instead of going around it. Holds with [syncWall].
+     */
+    fun follow(profile: Profile?, port: Int) {
+        target = profile?.let { Target(it.id, port) }
     }
 
-    /** Leads the Mac's traffic to the proxy on [socksPort], or with 0 only through the firewall. */
-    private fun raise(profile: Profile?, socksPort: Int) {
+    /** The way there is [syncWall]'s, and is there already. */
+    override fun vpnUp(profile: Profile, socksPort: Int) = when {
+        _route.value.ownerId != profile.id -> LogBus.ok(profile, "Its proxy is on. While the firewall is off, only programs that are pointed at it use it")
+        wholeMac.value -> LogBus.ok(profile, "This Mac now goes through this connection")
+        else -> LogBus.ok(profile, "The apps on this Mac that follow its proxy settings now go through this connection")
+    }
+
+    /** Leads the Mac's traffic to the proxy of [to], or without one only through the firewall. */
+    private fun raise(to: Target?) {
+        val whole = wholeMac.value
+        // What went out directly so far must not go on that way.
+        val cut = front != null && routed == null && to != null
         front?.close()
         front = null
-        val whole = wholeMac.value
-        val f = newFront(socksPort).start()
+        val f = newFront(to?.port ?: 0).start()
         try {
-            if (whole) make(tunnel(profile)) else systemProxy.set(f.port)
+            if (whole) {
+                val t = tunnel(to?.let { Store.profile(it.id) })
+                if (cut || t != made || vpn.problem != null) make(t)
+            } else systemProxy.set(f.port)
         } catch (e: Exception) {
             f.close()
             throw e
         }
         front = f
-        routedTo = socksPort
+        routed = to
         looks.reset()
-        meter.start()
+        if (!whole) meter.start()
     }
 
     private fun make(t: Tunnel) {
+        // The one before may bring something until this one is there, so its numbers go on for one more time.
+        turn = 1 - turn
+        val base = turn * APPS_EACH
+        numbered = numbered.filterKeys { it <= base || it > base + APPS_EACH } + t.apps.withIndex().associate { (i, app) -> base + i + 1 to app }
         made = t
-        numbered = t.apps
-        vpn.up(t.names, t.range, t.beside, programs(t.apps), t.card)
+        vpn.up(t.names, t.range, t.beside, programs(t.apps, base), t.card)
+        // With nothing to do there is nothing to count, and that costs no battery.
+        if (t.range == Vpn.Range.NOTHING) meter.stop() else meter.start()
     }
 
     // ---- The firewall ----
 
-    /** The firewall has something to do that takes a tunnel, though no connection has the Mac's traffic. */
-    val wallWanted: Boolean get() = !ending && wholeMac.value && needsWall(Store.vault.value)
+    /** This Mac's traffic has to come here: the firewall is on. Its tunnel is there for all that time, and connections come and go inside it. */
+    val wallWanted: Boolean get() = !ending && Store.vault.value.on && (wholeMac.value || target != null)
 
     val newApps = NewApps { title, text -> alert(3, title, text) }
 
@@ -286,53 +295,61 @@ class MacHost(
     }
 
     /**
-     * Makes the firewall's tunnel, changes it or takes it away, as the settings are now. While a connection
-     * has the Mac's traffic, its tunnel does the same. After a problem, only once that is forgotten.
+     * Makes the firewall's tunnel, changes it or takes it away, as the settings are now, and leads it to the
+     * connection to [follow]. After a problem, only once that is forgotten.
      */
     @Synchronized
     fun syncWall() {
-        if (_route.value.ownerId != null) return
+        val to = target
         if (!wallWanted) {
-            if (front != null) lower()
+            val was = front != null
+            lower()
             _wall.value = WallState()
+            _route.value = SystemRoute()
+            if (was && !ending) LogBus.i(null, "The firewall is off")
             return
         }
         if (_wall.value.problem != null) return
-        if (front != null) return refresh()
+        if (front != null && to == routed) return refresh()
         GeoRules.sync()
         AdBlock.sync()
+        val was = front != null
         try {
-            raise(null, 0)
+            raise(to)
             _wall.value = WallState(up = true)
-            LogBus.ok(null, "The firewall is on")
+            _route.value = SystemRoute(to?.id)
+            if (!was) LogBus.ok(null, "The firewall is on")
         } catch (e: Exception) {
-            lower()
-            _wall.value = WallState(problem = if (e is Vpn.Cancelled) "It needs this Mac's password, and got none" else e.message.orEmpty())
-            LogBus.w(null, "The firewall is not on: ${_wall.value.problem}")
+            val why = if (e is Vpn.Cancelled) "It needs this Mac's password, and got none" else e.message.orEmpty()
+            down(to, why)
+            LogBus.w(null, "The firewall is not on: $why")
         }
     }
 
-    private fun wallLost(why: String) {
+    /** Nothing leads here any more, and why. */
+    private fun down(to: Target?, why: String) {
         lower()
         _wall.value = WallState(problem = why)
-        LogBus.e(null, "The firewall has stopped. $why")
-        alert(1, "The firewall stopped", "Apps go out freely now. Open Tunely to turn it on again")
+        _route.value = SystemRoute(problems = to?.let { mapOf(it.id to why) }.orEmpty())
     }
 
     /** Names are looked up at the other end, unless the user chose DNS servers. Keyhan always has its own. */
     private fun answersNames(p: Profile) = p.isKeyhan || Store.effectiveDns().route == DnsRoute.REMOTE
 
     /**
-     * What vpn.sh makes. The traffic of each of the [apps] comes with its place in that list, counted from 1.
+     * What vpn.sh makes. The traffic of each of the [apps] comes with a number for it as the login.
      * With [card], only theirs comes here, and all other goes straight out over that network card.
      */
     private data class Tunnel(val names: Boolean, val range: Vpn.Range, val beside: List<String>, val apps: List<String>, val card: String?)
 
-    @Volatile private var numbered: List<String> = emptyList()
+    /** The apps by their logins, those of the tunnel that is there and of the one before. */
+    @Volatile private var numbered: Map<Int, String> = emptyMap()
+    private var turn = 1
     private val self: String? by lazy { Updates.runningApp()?.path }
 
     private fun tunnel(p: Profile?): Tunnel {
         val v = Store.vault.value
+        if (p == null && !needsWall(v)) return Tunnel(false, Vpn.Range.NOTHING, emptyList(), emptyList(), null)
         // Without a connection, names are looked up as if Tunely weren't there. But who sees what an app that may
         // only use the VPN looks up isn't known: all names come from one part of macOS.
         val names = if (p != null) answersNames(p) else v.appRoutes.vpnOnly.isNotEmpty()
@@ -349,11 +366,20 @@ class MacHost(
         return (listOfNotNull(own) + (chosen.sorted() + (seen.toSet() - chosen).sorted()).filter { it.startsWith("/") && it != own }).take(MAX_APPS)
     }
 
-    private fun programs(apps: List<String>): Map<Int, List<String>> {
+    private fun programs(apps: List<String>, base: Int): Map<Int, List<String>> {
         val known = HashSet<String>()
         return apps.withIndex().associate { (i, app) ->
-            i + 1 to (if (app == AppMeter.SYSTEM) AppMeter.SYSTEM_FOLDERS else MacApps.programs(app)).filter(known::add)
+            base + i + 1 to (if (app == AppMeter.SYSTEM) AppMeter.SYSTEM_FOLDERS else MacApps.programs(app)).filter(known::add)
         }
+    }
+
+    /** What a program sends to 127.0.0.1 never comes through the tunnel, so it is asked for here. */
+    override fun allowsProxy(client: Socket): Boolean {
+        val vault = Store.vault.value
+        if (!wholeMac.value || !vault.limitsProxy) return true
+        val program = Programs.behind(client.port) ?: return !vault.appRoutes.othersBlocked
+        if (self?.let { program.startsWith("$it/") } == true) return true
+        return vault.mayUseProxy(MacApps.owner(program, vault.appRoutes.apps.keys + vault.appRoutes.pinned.keys) ?: MacApps.OTHERS, Net.current)
     }
 
     /** The way of what comes from the tunnel with the number [login], or without one, to the proxy on [socksPort]. */
@@ -361,7 +387,7 @@ class MacHost(
         if (!wholeMac.value) return DnsFront.Route(DnsFront.BY_TARGET)
         val v = Store.vault.value
         val r = v.appRoutes
-        val app = login?.toIntOrNull()?.let { numbered.getOrNull(it - 1) }
+        val app = login?.toIntOrNull()?.let(numbered::get)
         if (app != null && app == self) return DnsFront.Route(DnsFront.BY_TARGET, app = if (socksPort > 0) SiteRules.VPN else AppRoutes.DIRECT)
         val pkg = if (v.on) app ?: MacApps.OTHERS else null
         val only = v.on && app in r.vpnOnly
@@ -388,22 +414,21 @@ class MacHost(
      */
     @Synchronized
     fun refreshVpn(cut: Boolean = false) {
-        if (front == null || !wholeMac.value) return
-        refresh(cut)
+        if (front != null && wallWanted) refresh(cut)
     }
 
     private fun refresh(cut: Boolean = false) {
-        val p = _route.value.ownerId?.let { Store.profile(it) ?: return }
+        if (!wholeMac.value) return
+        val p = routed?.let { Store.profile(it.id) ?: return }
         val t = tunnel(p)
-        if (cut || t != made) runCatching { make(t) }.onFailure { lost(p, "${it.message}") }
+        if (cut || t != made) runCatching { make(t) }.onFailure { lost("${it.message}") }
     }
 
     /** Looks whether the tunnel is still there. */
     @Synchronized
     fun checkVpn() {
         if (front == null || !wholeMac.value) return
-        val p = _route.value.ownerId?.let { Store.profile(it) ?: return }
-        vpn.problem?.let { lost(p, it) }
+        vpn.problem?.let(::lost)
     }
 
     private val looks = Looks()
@@ -419,15 +444,15 @@ class MacHost(
         synchronized(this) {
             // Something else may have made it again while this was waiting.
             if (front !== before || !looks.stuck(arrives)) return
-            val p = _route.value.ownerId?.let { Store.profile(it) ?: return }
-            LogBus.w(p, "No traffic gets through the ${if (p == null) "firewall" else "VPN"} any more, making it again")
+            val p = routed?.let { Store.profile(it.id) ?: return }
+            LogBus.w(p, "No traffic gets through the firewall's tunnel any more, making it again")
             before.close()
             front = null
             try {
-                front = newFront(routedTo).start()
+                front = newFront(routed?.port ?: 0).start()
                 make(tunnel(p))
             } catch (e: Exception) {
-                lost(p, "${e.message}")
+                lost("${e.message}")
             }
         }
     }
@@ -448,39 +473,17 @@ class MacHost(
     override fun systemDns(query: ByteArray): ByteArray? =
         DnsResolver.resolve(query, DnsSettings(DnsRoute.DIRECT, outside.dns(), cache = false), useCache = false).first
 
-    private fun lost(p: Profile?, why: String) {
-        if (p == null) return wallLost(why)
-        LogBus.e(p, "This Mac no longer goes through this connection. $why")
-        alert(1, "The VPN stopped", "This Mac's traffic goes out directly now. Connect again")
-        lower()
-        _wall.value = WallState(problem = why.takeIf { wallWanted })
-        _route.update { SystemRoute(problems = it.problems + (p.id to why)) }
+    private fun lost(why: String) {
+        down(routed, why)
+        LogBus.e(null, "The firewall has stopped. $why")
+        alert(1, "The firewall stopped", "This Mac's traffic goes out freely now. Open Tunely to turn it on again")
     }
 
     /** The tunnel or the proxy settings stay, so apps wait for the connection instead of going around it. */
     override fun vpnWait(profileId: String) = Unit
 
-    @Synchronized
-    override fun vpnDown(profileId: String) {
-        _route.update { it.copy(problems = it.problems - profileId) }
-        if (_route.value.ownerId != profileId) return
-        if (!wallWanted) return dropRoute()
-        // The tunnel stays for the firewall.
-        _route.update { it.copy(ownerId = null) }
-        try {
-            raise(null, 0)
-            _wall.value = WallState(up = true)
-        } catch (e: Exception) {
-            wallLost("${e.message}")
-        }
-    }
-
-    @Synchronized
-    fun dropRoute() {
-        lower()
-        _wall.value = WallState()
-        _route.update { it.copy(ownerId = null) }
-    }
+    /** The same: whether another one comes in its place, or none, [follow] says. */
+    override fun vpnDown(profileId: String) = Unit
 
     /** Takes away what brings the Mac's traffic here. */
     private fun lower() {
@@ -491,10 +494,10 @@ class MacHost(
         front?.close()
         front = null
         made = null
-        routedTo = 0
+        routed = null
     }
 
-    /** From now on, a connection that ends doesn't leave the tunnel to the firewall. */
+    /** From now on, the firewall's tunnel is not to be there any more. */
     fun ends() {
         ending = true
     }
@@ -502,7 +505,7 @@ class MacHost(
     /** Tunely ends. */
     fun close() {
         ends()
-        dropRoute()
+        syncWall()
         AdBlock.save()
         Requests.stopDump()
         Requests.save()
@@ -515,6 +518,7 @@ class MacHost(
         private const val ANSWER_MINUTES = 5L
         /** What vpn.sh takes. */
         private const val MAX_APPS = 999
+        private const val APPS_EACH = 1_000
         private const val CHECK_MS = 5_000
 
         /** The user's rules block some sites or addresses. */

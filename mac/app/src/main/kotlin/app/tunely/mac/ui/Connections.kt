@@ -182,13 +182,13 @@ private fun ConnectionRow(p: Profile, host: MacHost, actions: Actions) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(p.displayName, Modifier.weight(1f, fill = false), fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (vault.vpnEntry?.id == p.id) Tag("This Mac", accent) else if (runs) Tag("Proxy", accent)
+                    if (vault.vpnEntry?.id == p.id) Tag("VPN", accent) else if (runs) Tag("Proxy", accent)
                 }
                 if (state.mood == Mood.OFF) Note(listOfNotNull(p.address, exit?.ip).joinToString("  ·  "), lines = 1)
                 else {
                     val via = vault.pathOf(p.id).dropLast(1).lastOrNull()?.let(Store::profile)
                     Note(
-                        if (state.mood == Mood.ON) listOfNotNull("Connected", via?.let { "through ${it.displayName}" }).joinToString(" ") + "  ·  " + duration(now - (statuses[p.id]?.since ?: now)) else state.text,
+                        if (state.mood == Mood.ON) listOfNotNull(if (state.short == PROXY_ONLY) PROXY_ONLY else "Connected", via?.let { "through ${it.displayName}" }).joinToString(" ") + "  ·  " + duration(now - (statuses[p.id]?.since ?: now)) else state.text,
                         state.color, lines = 1,
                     )
                 }

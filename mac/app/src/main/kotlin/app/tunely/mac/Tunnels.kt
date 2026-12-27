@@ -7,6 +7,7 @@ import app.tunely.data.Store
 import app.tunely.geo.AdBlock
 import app.tunely.service.TunnelRunner
 import app.tunely.vpn.DnsResolver
+import app.tunely.vpn.ProxyDoors
 import app.tunely.vpn.Requests
 import app.tunely.xray.freePort
 import kotlinx.coroutines.CoroutineScope
@@ -27,7 +28,7 @@ class Tunnels(private val host: MacHost, private val scope: CoroutineScope = Cor
     private val one = Dispatchers.Default.limitedParallelism(1)
     private val runners = LinkedHashMap<String, TunnelRunner>()
 
-    /** Each running connection's proxy port, kept while it stays in the chain. */
+    /** Each running connection's own port, kept while it stays in the chain. Other programs come in through [ProxyDoors]. */
     private val ports = HashMap<String, Int>()
 
     /** Running only for the sites and apps that a rule gives them. */
@@ -38,6 +39,7 @@ class Tunnels(private val host: MacHost, private val scope: CoroutineScope = Cor
 
     init {
         scope.launch(one) { watchNetwork() }
+        scope.launch(Dispatchers.IO) { ProxyDoors.watch() }
         // Not on [one]: a look waits a while when nothing gets through.
         scope.launch(Dispatchers.IO) {
             while (true) {
@@ -77,6 +79,7 @@ class Tunnels(private val host: MacHost, private val scope: CoroutineScope = Cor
      * runs already can get the Mac's traffic too, and stays on the way it has.
      */
     fun start(p: Profile, system: Boolean, via: String = "") = act {
+        if (system) host.forgetProblem()
         when {
             !supported(p) -> LogBus.w(p, UNSUPPORTED)
             p.isKeyhan && via.isNotEmpty() -> LogBus.w(p, "Not started: Keyhan connects directly")
@@ -95,6 +98,7 @@ class Tunnels(private val host: MacHost, private val scope: CoroutineScope = Cor
         val bad = plan.mapNotNull { Store.profile(it.id) }.firstOrNull { !supported(it) || it.isKeyhan && plan.size > 1 }
         if (bad != null) LogBus.w(bad, if (bad.isKeyhan) "Not started: Keyhan connects directly" else UNSUPPORTED)
         else {
+            host.forgetProblem()
             gaveUp -= plan.map { it.id }.toSet()
             Store.runPlan(plan).forEach { id ->
                 runners.remove(id)?.stop()
@@ -112,12 +116,10 @@ class Tunnels(private val host: MacHost, private val scope: CoroutineScope = Cor
 
     /** Connects [id] again with its settings as they are now, if it runs. */
     fun restart(id: String) = act {
-        val p = Store.profile(id) ?: return@act
-        val newPort = p.proxyPort in 1..65535 && p.proxyPort != ports[id]
+        if (Store.profile(id) == null) return@act
         gaveUp -= id
-        // What goes through it finds it at the same port, unless that is what changed.
-        for (one in if (newPort) Store.vault.value.above(id).ifEmpty { listOf(id) } else listOf(id)) runners.remove(one)?.stop()
-        if (newPort) ports.remove(id)
+        // What goes through it finds it at the same port.
+        runners.remove(id)?.stop()
         sync()
     }
 
@@ -146,7 +148,7 @@ class Tunnels(private val host: MacHost, private val scope: CoroutineScope = Cor
         sync()
     }
 
-    /** The firewall holds from now on, if it is on and has something to do. */
+    /** The firewall holds from now on, if it is on. */
     fun guard() = act { sync() }
 
     /** Turns the firewall on or off, which leaves the connections as they are. */
@@ -209,10 +211,12 @@ class Tunnels(private val host: MacHost, private val scope: CoroutineScope = Cor
             val via = alone.getOrNull(i - 1)?.let(Store::profile)
             runners.getOrPut(id) { TunnelRunner(id, scope, portOf(p), via?.let(::portOf) ?: 0, vpn = false, via?.displayName, via?.isSsh == true, onGiveUp = ::onGaveUp) }.start()
         }
+        val top = vault.chain.lastOrNull()?.takeIf { it.vpn }?.let { Store.profile(it.id) }
+        host.follow(top, top?.let(::portOf) ?: 0)
         if (runners.isEmpty() && !host.wallWanted) host.closeWayOut()
     }
 
-    private fun portOf(p: Profile): Int = ports.getOrPut(p.id) { if (p.proxyPort in 1..65535) p.proxyPort else freePort() }
+    private fun portOf(p: Profile): Int = ports.getOrPut(p.id) { freePort() }
 
     /** [id] hit an error only the user can fix. It was taken out, and so was everything that goes through it. */
     private fun onGaveUp(id: String) = act {

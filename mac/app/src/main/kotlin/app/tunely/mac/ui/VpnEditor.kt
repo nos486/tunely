@@ -134,7 +134,7 @@ fun VpnEditor(saved: Profile, actions: Actions, onClose: () -> Unit) {
         Caption("More")
         Panel {
             Field("Name", p.name, { p = p.copy(name = it) }, Modifier.fillMaxWidth(), hint = "Optional")
-            Field("Port of its proxy on this Mac", proxyPort, { proxyPort = it }, Modifier.fillMaxWidth(), hint = "Any free one")
+            Field("Port of its proxy on this Mac", proxyPort, { proxyPort = it }, Modifier.fillMaxWidth(), hint = "The ones in Settings")
         }
         OwnDnsPanel(ownDns)
     }

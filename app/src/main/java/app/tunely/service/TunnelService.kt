@@ -38,6 +38,7 @@ import app.tunely.ssh.formatBytes
 import app.tunely.ui.MainActivity
 import app.tunely.vpn.AppRouter
 import app.tunely.vpn.PinnedNetworks
+import app.tunely.vpn.ProxyDoors
 import app.tunely.vpn.Requests
 import app.tunely.vpn.VpnBridge
 import app.tunely.xray.freePort

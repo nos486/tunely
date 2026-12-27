@@ -3,6 +3,8 @@ package app.tunely.mac.ui
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
@@ -14,6 +16,7 @@ import app.tunely.data.Vault
 import app.tunely.mac.SystemRoute
 import app.tunely.service.Phase
 import app.tunely.service.TunnelStatus
+import app.tunely.vpn.ProxyDoors
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 
@@ -31,6 +34,13 @@ enum class Mood { OFF, BUSY, ON, BAD }
 /** How a connection is doing, in words and a color. */
 class StateView(val mood: Mood, val short: String, val text: String, val color: Color)
 
+/** The VPN is connected and the firewall off, so nobody is sent to it. */
+const val PROXY_ONLY = "Proxy only"
+
+/** [address] is where the proxy is, or empty when its ports could not be had. */
+private fun proxyText(address: String): String =
+    if (address.isEmpty()) "Another program has the ports of its proxy. Choose others in Settings." else "For programs that you point at $address. The firewall sends all of them through it."
+
 /** [p] null is a Mac without a VPN. */
 @Composable
 fun stateOf(p: Profile?, vault: Vault, statuses: Map<String, TunnelStatus>, route: SystemRoute, now: Long = System.currentTimeMillis()): StateView {
@@ -38,10 +48,12 @@ fun stateOf(p: Profile?, vault: Vault, statuses: Map<String, TunnelStatus>, rout
     val runs = p != null && p.id in vault.running
     val system = p != null && vault.vpnEntry?.id == p.id
     val problem = p?.let { route.problems[it.id] }
+    val taken by ProxyDoors.taken.collectAsState()
     return when {
         s?.phase == Phase.ERROR && !runs -> StateView(Mood.BAD, "Stopped", s.message, Status.Bad)
         !runs -> StateView(Mood.OFF, "Not connected", "", Status.Off)
         problem != null -> StateView(Mood.BAD, "VPN problem", problem, Status.Bad)
+        s?.phase == Phase.CONNECTED && system && !vault.on -> StateView(Mood.ON, PROXY_ONLY, proxyText(ProxyDoors.address(ProxyDoors.of(vault, p!!.id) - taken)), Status.Good)
         s?.phase == Phase.CONNECTED && system && route.ownerId != p?.id -> StateView(Mood.BUSY, "Starting the VPN", "Sending this Mac's traffic through it…", Status.Warn)
         s?.phase == Phase.CONNECTED -> StateView(Mood.ON, "Connected", if (system) "This Mac's traffic goes through it" else "Runs as a proxy", Status.Good)
         s?.phase == Phase.RECONNECTING -> StateView(Mood.BUSY, "Reconnecting", "Trying again in ${((s.nextRetryAt - now) / 1000).coerceAtLeast(0)} s. ${s.lastError}".trim(), Status.Warn)
