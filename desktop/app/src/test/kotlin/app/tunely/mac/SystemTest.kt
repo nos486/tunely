@@ -204,10 +204,28 @@ class SystemTest {
 
     @Test fun findsWindowsApps() {
         assumeTrue(Os.windows)
+        val start = System.nanoTime()
         val apps = MacApps.installed()
+        println("${(System.nanoTime() - start) / 1_000_000} ms, and again ${kotlin.system.measureTimeMillis { MacApps.installed() }} ms")
         println("Found: " + apps.joinToString { "${MacApps.name(it)} ($it)" })
         assertTrue("$apps", apps.any { it.contains("/Google/Chrome/") || it.contains("/Edge/") || it.contains("/Mozilla Firefox/") })
         assertTrue(apps.all { Os.isApp(it) && '\\' !in it })
+    }
+
+    @Test fun readsShortcuts() {
+        fun link(path: String, wide: Boolean): ByteArray {
+            val head = if (wide) 0x24 else 0x1C
+            val text = if (wide) byteArrayOf(0) + (path + "\u0000\u0000").toByteArray(Charsets.UTF_16LE) else path.toByteArray() + byteArrayOf(0, 0)
+            val b = java.nio.ByteBuffer.allocate(76 + 2 + 5 + head + text.size).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            b.putInt(0, 76).putInt(20, 3).putShort(76, 5)
+            val info = 76 + 2 + 5
+            b.putInt(info, head + text.size).putInt(info + 4, head).putInt(info + 8, 1)
+            if (wide) b.putInt(info + 28, head + 1).putInt(info + 32, head + text.size - 2) else b.putInt(info + 16, head).putInt(info + 24, head + text.size - 1)
+            return b.position(info + head).put(text).array()
+        }
+        assertEquals("C:\\Apps\\a.exe", MacApps.targetOf(link("C:\\Apps\\a.exe", wide = false)))
+        assertEquals("C:\\برنامه\\a.exe", MacApps.targetOf(link("C:\\برنامه\\a.exe", wide = true)))
+        assertNull(MacApps.targetOf(ByteArray(100)))
     }
 
     @Test fun quotesWordsForWindows() {

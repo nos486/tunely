@@ -162,6 +162,11 @@ class VpnTest {
             // Its interface ends by itself, and comes back.
             assertEquals(1, tunnelXrays().size)
             tunnelXrays().forEach(::end)
+            // Nothing goes out around it meanwhile.
+            val meanwhile = List(5) { page("https://example.org").also { Thread.sleep(200) } }
+            assertTrue("$meanwhile", "200" !in meanwhile || "example.org" in seen.readText())
+            println("While it was away: $meanwhile")
+            assertTrue(LogBus.lines.value.joinToString("\n") { it.text }, LogBus.lines.value.none { "around the VPN" in it.text })
             waitFor("the VPN comes back", 60) { page("https://www.wikipedia.org") in listOf("200", "301") && "wikipedia.org" in seen.readText() }
 
             // Its interface is there but lets nothing through: Tunely sees that by itself.
@@ -180,8 +185,7 @@ class VpnTest {
                 page("https://example.net") == "200" && "example.net" !in seen.readText()
             }
             assertEquals(p.id, host.route.value.ownerId)
-            assertEquals("200", page("https://example.net", with = other))
-            assertTrue("example.net" in seen.readText())
+            waitFor("others stay in the VPN") { page("https://example.net", with = other) == "200" && "example.net" in seen.readText() }
             Store.setApp(curlApp, null)
             waitFor("curl goes through the VPN again", 60) { page("https://example.net") == "200" && "example.net" in seen.readText() }
 

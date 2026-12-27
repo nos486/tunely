@@ -1,6 +1,9 @@
 package app.tunely.mac
 
 import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.nio.charset.Charset
 import java.util.concurrent.ConcurrentHashMap
 import javax.swing.filechooser.FileSystemView
 
@@ -17,6 +20,9 @@ object MacApps {
     private class Entry(val name: String, val icon: String)
 
     private val known = ConcurrentHashMap<String, Entry>()
+
+    /** What each file of the start menu says, and when that was written. */
+    private val looked = ConcurrentHashMap<File, Pair<Long, Pair<String, Entry>?>>()
 
     fun name(app: String): String = known[app]?.name ?: app.trimEnd('/').split('/').let { p ->
         // A folder that says nothing, such as Microsoft/EdgeWebView/Application.
@@ -48,7 +54,12 @@ object MacApps {
     fun installed(folders: List<File> = folders()): List<String> {
         val found = LinkedHashMap<String, Entry>()
         for (f in folders) for (file in f.walkTopDown().maxDepth(4)) {
-            val (app, entry) = runCatching { if (Os.windows) shortcut(file) else desktopEntry(file) }.getOrNull() ?: continue
+            if (!file.isFile) continue
+            // Few of them ever change, and this is asked for often.
+            val stamp = file.lastModified()
+            val read = looked[file]?.takeIf { it.first == stamp }
+                ?: (stamp to runCatching { if (Os.windows) shortcut(file) else desktopEntry(file) }.getOrNull()).also { looked[file] = it }
+            val (app, entry) = read.second ?: continue
             found.putIfAbsent(app, entry)
         }
         known.putAll(found)
@@ -57,13 +68,31 @@ object MacApps {
 
     private fun shortcut(file: File): Pair<String, Entry>? {
         if (!file.name.endsWith(".lnk", ignoreCase = true)) return null
-        val target = FileSystemView.getFileSystemView().getLinkLocation(file) ?: return null
+        // Windows itself takes a tenth of a second for each, so it is only asked about those that don't say it plainly.
+        val target = runCatching { targetOf(file.readBytes()) }.getOrNull()?.let(::File) ?: FileSystemView.getFileSystemView().getLinkLocation(file) ?: return null
         val path = target.canonicalPath.replace('\\', '/')
         val name = file.name.dropLast(4)
         if (!path.endsWith(".exe", ignoreCase = true) || !target.isFile || "uninst" in path.lowercase() || "uninst" in name.lowercase()) return null
         // Many apps are opened by their updater, which is next to the folder of the app itself.
         val app = if (target.name.equals("Update.exe", ignoreCase = true)) path.substringBeforeLast('/') else Programs.appOf(path, emptyList())
         return if (app == Programs.SYSTEM) null else app to Entry(name, "")
+    }
+
+    /** The path in a .lnk file, as Microsoft's MS-SHLLINK has it, or null if it has none on this PC. */
+    internal fun targetOf(link: ByteArray): String? {
+        val b = ByteBuffer.wrap(link).order(ByteOrder.LITTLE_ENDIAN)
+        val flags = b.getInt(20)
+        if (b.getInt(0) != 76 || flags and 2 == 0) return null
+        // After the header, and the list of ids if there is one, comes what tells the place.
+        val info = 76 + if (flags and 1 != 0) 2 + (b.getShort(76).toInt() and 0xFFFF) else 0
+        if (b.getInt(info + 8) and 1 == 0) return null
+        fun text(at: Int, wide: Boolean): String {
+            var end = info + at
+            while (if (wide) b.getShort(end).toInt() != 0 else b.get(end).toInt() != 0) end += if (wide) 2 else 1
+            return String(link, info + at, end - info - at, if (wide) Charsets.UTF_16LE else Charset.forName(System.getProperty("sun.jnu.encoding") ?: "windows-1252"))
+        }
+        return if (b.getInt(info + 4) >= 0x24) text(b.getInt(info + 28), true) + text(b.getInt(info + 32), true)
+        else text(b.getInt(info + 16), false) + text(b.getInt(info + 24), false)
     }
 
     private fun desktopEntry(file: File): Pair<String, Entry>? {

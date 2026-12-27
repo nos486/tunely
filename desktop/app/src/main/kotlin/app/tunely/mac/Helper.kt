@@ -47,6 +47,7 @@ class Helper(private val proxy: Int, private val parts: File, private val say: (
     private var starts = 0
     private var startedAt = 0L
     private val dns: Dns? = if (Os.windows) null else Dns(folder)
+    private val floor = Floor(folder) { say("log $it") }
     private val said = ArrayDeque<String>()
     private var counter: Process? = null
 
@@ -69,6 +70,7 @@ class Helper(private val proxy: Int, private val parts: File, private val say: (
                 number = words.getOrNull(1)?.toIntOrNull() ?: return true
                 wanted = null
                 stop()
+                floor.take()
                 say("status $number down")
             }
         }
@@ -86,6 +88,7 @@ class Helper(private val proxy: Int, private val parts: File, private val say: (
         if (System.nanoTime() - startedAt > 60_000_000_000) starts = 0
         if (starts < 20) start() else {
             wanted = null
+            floor.take()
             say("status $number failed The VPN's interface keeps ending: ${why()}")
         }
     }
@@ -93,6 +96,7 @@ class Helper(private val proxy: Int, private val parts: File, private val say: (
     fun close() {
         count(0)
         stop()
+        floor.take()
         folder.deleteRecursively()
     }
 
@@ -107,6 +111,7 @@ class Helper(private val proxy: Int, private val parts: File, private val say: (
             script.writeText(route(w))
             synchronized(said) { said.clear() }
             val ipv6 = Os.windows || runCatching { File("/proc/net/if_inet6").readText().isNotBlank() }.getOrDefault(false)
+            floor.lay(Vpn.routes(w.range, ipv6))
             val p = ProcessBuilder(File(parts, Os.XRAY).path, "run", "-c", "stdin:").directory(folder).redirectErrorStream(true).start()
             xray = p
             val up = LinkedBlockingQueue<Boolean>()
@@ -127,15 +132,21 @@ class Helper(private val proxy: Int, private val parts: File, private val say: (
                 p.waitFor(200, TimeUnit.MILLISECONDS)
                 val why = why()
                 stop()
-                say("status $number failed $why")
+                fail(why)
                 return
             }
             dns?.lead()
             say("status $number up")
         } catch (e: Exception) {
             stop()
-            say("status $number failed ${e.message?.lines()?.first().orEmpty().take(300)}")
+            fail(e.message?.lines()?.first().orEmpty().take(300))
         }
+    }
+
+    /** The next look tries again, and until then all is as without the VPN: that is what Tunely says then. */
+    private fun fail(why: String) {
+        floor.take()
+        say("status $number failed $why")
     }
 
     private fun stop() {
@@ -362,6 +373,52 @@ class Helper(private val proxy: Int, private val parts: File, private val say: (
                 }
             }
         }.toString()
+    }
+
+    /**
+     * The tunnel's routes once more, behind it, to the loopback interface, where nobody is. While the tunnel is
+     * made again, or has ended by itself, nothing goes out around it. What is tied to the network card, as
+     * Tunely's own connections are, doesn't see these.
+     */
+    private class Floor(private val folder: File, private val log: (String) -> Unit) {
+        private var routes = emptyList<String>()
+
+        fun lay(new: List<String>) {
+            if (new == routes) return
+            take()
+            routes = new
+            change("add", new)?.let { log("Traffic may go around the VPN while it is made again: $it") }
+        }
+
+        fun take() {
+            if (routes.isEmpty()) return
+            change("del", routes)?.let { log("Not all routes of the VPN could be taken away: $it") }
+            routes = emptyList()
+        }
+
+        /** Returns what went wrong. */
+        private fun change(what: String, all: List<String>): String? = runCatching {
+            val said = if (Os.windows) {
+                // One program for all, as each takes a moment.
+                val lines = File(folder, "routes.txt")
+                lines.writeText(all.joinToString("\r\n", postfix = "\r\n") { r ->
+                    "interface ${if (':' in r) "ipv6" else "ipv4"} ${if (what == "add") "add" else "delete"} route prefix=$r interface=1" + if (what == "add") " metric=$METRIC store=active" else " store=active"
+                })
+                run("netsh.exe", "-f", lines.path, timeoutSec = 30)
+            } else {
+                val (v6, v4) = all.partition { ':' in it }
+                val done = listOf("-4" to v4, "-6" to v6).filter { it.second.isNotEmpty() }.map { (family, some) ->
+                    run("ip", family, "-batch", "-", input = some.joinToString("\n", postfix = "\n") { "route $what $it dev lo metric $METRIC" })
+                }
+                done.firstOrNull { it.code != 0 } ?: Finished(0, "")
+            }
+            // netsh says why for each line, and ends well all the same.
+            said.output.lines().map { it.trim() }.firstOrNull { it.isNotEmpty() && !it.equals("Ok.", ignoreCase = true) } ?: if (said.code == 0) null else "error ${said.code}"
+        }.getOrElse { "${it.message}" }
+
+        private companion object {
+            const val METRIC = 9000
+        }
     }
 
     /**

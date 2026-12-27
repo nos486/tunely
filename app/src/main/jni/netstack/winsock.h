@@ -114,8 +114,13 @@ ws_pair (int fds[2])
                 closesocket (s[i]);
         return -1;
     }
-    for (int i = 0; i < 2; i++)
+    for (int i = 0; i < 2; i++) {
+        /* A full queue here loses what comes next without a word, and with 64 KB it is full all the time. */
+        int size = 4 << 20;
+
+        setsockopt (s[i], SOL_SOCKET, SO_RCVBUF, (const char *)&size, sizeof (size));
         fds[i] = quiet_socket (s[i]);
+    }
     return 0;
 }
 
