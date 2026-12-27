@@ -4,6 +4,7 @@ import app.tunely.Host
 import app.tunely.data.LogBus
 import app.tunely.data.Used
 import app.tunely.service.speedText
+import java.awt.AWTException
 import java.awt.Color
 import java.awt.Font
 import java.awt.RenderingHints
@@ -45,7 +46,7 @@ object SpeedBar {
         _on.value = on
     }
 
-    /** Keeps it in the menu bar until cancelled. A click calls [open]. */
+    /** Keeps it in the menu bar until cancelled. A click calls [open]. To be called on the thread that draws. */
     suspend fun show(open: () -> Unit) {
         if (!SystemTray.isSupported()) return
         var said = ""
@@ -56,7 +57,12 @@ object SpeedBar {
             })
         }
         try {
-            SwingUtilities.invokeAndWait { SystemTray.getSystemTray().add(icon) }
+            SystemTray.getSystemTray().add(icon)
+        } catch (e: AWTException) {
+            LogBus.w(null, "The internet speed can't be shown in the menu bar: ${e.message}")
+            return
+        }
+        try {
             speeds { speed ->
                 val text = "${speedText(speed.up)} ${speedText(speed.down)}"
                 if (text != said) SwingUtilities.invokeLater { icon.image = picture(speed) }
