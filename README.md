@@ -8,7 +8,7 @@
 Stack them, give each app its own, and let Tunely reconnect when the network drops or the phone restarts.
 
 [![Latest release](https://img.shields.io/github/v/release/nos486/tunely?label=release&color=0E7490)](https://github.com/nos486/tunely/releases)
-![Android 8.0 or newer](https://img.shields.io/badge/Android-8.0%2B-0E7490?logo=android&logoColor=white)
+![Android 11 or newer](https://img.shields.io/badge/Android-11%2B-0E7490?logo=android&logoColor=white)
 ![Kotlin and Jetpack Compose](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-0E7490?logo=kotlin&logoColor=white)
 
 **[Download the APK](https://github.com/nos486/tunely/releases/download/debug/tunely-debug.apk)** · **[Download for the Mac](https://github.com/nos486/tunely/releases/download/debug/tunely-mac.dmg)** · [All releases](https://github.com/nos486/tunely/releases) · [Screenshots](#screenshots) · [Get started](#get-started) · [Features](#features) · [Architecture](#architecture) · [Build](#build-it-yourself)
@@ -78,7 +78,7 @@ Paths are under `core/src/main/java/app/tunely/` or, marked *app*, under `app/sr
 
 1. **Install it.** [Download the APK](https://github.com/nos486/tunely/releases/download/debug/tunely-debug.apk) and open it on the phone. That link always has the newest version, and **Settings → Updates** installs later ones in place.
 2. **Add a connection.** Copy a V2Ray link and choose **Add → Import from clipboard**, choose an OpenVPN or WireGuard file, or add a server with its username and password.
-3. **Start it.** Choose **VPN** to carry the whole phone, or **Proxy** to put the next connection on top of it.
+3. **Connect.** Turn the **firewall** on too, and the whole phone goes through it. Without the firewall, only apps that you point at its proxy do.
 4. **Let it run in the background.** See [Keep it alive on your phone](#keep-it-alive-on-your-phone).
 
 ## Features
@@ -133,23 +133,26 @@ Forwards that listen on the server need a small change there: see [Server setup]
 
 </details>
 
-### The chain: Proxy or VPN
+### The VPN, its proxy and the firewall
 
-Start any connection as **Proxy** or as **VPN**.
+The same on Android and on the Mac:
 
-- **Proxy** offers a SOCKS5 proxy on `127.0.0.1`, for other apps too. The next connection you start goes through it.
-- **VPN** carries the whole phone, with DNS resolved at the far end. It closes the chain until it stops.
+- **The VPN alone is a proxy.** While it is connected, other apps can use it at `127.0.0.1:1080` or `127.0.0.1:8080`, each for SOCKS5 and HTTP. Both ports can be changed in **Settings**. A connection with a port of its own (**Advanced settings**) is reached there instead. Home says **Proxy only** then, and has a button that turns the firewall on.
+- **The firewall leads everybody into it.** While it is on, the system's own VPN is up and takes the traffic of all apps, and you choose who goes through the VPN, who goes direct and who is blocked. To connect, disconnect or switch happens inside it: the system's VPN doesn't end, and nothing goes around it while a connection is starting.
+- Apps that the firewall blocks are refused at the proxy ports as well. Each connection also has a port for Tunely itself, a random one that changes with each start.
 
-For example: SSH (Proxy), then V2Ray A (Proxy, through the SSH server), then V2Ray B (VPN, through V2Ray A).
+### The chain
+
+A connection can go through others. For example: SSH, then V2Ray A through the SSH server, then V2Ray B through V2Ray A. The last one is where the traffic comes out.
 
 <details>
 <summary><b>How the chain behaves</b></summary>
 <br>
 
-- **Connections → Order** shows the chain. Drag its connections into another order, add or take one out, and choose VPN or proxy for its end.
+- **Connections → Order** shows the chain. Drag its connections into another order, and add or take one out.
 - Stopping a connection stops the ones on top of it.
 - After a reboot the chain comes back up to the first connection without "Start on boot".
-- The start/stop button on the home screen stops everything, or starts the last session again exactly as it was: same connections, order and modes.
+- The start/stop button on the home screen stops everything, or starts the last session again exactly as it was: same connections in the same order.
 - A connection that runs over UDP (WireGuard, IKEv2, L2TP, OpenVPN with `proto udp`, V2Ray with mKCP) can't go through SSH. Put V2Ray or another VPN below it instead.
 
 </details>
@@ -159,16 +162,16 @@ For example: SSH (Proxy), then V2Ray A (Proxy, through the SSH server), then V2R
 | | Default | What it does |
 | --- | --- | --- |
 | **Profiles** | One | Named sets of the choices below for apps, sites and addresses, with a switch at the top of the app |
-| **Connection per app** | Off until you choose an app | Chosen apps use a connection of their own, go direct, or have no internet. Android 10 or newer |
-| **Wi-Fi or mobile data only** | Off | An app or a connection uses only that network, and nothing without it. For apps, while the VPN is on and with Android 10 or newer |
+| **Connection per app** | Off until you choose an app | Chosen apps use a connection of their own, go direct, or have no internet. |
+| **Wi-Fi or mobile data only** | Off | An app or a connection uses only that network, and nothing without it. For apps, while the firewall is on |
 | **Rules** | Iran goes direct | IP ranges and sites that you list, sites of a country, or a service such as Google or Instagram, go direct, through a connection of their own, or nowhere |
-| **Data usage** | On | Which apps use the internet now, and what each used today and in the last 7 or 30 days. In the **Reports** tab. With Usage access, direct apps count too, also without a connection. Android 10 or newer |
+| **Data usage** | On | Which apps use the internet now, and what each used today and in the last 7 or 30 days. In the **Reports** tab. With Usage access, direct apps count too, also without a connection. |
 | **Internet speed** | On | The phone's speed in the status bar, and what it sent and received today over mobile data and Wi-Fi, in the notification. Also without a connection. Android only |
 | **Another VPN** | On | Says on **Home** when another app's VPN has the traffic, with a button that turns it off and connects Tunely. Android doesn't tell whose VPN it is, so the name is a guess and is shown as one. If the other one is set to always-on, that has to be changed in Android's settings first |
 | **Everything without a rule** | Uses the VPN | Or goes direct, so that only what you list uses the VPN |
 | **Local network direct** | On | Devices at home are reached directly, never through the chain |
 | **DNS server** | Far end of the chain | Or your own servers, over plain DNS, DoH or DoT. On Android, all of it is in the **DNS** tab |
-| **Ad blocker** | Off | Blocks ads and trackers in all apps, with a VPN and without one, and counts them. Without a VPN it needs Android 10 or newer. Android only |
+| **Ad blocker** | Off | Blocks ads and trackers in all apps, with a VPN and without one, and counts them. |
 | **IPv6** | Off | Servers are reached over IPv4, and apps are told at once to use IPv4 |
 
 <details>
@@ -185,12 +188,12 @@ A profile holds the way of each app, what all other apps do, and the rules for s
 </details>
 
 <details>
-<summary><b>Tunely on or off, and the firewall</b></summary>
+<summary><b>The firewall</b></summary>
 <br>
 
-On Android, the **Firewall** button at the top of **Home**, and the switch in the **Firewall** tab, turn Tunely itself on or off. The **VPN** button next to it connects the VPN. Tunely can be on without a VPN: then it is only a firewall. To connect turns Tunely on, to disconnect leaves it on, and turning it off ends everything.
+The **Firewall** button at the top of **Home**, and the switch in the **Firewall** tab, turn it on or off. It works with the VPN and without one. To connect or disconnect leaves it as it is, and to turn it off leaves the VPN connected, as a proxy.
 
-The **Firewall** tab has four parts: **Overview** with what it does in numbers, **Apps**, **Rules** for sites and addresses, and **Live** with the requests as they happen. Under **Apps** is what holds with the VPN and without it (Android 10 or newer):
+The **Firewall** tab has four parts: **Overview** with what it does in numbers, **Apps**, **Rules** for sites and addresses, and **Live** with the requests as they happen. Under **Apps** is what holds with the VPN and without it:
 
 - **Blocked** apps have no internet. With **All other apps** on **Blocked** it is the other way around: only the apps you choose have internet.
 - **Wi-Fi only** apps never use mobile data. Right after the phone changes from Wi-Fi to mobile data, it takes the firewall a moment to follow.
@@ -202,7 +205,7 @@ The **Firewall** tab has four parts: **Overview** with what it does in numbers, 
 - **Live** shows where apps connect to, and filters it: see below.
 - Rules for sites, and connections for single apps, need the VPN.
 
-While the firewall is on, Android's VPN stays up. To connect, disconnect or switch to another connection doesn't end it, and nothing goes out while a connection is starting: apps that use the VPN have no internet until it is there, or until you turn the VPN off. A connection that you start as a proxy leaves the firewall as it is.
+While the firewall is on, Android's VPN stays up. To connect, disconnect or switch to another connection doesn't end it, and nothing goes out while a connection is starting: apps that use the VPN have no internet until it is there, or until you turn the VPN off.
 
 </details>
 
@@ -210,7 +213,7 @@ While the firewall is on, Android's VPN stays up. To connect, disconnect or swit
 <summary><b>Requests of an app</b></summary>
 <br>
 
-Under **Firewall → Live**, or with a tap on an app, you see what apps do on the internet while they do it (Android 10 or newer):
+Under **Firewall → Live**, or with a tap on an app, you see what apps do on the internet while they do it:
 
 - **Show all requests live** lists every request of every app, with the VPN and without it. Or check only one app, which takes less battery.
 - **Requests** has them one by one: the time, the port, the way it went (direct, the VPN or another connection) and whether it was blocked. Search them by app, site, address or port, show only the blocked, open or failed ones, or those that went one way, and pause the list to read it. **Places** lists every site and address with its number of requests and the data. How many there were, and how many were blocked, is counted for each day.
@@ -336,7 +339,7 @@ For people with a licence from their company. It is **off by default**: until yo
 
 Choose the `.usf` licence file, type its password, and connect. Codes the server asks for while signing in come up as a dialog.
 
-- It runs for the whole phone, or next to V2Ray: start V2Ray as VPN, then choose which apps use Keyhan.
+- It runs for the whole phone, or next to V2Ray: connect V2Ray and turn the firewall on, then choose which apps use Keyhan.
 - Those apps get Keyhan's own DNS and reach the company's private addresses. The rules for sites and the local network shortcut don't apply to them.
 - Turning it off disconnects it and gives its apps back to the VPN. The licence stays saved.
 - The licence and password are encrypted on the phone and never exported.

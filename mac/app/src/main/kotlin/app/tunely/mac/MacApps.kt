@@ -40,7 +40,7 @@ object MacApps {
     /** The one of [apps] that [program] belongs to, by its path, or null for none. Of an app inside another, the inner one. */
     fun owner(program: String, apps: Collection<String>): String? = apps.filter { it.startsWith("/") }.mapNotNull { app ->
         val name = program.substringAfterLast('/')
-        programs(app).filter { if (it.endsWith("/")) program.startsWith(it) else it == program || it == name }.maxOfOrNull { it.length }?.let { app to it }
+        (if (app == AppMeter.SYSTEM) AppMeter.SYSTEM_FOLDERS else programs(app)).filter { if (it.endsWith("/")) program.startsWith(it) else it == program || it == name }.maxOfOrNull { it.length }?.let { app to it }
     }.maxByOrNull { it.second }?.first
 
     /** What is installed, by name. Reads folders, so not for the thread that draws. */
