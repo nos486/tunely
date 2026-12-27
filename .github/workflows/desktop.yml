@@ -75,6 +75,11 @@ jobs:
           [System.Drawing.Graphics]::FromImage($shot).CopyFromScreen(0, 0, 0, 0, $shot.Size)
           New-Item -Force -ItemType Directory desktop/app/build/screens | Out-Null
           $shot.Save("$PWD\desktop\app\build\screens\window.png")
+          # A window with something in it has many colours.
+          $colours = New-Object 'System.Collections.Generic.HashSet[int]'
+          for ($x = 0; $x -lt $b.Width; $x += 4) { for ($y = 0; $y -lt $b.Height; $y += 4) { [void]$colours.Add($shot.GetPixel($x, $y).ToArgb()) } }
+          "$($b.Width)x$($b.Height), $($colours.Count) colours; its window: '$((Get-Process Tunely | Where-Object MainWindowTitle).MainWindowTitle)'"
+          if (-not (Get-Process Tunely | Where-Object MainWindowTitle)) { throw 'It has no window' }
           if ($t.HasExited) { throw "Tunely ended by itself with $($t.ExitCode)" }
           if (-not (Test-Path "$env:LOCALAPPDATA\Tunely\key")) { throw 'It has no key' }
           # The icon in the menu, and gone without leftovers.
@@ -116,7 +121,7 @@ jobs:
       - name: Install it and open it
         run: |
           ls -la desktop/app/build/dist
-          sudo apt-get update -q && sudo apt-get install -yq xvfb imagemagick x11-apps
+          sudo apt-get update -q && sudo apt-get install -yq xvfb imagemagick desktop-file-utils
           version="${TUNELY_VERSION:-test-$TUNELY_BUILD}"
           try() {
             for f in xray libtunely-netstack.so tunely-meter; do find "$1" -name $f -type f | grep . ; done
@@ -133,11 +138,15 @@ jobs:
               kill $pid' "$1" "$RUNNER_TEMP/$2" "$2"
             ls -la "$XDG_DATA_HOME/tunely"
             test -s "$XDG_DATA_HOME/tunely/key"
+            # A window with something in it has many colours.
+            colours=$(identify -format %k "desktop/app/build/screens/window-$2.png")
+            echo "$colours colours"
+            [ "$colours" -gt 100 ]
           }
           dpkg-deb --info desktop/app/build/dist/*.deb
           sudo apt-get install -yq ./desktop/app/build/dist/*.deb
           try /opt/tunely deb
-          ls /usr/share/applications | grep -i tunely
+          desktop-file-validate /usr/share/applications/tunely.desktop
           dpkg-query -S /opt/tunely/bin/tunely
           sudo apt-get remove -yq tunely
           test ! -e /opt/tunely/bin/tunely

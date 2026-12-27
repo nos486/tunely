@@ -1,6 +1,8 @@
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import java.net.URI
+import java.nio.file.Files
+import java.nio.file.Path
 import java.security.MessageDigest
 import java.util.zip.ZipInputStream
 
@@ -128,7 +130,7 @@ compose.desktop.application {
     mainClass = "app.tunely.desktop.MainKt"
     jvmArgs("-Dtunely.version=$appVersion")
     nativeDistributions {
-        targetFormats(TargetFormat.Msi, TargetFormat.Deb)
+        targetFormats(TargetFormat.Msi)
         packageName = if (onWindows) "Tunely" else "tunely"
         // Installers take numbers only. A release can be installed over any test build.
         packageVersion = release.ifEmpty { "0.0.$testBuild" }
@@ -148,11 +150,6 @@ compose.desktop.application {
         }
         linux {
             iconFile.set(file("icon.png"))
-            packageName = "tunely"
-            menuGroup = "Network"
-            appCategory = "net"
-            debMaintainer = "tunely@users.noreply.github.com"
-            shortcut = true
         }
     }
 }
@@ -172,17 +169,60 @@ tasks.matching { it.name == "createDistributable" }.configureEach {
 
 // What people download, with the names that a release has.
 val dist = layout.buildDirectory.dir("dist")
-val installer by tasks.registering(Copy::class) {
-    dependsOn(if (onWindows) "packageMsi" else "packageDeb")
-    from(layout.buildDirectory.dir("compose/binaries/main/" + if (onWindows) "msi" else "deb")) { include("*.msi", "*.deb") }
+val distName = "tunely-" + if (release.isEmpty()) appVersion else "v$release"
+val msi by tasks.registering(Copy::class) {
+    dependsOn("packageMsi")
+    from(layout.buildDirectory.dir("compose/binaries/main/msi")) { include("*.msi") }
     into(dist)
-    rename { "tunely-" + (if (release.isEmpty()) appVersion else "v$release") + if (onWindows) "-windows-x64.msi" else "-linux-x64.deb" }
+    rename { "$distName-windows-x64.msi" }
+}
+
+// Not the packager's own .deb: its scripts fail where there is no desktop's menu, and then so does all of it.
+// This one has only files, in the places where every desktop looks.
+val deb by tasks.registering {
+    dependsOn("createDistributable")
+    val app = layout.buildDirectory.dir("compose/binaries/main/app/tunely")
+    val out = dist.map { it.file("$distName-linux-x64.deb") }
+    val icon = file("icon.png")
+    val root = temporaryDir
+    val number = release.ifEmpty { "0.0.$testBuild" }
+    inputs.dir(app)
+    inputs.file(icon)
+    inputs.property("number", number)
+    outputs.file(out)
+    doLast {
+        fun tell(vararg command: String) {
+            val p = ProcessBuilder(*command).redirectErrorStream(true).start()
+            val said = p.inputStream.readBytes().decodeToString()
+            if (p.waitFor() != 0) throw GradleException("${command[0]}: $said")
+        }
+        root.deleteRecursively()
+        fun file(path: String) = File(root, path).apply { parentFile.mkdirs() }
+        tell("cp", "-a", app.get().asFile.path, file("opt/tunely").path)
+        icon.copyTo(file("usr/share/icons/hicolor/512x512/apps/tunely.png"))
+        file("usr/share/applications/tunely.desktop").writeText(
+            "[Desktop Entry]\nType=Application\nName=Tunely\nComment=VPN connections, a firewall and the use of each app\n" +
+                "Exec=/opt/tunely/bin/tunely\nIcon=tunely\nCategories=Network;\nStartupWMClass=app-tunely-desktop-MainKt\n",
+        )
+        Files.createSymbolicLink(file("usr/bin/tunely").toPath(), Path.of("/opt/tunely/bin/tunely"))
+        file("DEBIAN/control").writeText(
+            "Package: tunely\nVersion: $number\nArchitecture: amd64\nSection: net\nPriority: optional\n" +
+                "Maintainer: Tunely <tunely@users.noreply.github.com>\nInstalled-Size: ${root.walk().filter { it.isFile }.sumOf { it.length() } / 1024}\n" +
+                "Depends: libc6 (>= 2.35), libasound2 | libasound2t64, libfontconfig1, libfreetype6, libgl1, libx11-6, libxext6, libxi6, libxrender1, libxtst6, iproute2\n" +
+                // For the VPN's question, the keyring and messages.
+                "Recommends: pkexec | policykit-1, libsecret-tools, libnotify-bin\n" +
+                "Description: V2Ray, SSH, OpenVPN, WireGuard and other VPN connections\n",
+        )
+        out.get().asFile.parentFile.mkdirs()
+        tell("chmod", "-R", "u=rwX,go=rX", root.path)
+        tell("dpkg-deb", "--root-owner-group", "--build", root.path, out.get().asFile.path)
+    }
 }
 
 /** For Linux without .deb: a folder that is only to unpack. */
 val archive by tasks.registering(Exec::class) {
     dependsOn("createDistributable")
-    val out = dist.map { it.file("tunely-" + (if (release.isEmpty()) appVersion else "v$release") + "-linux-x64.tar.gz").asFile }
+    val out = dist.map { it.file("$distName-linux-x64.tar.gz").asFile }
     val from = layout.buildDirectory.dir("compose/binaries/main/app")
     outputs.file(out)
     doFirst { out.get().parentFile.mkdirs() }
@@ -190,6 +230,5 @@ val archive by tasks.registering(Exec::class) {
 }
 
 tasks.register("packages") {
-    dependsOn(installer)
-    if (!onWindows) dependsOn(archive)
+    if (onWindows) dependsOn(msi) else dependsOn(deb, archive)
 }
