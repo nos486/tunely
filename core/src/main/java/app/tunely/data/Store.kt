@@ -42,7 +42,7 @@ object Store {
         if (!file.exists()) return
         try {
             val text = Host.current.decrypt(file.readBytes()).decodeToString()
-            val v = migrate(json.decodeFromString(Vault.serializer(), text))
+            val v = migrate(json.decodeFromString(Vault.serializer(), text)).withIrSites()
             // Also for a licence saved before Keyhan had a switch.
             _vault.value = (if (v.keyhanOn) v else v.withKeyhan(false))
                 .let { if (it.dns.servers == DnsSettings.OLD_SERVERS) it.copy(dns = it.dns.copy(servers = DnsSettings.DEFAULT_SERVERS)) else it }
@@ -65,7 +65,9 @@ object Store {
     }
 
     @Synchronized
-    private fun save(v: Vault) {
+    private fun save(next: Vault) {
+        // Only a file from before says otherwise, and load() has seen to that.
+        val v = next.copy(irSitesApart = true)
         _vault.value = v
         val bytes = Host.current.encrypt(json.encodeToString(Vault.serializer(), v).encodeToByteArray())
         val tmp = File(file.path + ".tmp")

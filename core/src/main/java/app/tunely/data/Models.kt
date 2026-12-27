@@ -266,6 +266,8 @@ data class Vault(
      * or [SiteRules.VPN]. Null until the user changes a rule; read [rules] instead.
      */
     val siteRules: Map<String, String>? = null,
+    /** False in a file from when Iran's rule had all of .ir in it; see [withIrSites]. */
+    val irSitesApart: Boolean = false,
     /** Rules for addresses and sites that the user typed in. They come before [rules]. */
     val ownRules: List<OwnRule> = emptyList(),
     /** What no rule is about goes direct, so only what a rule sends into the VPN uses it. */
@@ -353,6 +355,16 @@ data class Vault(
 
     /** The rules that hold: the user's, or Iran direct (unless it was turned off before there were rules). */
     val rules: Map<String, String> get() = siteRules ?: if (bypassIran) SiteRules.DEFAULT else emptyMap()
+
+    /**
+     * From before .ir had a rule of its own ([SiteRules.IR_SITES]): it gets one that sends it where Iran's
+     * did, in every routing profile, so that nothing goes another way than it used to.
+     */
+    fun withIrSites(): Vault {
+        if (irSitesApart) return this
+        fun Map<String, String>.split() = this[SiteRules.IRAN]?.let { mapOf(SiteRules.IR_SITES to it) + this } ?: this
+        return copy(irSitesApart = true, siteRules = rules.split(), savedRoutes = savedRoutes.map { it.copy(siteRules = it.siteRules.split()) })
+    }
 
     /** Those of the [iranian] apps to suggest sending direct: nothing is chosen for them, and the user wasn't asked yet. */
     fun directToSuggest(iranian: Set<String>): Set<String> =

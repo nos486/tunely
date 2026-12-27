@@ -52,9 +52,10 @@ class GeoTest {
         assertTrue(r.size / 2 > 100)
         assertTrue(GeoRules.inRanges(r, ip("2.176.0.1")))
         assertFalse(GeoRules.inRanges(r, ip("8.8.8.8")))
-        val sites = File(dir, "ir-site.txt").readLines().toSet()
-        // The whole .ir TLD, and Iranian names outside it.
-        assertTrue(sites.containsAll(listOf("domain:ir", "domain:digikala.com", "domain:varzesh3.com")))
+        val sites = File(dir, "ir-sites.txt").readLines().toSet()
+        // Iranian names under .ir and outside it, but not the whole of .ir.
+        assertTrue(sites.containsAll(listOf("domain:shaparak.ir", "domain:digikala.com", "domain:varzesh3.com")))
+        assertFalse("domain:ir" in sites)
         assertFalse("domain:google.com" in sites)
     }
 }

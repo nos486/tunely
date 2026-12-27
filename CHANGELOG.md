@@ -14,6 +14,7 @@ Without a section for its version, a release stops before it builds anything.
 - **Mac, Windows and Linux: a DNS page** with the server, the latest requests and the ad blocker, and a way to open sites that a network blocks by name.
 - **The internet speed in the menu bar of the Mac, and in the tray of Windows and Linux**, with a VPN or without. It can be turned off in Settings.
 - **Android: open a connection from a file**, and duplicate one from its page.
+- **Iran and `.ir` are separate rules**, on every system. Iran is now the known Iranian sites and the addresses in Iran, not everything under `.ir`. "Every .ir site" has a switch and a way of its own. If you had Iran's rule on, both are on, so nothing changes until you turn one off.
 
 ### Better
 - Mac: the graph on Home shows apps that are "VPN only" on a line of their own.

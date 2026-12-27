@@ -1,11 +1,16 @@
 package app.tunely
 
+import app.tunely.data.AppRoutes
 import app.tunely.data.SiteRules
+import app.tunely.data.Store
+import app.tunely.data.Vault
 import app.tunely.geo.GeoRules
 import app.tunely.ssh.Socks5
 import app.tunely.vpn.DnsFront
 import app.tunely.vpn.DnsWire
 import app.tunely.vpn.TlsHello
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -19,6 +24,15 @@ import javax.net.ssl.SSLContext
 import kotlin.concurrent.thread
 
 class SiteNamesTest {
+    @After
+    fun reset() = setVault(Vault())
+
+    private fun setVault(v: Vault) {
+        val f = Store::class.java.getDeclaredField("_vault").apply { isAccessible = true }
+        @Suppress("UNCHECKED_CAST")
+        (f.get(Store) as MutableStateFlow<Vault>).value = v
+    }
+
     private fun hello(name: String): ByteArray {
         val engine = SSLContext.getDefault().createSSLEngine(name, 443).apply { useClientMode = true }
         engine.sslParameters = engine.sslParameters.apply { serverNames = listOf(javax.net.ssl.SNIHostName(name)) }
@@ -55,7 +69,8 @@ class SiteNamesTest {
     /** A browser that looks names up by itself only asks for an address, so the rule goes by the name in the first message. */
     @Test
     fun everySiteUnderIrGoesDirectAlsoByAddress() {
-        GeoRules.put(SiteRules.IRAN, emptyList(), emptyList(), 0)
+        GeoRules.put(SiteRules.IR_SITES, emptyList(), emptyList(), 0)
+        setVault(Vault().withRule(SiteRules.IR_SITES, AppRoutes.DIRECT))
         val site = server { s ->
             val name = TlsHello.serverName(TlsHello.read(s, 3_000))
             s.getOutputStream().write("site $name".toByteArray())

@@ -86,6 +86,44 @@ class SiteRulesTest {
     }
 
     @Test
+    fun iranIsNotAllOfIr() {
+        lists()
+        GeoRules.put(SiteRules.IRAN, listOf("2.176.0.0/12"), listOf("domain:bank.ir", "domain:digikala.com"), 1)
+        GeoRules.put(SiteRules.IR_SITES, emptyList(), emptyList(), 0)
+        setVault(Vault())
+        assertEquals(AppRoutes.DIRECT, GeoRules.targetOf("www.bank.ir"))
+        assertEquals(AppRoutes.DIRECT, GeoRules.targetOf("digikala.com"))
+        assertEquals(AppRoutes.DIRECT, GeoRules.targetOf("2.176.0.1"))
+        assertNull(GeoRules.targetOf("abroad.ir"))
+
+        // Its own rule holds for every name under it, also for those in Iran's list, but not over a service's.
+        GeoRules.put("s-google", emptyList(), listOf("domain:google.com", "domain:google.ir"), 1)
+        setVault(Vault().withRule(SiteRules.IR_SITES, "a").withRule("s-google", "b"))
+        assertEquals("a", GeoRules.targetOf("abroad.ir"))
+        assertEquals("a", GeoRules.targetOf("bank.ir"))
+        assertEquals("a", GeoRules.targetOf("xn--example.xn--mgba3a4f16a"))
+        assertEquals("b", GeoRules.targetOf("google.ir"))
+        assertEquals(AppRoutes.DIRECT, GeoRules.targetOf("digikala.com"))
+        assertNull(GeoRules.targetOf("notir"))
+    }
+
+    @Test
+    fun whoHadIranKeepsAllOfIr() {
+        fun old(text: String) = json.decodeFromString(Vault.serializer(), text).withIrSites()
+        // Never changed a rule, with the old switch on or off.
+        assertEquals(mapOf("ir" to AppRoutes.DIRECT, "tld-ir" to AppRoutes.DIRECT), old("{}").rules)
+        assertTrue(old("""{"bypassIran":false}""").rules.isEmpty())
+        // It goes where Iran went, in the routing profiles that aren't in use too.
+        val v = old("""{"siteRules":{"ir":"a","tr":"b"},"savedRoutes":[{"id":"1","siteRules":{"ir":"vpn"}},{"id":"2","siteRules":{"tr":"b"}}]}""")
+        assertEquals(mapOf("ir" to "a", "tld-ir" to "a", "tr" to "b"), v.rules)
+        assertEquals(listOf(mapOf("ir" to "vpn", "tld-ir" to "vpn"), mapOf("tr" to "b")), v.savedRoutes.map { it.siteRules })
+        assertTrue(old("""{"siteRules":{}}""").rules.isEmpty())
+        // Only once: turned off, it stays off.
+        val off = v.withRule(SiteRules.IR_SITES, null)
+        assertEquals(off, off.withIrSites())
+    }
+
+    @Test
     fun theFrontFollowsTheRules() {
         lists()
         proxy("main").use { main ->

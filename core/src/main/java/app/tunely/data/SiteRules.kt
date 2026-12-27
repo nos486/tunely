@@ -4,13 +4,17 @@ import java.util.Locale
 
 /**
  * What a rule can be about ("Rules for sites"): a country, whose key is its two-letter code in lower
- * case, or one of [SERVICES]. [Vault.rules] says where the traffic of each goes.
+ * case, one of [SERVICES], or [IR_SITES]. [Vault.rules] says where the traffic of each goes.
  */
 object SiteRules {
     /** A rule's target: the VPN's own connection. Useful for a service whose country has another rule. */
     const val VPN = "vpn"
 
+    /** What is in Iran: its addresses, and the sites in its list. Not all of .ir, which has [IR_SITES]. */
     const val IRAN = "ir"
+
+    /** Every name under .ir (and its Persian twin), wherever the site is hosted. */
+    const val IR_SITES = "tld-ir"
 
     /** What holds until the user changes the rules. */
     val DEFAULT = mapOf(IRAN to AppRoutes.DIRECT)
@@ -60,7 +64,7 @@ object SiteRules {
     /** Every country's key, by name. */
     val countries: List<String> by lazy { Locale.getISOCountries().map { it.lowercase(Locale.ROOT) }.sortedBy { name(it) } }
 
-    fun name(key: String): String = service(key)?.name ?: Locale("", key).getDisplayCountry(Locale.ENGLISH).ifEmpty { key }
+    fun name(key: String): String = if (key == IR_SITES) ".ir sites" else service(key)?.name ?: Locale("", key).getDisplayCountry(Locale.ENGLISH).ifEmpty { key }
 
     /** Country domains that sites all over the world use, so they say nothing about the country. */
     private val GENERIC_TLDS = setOf(
@@ -68,10 +72,10 @@ object SiteRules {
         "li", "ly", "me", "ml", "ms", "mu", "nu", "pw", "sc", "sh", "so", "st", "tc", "tk", "to", "tv", "vc", "vg", "ws",
     )
 
-    /** The domain ending that marks a site as [country]'s, or null if it has none or it means nothing. */
+    /** The domain ending that marks a site as [country]'s, or null if it has none, it means nothing, or it has a rule of its own. */
     fun tld(country: String): String? = when (country) {
         "gb" -> "uk"
-        in GENERIC_TLDS -> null
+        IRAN, in GENERIC_TLDS -> null
         else -> country.takeIf { isCountry(it) }
     }
 }

@@ -10,7 +10,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class IranianAppsTest {
-    private val sites = listOf(File("../app/src/main/assets/geo"), File("app/src/main/assets/geo")).first { it.isDirectory }.resolve("ir-site.txt").readLines()
+    private val sites = listOf(File("../app/src/main/assets/geo"), File("app/src/main/assets/geo")).first { it.isDirectory }.resolve("ir-sites.txt").readLines()
 
     private fun among(vararg packages: String, listed: Set<String> = emptySet()) = IranianApps.among(packages.toList(), listed, sites)
 

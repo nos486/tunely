@@ -109,24 +109,18 @@ fun RulesList(padding: PaddingValues, onAdd: () -> Unit, onOpen: (String) -> Uni
         item { Caption("Sites, for every app in the VPN", Modifier.padding(start = 4.dp, top = 6.dp)) }
         item(key = "iran") {
             val target = rules[SiteRules.IRAN]
-            val st = status[SiteRules.IRAN]
-            Panel(onClick = { onOpen(SiteRules.IRAN) }, spacing = 1.dp) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(ruleTitle(SiteRules.IRAN) + ": every .ir site", fontWeight = FontWeight.Medium, fontSize = Ds.textName, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(
-                            if (target == null) "Off: they go like all other sites" else "And other Iranian sites: " + listSummary(st),
-                            fontSize = Ds.textMeta, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    if (target != null) Tag(targetName(target, vault), targetTone(target), modifier = Modifier.padding(horizontal = 8.dp).widthIn(max = 130.dp))
-                    Toggle(target != null, {
-                        Store.setRule(SiteRules.IRAN, if (it) AppRoutes.DIRECT else null)
-                        GeoRules.sync(onlyMissing = true)
-                    })
-                }
-                if (st?.error != null && !st.updating) Text("Download failed: ${st.error}", fontSize = Ds.textMeta, color = StatusColors.Bad)
-            }
+            BuiltInRule(
+                vault, SiteRules.IRAN, ruleTitle(SiteRules.IRAN),
+                if (target == null) "Off: they go like all other sites" else "Known Iranian sites: " + listSummary(status[SiteRules.IRAN]),
+                status[SiteRules.IRAN], onOpen,
+            )
+        }
+        item(key = "ir-sites") {
+            BuiltInRule(
+                vault, SiteRules.IR_SITES, "Every .ir site",
+                if (rules[SiteRules.IR_SITES] == null) "Off: only those in the list for Iran follow its rule" else "All of them, also those hosted abroad",
+                null, onOpen,
+            )
         }
         if (vault.ownRules.isNotEmpty()) item { Caption("IP addresses and sites of your own", Modifier.padding(start = 4.dp, top = 6.dp)) }
         items(vault.ownRules, key = { "own-${it.id}" }) { r ->
@@ -145,7 +139,7 @@ fun RulesList(padding: PaddingValues, onAdd: () -> Unit, onOpen: (String) -> Uni
                 }
             }
         }
-        val listed = rules.keys - SiteRules.IRAN
+        val listed = rules.keys - SiteRules.IRAN - SiteRules.IR_SITES
         if (listed.isNotEmpty()) item { Caption("Countries and services", Modifier.padding(start = 4.dp, top = 6.dp)) }
         items(listed.toList(), key = { it }) { key ->
             val target = rules.getValue(key)
@@ -178,12 +172,32 @@ fun RulesList(padding: PaddingValues, onAdd: () -> Unit, onOpen: (String) -> Uni
         }
         item {
             Muted(
-                "If two rules match, your own lists win, then services, then countries. Of two lists of your own, the narrower range or the " +
+                "If two rules match, your own lists win, then services, then .ir sites, then countries. Of two lists of your own, the narrower range or the " +
                     "longer name wins, and of two services the narrower one (YouTube over Google). " +
                     "Lists on GitHub: bootmortis/iran-hosted-domains, v2fly/domain-list-community and Loyalsoldier/geoip. " +
                     "Updated weekly by themselves, through the running chain if there is one.",
             )
         }
+    }
+}
+
+/** One of the two rules that are always in the list, with a switch: Iran, and all of .ir. */
+@Composable
+private fun BuiltInRule(vault: Vault, key: String, title: String, about: String, st: GeoStatus?, onOpen: (String) -> Unit) {
+    val target = vault.rules[key]
+    Panel(onClick = { onOpen(key) }, spacing = 1.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(title, fontWeight = FontWeight.Medium, fontSize = Ds.textName, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(about, fontSize = Ds.textMeta, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (target != null) Tag(targetName(target, vault), targetTone(target), modifier = Modifier.padding(horizontal = 8.dp).widthIn(max = 130.dp))
+            Toggle(target != null, {
+                Store.setRule(key, if (it) AppRoutes.DIRECT else null)
+                GeoRules.sync(onlyMissing = true)
+            })
+        }
+        if (st?.error != null && !st.updating) Text("Download failed: ${st.error}", fontSize = Ds.textMeta, color = StatusColors.Bad)
     }
 }
 
@@ -206,7 +220,7 @@ fun SitesScreen(target: String, onBack: () -> Unit, onOpen: (String) -> Unit, on
         ) {
             item { Muted(if (own.isEmpty() && listed.isEmpty()) "No rule sends sites here." else "Tap one to change where its sites go. This holds while the VPN is on.") }
             items(own, key = { "own-${it.id}" }) { r -> LinkRow(r.displayName, ownSummary(r)) { onOwn(r.id) } }
-            items(listed, key = { it }) { key -> LinkRow(ruleTitle(key), if (SiteRules.isCountry(key)) "Country" else "Service") { onOpen(key) } }
+            items(listed, key = { it }) { key -> LinkRow(ruleTitle(key), if (SiteRules.isCountry(key)) "Country" else if (key == SiteRules.IR_SITES) "Domain ending" else "Service") { onOpen(key) } }
             item { TonalButton(onClick = onAdd, modifier = Modifier.fillMaxWidth()) { Text("Add a rule") } }
             if (onApps != null) item { LinkRow("Apps", "Choose apps that go this way as well", onApps) }
         }
@@ -318,7 +332,9 @@ fun RuleScreen(key: String, onBack: () -> Unit, onDns: () -> Unit) {
                     action = { GhostButton(onClick = onDns) { Text("DNS") } },
                 )
             }
-            if (current != null) item {
+            if (key == SiteRules.IR_SITES) item {
+                Muted("Every name under .ir, wherever the site is hosted. For these, this rule wins over the one for Iran.")
+            } else if (current != null) item {
                 Muted(
                     listSummary(st) + if (st != null && st.updatedAt > 0 && !st.updating) {
                         " · updated " + DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(st.updatedAt))

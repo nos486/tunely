@@ -98,17 +98,17 @@ internal fun RulesPart(actions: Actions) {
         }
 
         Panel {
-            val target = vault.rules[SiteRules.IRAN]
             val st = status[SiteRules.IRAN]
-            Setting(
-                title(SiteRules.IRAN) + ": every .ir site", if (target == null) "Off: they go like all other sites" else "And other Iranian sites: " + summary(st),
-                if (target != null && st?.error != null && !st.updating) Status.Bad else muted,
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (target != null) Target(vault, own = false, target) { actions.save { Store.setRule(SiteRules.IRAN, it) } }
-                    Switch(target != null) { on -> actions.save { Store.setRule(SiteRules.IRAN, if (on) AppRoutes.DIRECT else null) } }
-                }
-            }
+            BuiltInRule(
+                vault, SiteRules.IRAN, title(SiteRules.IRAN),
+                if (SiteRules.IRAN !in vault.rules) "Off: they go like all other sites" else "Known Iranian sites: " + summary(st),
+                if (SiteRules.IRAN in vault.rules && st?.error != null && !st.updating) Status.Bad else muted, actions,
+            )
+            BuiltInRule(
+                vault, SiteRules.IR_SITES, "Every .ir site",
+                if (SiteRules.IR_SITES !in vault.rules) "Off: only those in the list for Iran follow its rule" else "All of them, also those hosted abroad. This wins over the rule for Iran",
+                muted, actions,
+            )
         }
 
         Caption("Your IP addresses and sites")
@@ -132,7 +132,7 @@ internal fun RulesPart(actions: Actions) {
         Caption("Filters, for one app or for all")
         FilterList(null, actions)
 
-        val listed = vault.rules - SiteRules.IRAN
+        val listed = vault.rules - SiteRules.IRAN - SiteRules.IR_SITES
         Caption("Services and countries")
         if (listed.isEmpty()) Note("None")
         else Rows(*listed.toList().map { (key, target) ->
@@ -155,7 +155,19 @@ internal fun RulesPart(actions: Actions) {
         if (vault.effectiveDns.route == DnsRoute.REMOTE && vault.rules.keys.any { SiteRules.isCountry(it) && it != SiteRules.IRAN }) {
             Note("With DNS at the other end, sites of a country under names like .com are missed. Choose DNS servers of your own in the firewall's overview to catch them.")
         }
-        Note("If two match, filters win, then your own lists, then the app's way, then services, then countries. An app that goes direct or is blocked is so for everything. Of two lists, the narrower range or the longer name wins. A connection chosen for a rule runs next to the VPN, and if it is down, its traffic is blocked rather than sent another way.")
+        Note("If two match, filters win, then your own lists, then the app's way, then services, then .ir sites, then countries. An app that goes direct or is blocked is so for everything. Of two lists, the narrower range or the longer name wins. A connection chosen for a rule runs next to the VPN, and if it is down, its traffic is blocked rather than sent another way.")
+    }
+}
+
+/** One of the two rules that are always on the page, with a switch: Iran, and all of .ir. */
+@Composable
+private fun BuiltInRule(vault: Vault, key: String, title: String, about: String, color: Color, actions: Actions) {
+    val target = vault.rules[key]
+    Setting(title, about, color) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (target != null) Target(vault, own = false, target) { actions.save { Store.setRule(key, it) } }
+            Switch(target != null) { on -> actions.save { Store.setRule(key, if (on) AppRoutes.DIRECT else null) } }
+        }
     }
 }
 
