@@ -13,7 +13,7 @@ plugins {
     alias(libs.plugins.compose.desktop)
 }
 
-val windows = System.getProperty("os.name").startsWith("Windows")
+val onWindows = System.getProperty("os.name").startsWith("Windows")
 
 // As in mac/app.
 val release = System.getenv("TUNELY_VERSION").orEmpty()
@@ -24,16 +24,16 @@ val appVersion = release.ifEmpty { "test-$testBuild" }
 // version and the hashes together; Xray publishes them next to each file (.dgst). Windows' has Wintun with
 // it, the driver of the tunnel.
 val xrayVersion = "v26.11.9"
-val xrayZip = if (windows) "Xray-windows-64.zip" else "Xray-linux-64.zip"
-val xraySha256 = if (windows) "1262522266337b824f07beb8e1375786b437683b3890105469088f8e17e0a69d" else "b651f7e1d9966ee2c1b1ee1bf8b52c72771824d3065dce96bbc8bcc19ed95f82"
+val xrayZip = if (onWindows) "Xray-windows-64.zip" else "Xray-linux-64.zip"
+val xraySha256 = if (onWindows) "1262522266337b824f07beb8e1375786b437683b3890105469088f8e17e0a69d" else "b651f7e1d9966ee2c1b1ee1bf8b52c72771824d3065dce96bbc8bcc19ed95f82"
 val resourcesDir = layout.buildDirectory.dir("system")
-val parts = resourcesDir.map { it.dir(if (windows) "windows-x64" else "linux-x64") }
+val parts = resourcesDir.map { it.dir(if (onWindows) "windows-x64" else "linux-x64") }
 
 val xray by tasks.registering {
     val out = parts
     val url = "https://github.com/XTLS/Xray-core/releases/download/$xrayVersion/$xrayZip"
     val sha = xraySha256
-    val files = if (windows) mapOf("xray.exe" to "xray.exe", "LICENSE" to "xray-LICENSE", "wintun.dll" to "wintun.dll", "LICENSE-Wintun" to "wintun-LICENSE")
+    val files = if (onWindows) mapOf("xray.exe" to "xray.exe", "LICENSE" to "xray-LICENSE", "wintun.dll" to "wintun.dll", "LICENSE-Wintun" to "wintun-LICENSE")
     else mapOf("xray" to "xray", "LICENSE" to "xray-LICENSE")
     inputs.property("sha256", sha)
     outputs.files(files.values.map { name -> out.map { it.file(name) } })
@@ -53,7 +53,7 @@ val xray by tasks.registering {
 
 // What is in C: the VPN protocols that carry packets (jni/netstack), and what counts the use of each
 // app (desktop/native). They need gcc, on Windows MinGW-w64's, and Git for its bash.
-val bash = if (windows) (System.getenv("TUNELY_BASH") ?: "C:\\Program Files\\Git\\bin\\bash.exe") else "/bin/bash"
+val bash = if (onWindows) (System.getenv("TUNELY_BASH") ?: "C:\\Program Files\\Git\\bin\\bash.exe") else "/bin/bash"
 
 fun native(name: String, sources: File, file: String) = tasks.register(name) {
     val lwip = file("../../app/src/main/jni/hev-socks5-tunnel/third-part/lwip/src/core/tcp.c")
@@ -72,9 +72,9 @@ fun native(name: String, sources: File, file: String) = tasks.register(name) {
     }
 }
 
-val netstackFile = if (windows) "tunely-netstack.dll" else "libtunely-netstack.so"
+val netstackFile = if (onWindows) "tunely-netstack.dll" else "libtunely-netstack.so"
 val netstack = native("netstack", file("../../app/src/main/jni/netstack"), netstackFile)
-val meter = native("meter", file("../native"), if (windows) "tunely-meter.exe" else "tunely-meter")
+val meter = native("meter", file("../native"), if (onWindows) "tunely-meter.exe" else "tunely-meter")
 
 sourceSets.main {
     // All but src/macos of the Mac app.
@@ -113,7 +113,7 @@ tasks.test {
     forkEvery = 1
     val dir = parts.get().asFile
     systemProperty("tunely.parts", dir.path)
-    systemProperty("tunely.xray", File(dir, if (windows) "xray.exe" else "xray").path)
+    systemProperty("tunely.xray", File(dir, if (onWindows) "xray.exe" else "xray").path)
     systemProperty("tunely.netstack", File(dir, netstackFile).path)
     systemProperty("tunely.screens", layout.buildDirectory.dir("screens").get().asFile.path)
     systemProperty("java.awt.headless", "true")
@@ -129,7 +129,7 @@ compose.desktop.application {
     jvmArgs("-Dtunely.version=$appVersion")
     nativeDistributions {
         targetFormats(TargetFormat.Msi, TargetFormat.Deb)
-        packageName = if (windows) "Tunely" else "tunely"
+        packageName = if (onWindows) "Tunely" else "tunely"
         // Installers take numbers only. A release can be installed over any test build.
         packageVersion = release.ifEmpty { "0.0.$testBuild" }
         description = "Tunely"
@@ -173,10 +173,10 @@ tasks.matching { it.name == "createDistributable" }.configureEach {
 // What people download, with the names that a release has.
 val dist = layout.buildDirectory.dir("dist")
 val installer by tasks.registering(Copy::class) {
-    dependsOn(if (windows) "packageMsi" else "packageDeb")
-    from(layout.buildDirectory.dir("compose/binaries/main/" + if (windows) "msi" else "deb")) { include("*.msi", "*.deb") }
+    dependsOn(if (onWindows) "packageMsi" else "packageDeb")
+    from(layout.buildDirectory.dir("compose/binaries/main/" + if (onWindows) "msi" else "deb")) { include("*.msi", "*.deb") }
     into(dist)
-    rename { "tunely-" + (if (release.isEmpty()) appVersion else "v$release") + if (windows) "-windows-x64.msi" else "-linux-x64.deb" }
+    rename { "tunely-" + (if (release.isEmpty()) appVersion else "v$release") + if (onWindows) "-windows-x64.msi" else "-linux-x64.deb" }
 }
 
 /** For Linux without .deb: a folder that is only to unpack. */
@@ -191,5 +191,5 @@ val archive by tasks.registering(Exec::class) {
 
 tasks.register("packages") {
     dependsOn(installer)
-    if (!windows) dependsOn(archive)
+    if (!onWindows) dependsOn(archive)
 }
