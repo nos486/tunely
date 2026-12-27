@@ -41,6 +41,11 @@ class FakeHelper(dir: File) {
     /** The user says no. */
     @Volatile var cancel = false
 
+    init {
+        // As Tunely does when it opens (Main.kt).
+        MacApps.installed()
+    }
+
     val vpn = Vpn(dir, File(dir, "program")) { command ->
         asked++
         val (port, word) = command.dropWhile { it != Helper.ARGUMENT }.drop(1)

@@ -110,7 +110,8 @@ EXPORT (jint, read) (JNIEnv *env, jclass cls, jint fd, jbyteArray buf, jint offs
         int ready = 0;
         for (; ready == 0 && timeout > 0; timeout -= LOOK_MS) {
             ready = WSAPoll (&p, 1, timeout < LOOK_MS ? timeout : LOOK_MS);
-            if (ready == 0 && recv (fd, packet, 0, MSG_PEEK) < 0 && errno == EIO)
+            /* A packet that has come meanwhile is an error here too, as it doesn't fit in nothing. */
+            if (ready == 0 && recv (fd, packet, 0, MSG_PEEK) < 0 && WSAGetLastError () == WSAESHUTDOWN)
                 return -1;
         }
         if (ready <= 0)

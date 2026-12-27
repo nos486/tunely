@@ -29,6 +29,9 @@ object MacApps {
         (if (p.last().lowercase() in DULL && p.size > 2) p[p.size - 2] else p.last()).let { if (Os.windows) it.removeSuffix(".exe").removeSuffix(".EXE") else it }
     }
 
+    /** How many Windows was asked about. */
+    @Volatile internal var asked = 0
+
     private val DULL = setOf("application", "bin", "current", "app")
 
     /** The name or the file of its icon, from the start menu of Linux. */
@@ -69,7 +72,7 @@ object MacApps {
     private fun shortcut(file: File): Pair<String, Entry>? {
         if (!file.name.endsWith(".lnk", ignoreCase = true)) return null
         // Windows itself takes a tenth of a second for each, so it is only asked about those that don't say it plainly.
-        val target = runCatching { targetOf(file.readBytes()) }.getOrNull()?.let(::File) ?: FileSystemView.getFileSystemView().getLinkLocation(file) ?: return null
+        val target = runCatching { targetOf(file.readBytes()) }.getOrNull()?.let(::File) ?: run { asked++; FileSystemView.getFileSystemView().getLinkLocation(file) } ?: return null
         val path = target.canonicalPath.replace('\\', '/')
         val name = file.name.dropLast(4)
         if (!path.endsWith(".exe", ignoreCase = true) || !target.isFile || "uninst" in path.lowercase() || "uninst" in name.lowercase()) return null

@@ -206,7 +206,7 @@ class SystemTest {
         assumeTrue(Os.windows)
         val start = System.nanoTime()
         val apps = MacApps.installed()
-        println("${(System.nanoTime() - start) / 1_000_000} ms, and again ${kotlin.system.measureTimeMillis { MacApps.installed() }} ms")
+        println("${(System.nanoTime() - start) / 1_000_000} ms, Windows was asked ${MacApps.asked} times, and again ${kotlin.system.measureTimeMillis { MacApps.installed() }} ms")
         println("Found: " + apps.joinToString { "${MacApps.name(it)} ($it)" })
         assertTrue("$apps", apps.any { it.contains("/Google/Chrome/") || it.contains("/Edge/") || it.contains("/Mozilla Firefox/") })
         assertTrue(apps.all { Os.isApp(it) && '\\' !in it })
