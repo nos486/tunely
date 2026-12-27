@@ -2,6 +2,7 @@
 
 package app.tunely.ui
 
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -31,6 +32,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.tunely.data.Store
+import app.tunely.data.newId
 import app.tunely.service.Phase
 import app.tunely.service.TunnelHub
 import app.tunely.service.TunnelService
@@ -73,7 +75,13 @@ fun DetailScreen(id: String, onBack: () -> Unit, onUsage: () -> Unit, onEdit: ()
         topBar = {
             BackTopBar("", onBack) {
                 // A Keyhan licence is personal, so there is nothing to share.
-                if (!p.isKeyhan) IconAction(TnIcons.Export, "Export", { shareOpen = true })
+                if (!p.isKeyhan) {
+                    IconAction(TnIcons.Copy, "Duplicate", {
+                        Store.upsert(p.copy(id = newId(), name = "${p.displayName} copy", active = false, proxyPort = 0, subId = ""))
+                        Toast.makeText(ctx, "Saved as ${p.displayName} copy", Toast.LENGTH_SHORT).show()
+                    })
+                    IconAction(TnIcons.Export, "Export", { shareOpen = true })
+                }
                 IconAction(TnIcons.Edit, "Edit", onEdit)
             }
         },

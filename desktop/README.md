@@ -29,6 +29,7 @@ A tunnel takes an administrator. `Vpn.kt` starts Tunely's own program once more 
 | --- | --- | --- |
 | Tunnel | Wintun, which comes with Xray | `/dev/net/tun` |
 | DNS | The tunnel's own server. Xray keeps DNS to other networks closed meanwhile, with a filter that ends with it | `resolvectl` where systemd-resolved answers, or else a file mounted over `/etc/resolv.conf` |
+| Internet speed | The card's counters (`GetIfEntry2`), shown in the tray | `/sys/class/net`, shown in the tray where the desktop has one |
 | Which app uses how much | Windows' event tracing (ETW) | The tunnel's packets, and `/proc` |
 | Key of the saved connections | Sealed for the user by Windows (DPAPI) | The keyring (`secret-tool`), or a file only the user can read |
 | Saved data | `%LOCALAPPDATA%\Tunely` | `~/.local/share/tunely` |

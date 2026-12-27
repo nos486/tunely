@@ -1,8 +1,10 @@
 package app.tunely.mac
 
+import app.tunely.data.Used
 import com.sun.jna.Memory
 import com.sun.jna.Native
 import com.sun.jna.Pointer
+import com.sun.jna.platform.win32.IPHlpAPI
 import com.sun.jna.platform.win32.Kernel32
 import com.sun.jna.platform.win32.Shell32
 import com.sun.jna.platform.win32.ShellAPI
@@ -62,6 +64,14 @@ internal object Windows {
             a = a.getPointer(8)
         }
         return all
+    }
+
+    /** All that went over the card with the number [index] so far. */
+    fun bytes(index: Int): Used {
+        val row = IPHlpAPI.MIB_IF_ROW2().apply { InterfaceIndex = index }
+        val e = IPHlpAPI.INSTANCE.GetIfEntry2(row)
+        if (e != 0) throw IOException("Windows did not tell what goes over the network card: error $e")
+        return Used(up = row.OutOctets, down = row.InOctets)
     }
 
     /** Those of IPv4. The metric is that of the route and of its card together. */

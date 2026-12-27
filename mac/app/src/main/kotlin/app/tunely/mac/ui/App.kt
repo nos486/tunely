@@ -51,6 +51,7 @@ import app.tunely.mac.Tunnels
 import app.tunely.mac.Updates
 import app.tunely.service.TunnelHub
 import app.tunely.ui.KeepFlags
+import app.tunely.ui.DnsPart
 import app.tunely.ui.TnIcons
 import app.tunely.ui.Speed
 import app.tunely.ui.Traffic
@@ -65,6 +66,7 @@ enum class Page(val title: String, val icon: ImageVector) {
     HOME("Home", TnIcons.Home),
     VPN("VPN", TnIcons.Servers),
     FIREWALL("Firewall", TnIcons.Shield),
+    DNS("DNS", TnIcons.Globe),
     REPORTS("Reports", TnIcons.Chart),
     SETTINGS("Settings", TnIcons.Settings),
 }
@@ -79,21 +81,22 @@ sealed interface Over {
     data class OwnList(val id: String?) : Over
     /** The servers of a V2Ray subscription. */
     data class Servers(val id: String) : Over
-    data object Dns : Over
     data object Log : Over
-    data object Ads : Over
     /** What one app connects to. */
     data class Requests(val app: String) : Over
 }
 
 /** What a page can do besides showing itself. */
-class Actions(val tunnels: Tunnels, first: Over? = null, page: Page = Page.HOME, part: FirewallPart = FirewallPart.OVERVIEW) {
+class Actions(val tunnels: Tunnels, first: Over? = null, page: Page = Page.HOME, part: FirewallPart = FirewallPart.OVERVIEW, dns: DnsPart = DnsPart.SERVER) {
     internal var page by mutableStateOf(page)
         private set
     internal val over = mutableStateListOf<Over>().apply { first?.let(::add) }
 
     /** What the firewall's page shows. */
     internal var part by mutableStateOf(part)
+
+    /** The same of the DNS page. */
+    internal var dnsPart by mutableStateOf(dns)
 
     /** The app whose way is being chosen. */
     internal var app by mutableStateOf<String?>(null)
@@ -128,6 +131,11 @@ class Actions(val tunnels: Tunnels, first: Over? = null, page: Page = Page.HOME,
     fun firewall(to: FirewallPart = FirewallPart.OVERVIEW) {
         part = to
         go(Page.FIREWALL)
+    }
+
+    fun dns(to: DnsPart) {
+        dnsPart = to
+        go(Page.DNS)
     }
 
     fun open(o: Over) { over += o }
@@ -202,9 +210,9 @@ class Actions(val tunnels: Tunnels, first: Over? = null, page: Page = Page.HOME,
 
 /** [span] is what the page of apps shows first. */
 @Composable
-fun App(host: MacHost, tunnels: Tunnels, problem: String? = null, first: Page = Page.HOME, updates: Updates? = null, login: LoginItem? = null, over: Over? = null, span: Span = Span.LIVE, part: FirewallPart = FirewallPart.OVERVIEW) {
+fun App(host: MacHost, tunnels: Tunnels, problem: String? = null, first: Page = Page.HOME, updates: Updates? = null, login: LoginItem? = null, over: Over? = null, span: Span = Span.LIVE, part: FirewallPart = FirewallPart.OVERVIEW, dns: DnsPart = DnsPart.SERVER) {
     val theme by Store.theme.collectAsState()
-    val actions = remember { Actions(tunnels, over, first, part) }
+    val actions = remember { Actions(tunnels, over, first, part, dns) }
     val page = actions.page
     LaunchedEffect(actions.message) {
         if (actions.message.isNotEmpty()) {
@@ -239,14 +247,13 @@ fun App(host: MacHost, tunnels: Tunnels, problem: String? = null, first: Page = 
                         is Over.Edit -> Editor(o.profile, actions, actions::back)
                         is Over.OwnList -> OwnListPage(o.id, actions)
                         is Over.Servers -> ServersPage(o.id, actions)
-                        Over.Dns -> DnsPage(actions)
                         Over.Log -> LogPage(actions)
-                        Over.Ads -> AdsPage(host, actions)
                         is Over.Requests -> RequestsPage(o.app, host, actions)
                         null -> when (page) {
                             Page.HOME -> HomePage(host, actions)
                             Page.VPN -> ConnectionsPage(host, actions)
                             Page.FIREWALL -> FirewallPage(host, actions)
+                            Page.DNS -> DnsPage(host, actions)
                             Page.REPORTS -> ReportsPage(actions, span)
                             Page.SETTINGS -> SettingsPage(host, actions, updates, login)
                         }

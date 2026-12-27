@@ -2,6 +2,7 @@ package app.tunely.mac
 
 import app.tunely.Host
 import app.tunely.data.AppRoutes
+import app.tunely.data.DnsSettings
 import app.tunely.data.Filter
 import app.tunely.data.Kind
 import app.tunely.data.LogBus
@@ -11,6 +12,7 @@ import app.tunely.data.Store
 import app.tunely.data.Usage
 import app.tunely.service.Phase
 import app.tunely.service.TunnelHub
+import app.tunely.vpn.NameLog
 import app.tunely.vpn.Requests
 import app.tunely.xray.freePort
 import com.sun.jna.NativeLibrary
@@ -228,6 +230,16 @@ class VpnTest {
             seen.writeText("")
             waitFor("traffic goes out") { page("https://example.org") == "200" }
             assertFalse("example.org" in seen.readText())
+
+            // Without a VPN, the user's DNS server is asked, and sites are opened so that their name can be cut in two.
+            Store.setWatchAll(false)
+            NameLog.clear()
+            Store.setDns(DnsSettings(alone = true, split = true))
+            waitFor("names come to Tunely") {
+                !refused("https://www.iana.org") && NameLog.latest().any { it.name == "www.iana.org" && it.by != null && it.by != NameLog.NETWORK && it.error == null }
+            }
+            assertEquals("200", page("https://example.org"))
+            Store.setDns(DnsSettings())
             tunnels.setFirewall(false)
             waitFor("the firewall is off") { !host.wall.value.up }
             waitFor("all is as before") { page("https://example.org") == "200" }

@@ -2,6 +2,7 @@ package app.tunely.mac
 
 import app.tunely.Host
 import app.tunely.data.AppRoutes
+import app.tunely.data.DnsSettings
 import app.tunely.data.Filter
 import app.tunely.data.Kind
 import app.tunely.data.LogBus
@@ -12,16 +13,16 @@ import app.tunely.data.Vault
 import app.tunely.geo.AdBlock
 import app.tunely.geo.GeoRules
 import app.tunely.vpn.Requests
+import java.io.DataInputStream
+import java.io.File
+import java.net.Socket
+import java.nio.file.Files
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.DataInputStream
-import java.io.File
-import java.net.Socket
-import java.nio.file.Files
 
 /** The firewall without a VPN connection: when its tunnel is there, and what comes of what comes through it. */
 class WallTest {
@@ -106,6 +107,19 @@ class WallTest {
         tunnels.setFirewall(false)
         waitFor("the firewall is down") { helper.said.last() == "down" }
         waitFor("it says so") { host.wall.value == WallState() }
+    }
+
+    @Test fun sitesBlockedByNameTakeAllTraffic() {
+        val tunnels = Tunnels(host)
+        Store.setDns(DnsSettings(alone = true))
+        tunnels.setFirewall(true)
+        // Only what is looked up comes to Tunely.
+        waitFor("the firewall is up") { host.wall.value.up }
+        assertTrue(helper.said.last(), "card=en0" in helper.said.last())
+        Store.setDns(DnsSettings(alone = true, split = true))
+        waitFor("all traffic comes") { "card=" !in helper.said.last() }
+        Store.setDns(DnsSettings(alone = true))
+        waitFor("it goes straight out again") { "card=en0" in helper.said.last() }
     }
 
     @Test fun withoutThePasswordItAsksOnce() {

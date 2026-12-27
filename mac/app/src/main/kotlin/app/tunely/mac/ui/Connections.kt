@@ -57,9 +57,9 @@ fun ConnectionsPage(host: MacHost, actions: Actions) {
     var search by remember { mutableStateOf("") }
     var sorting by remember { mutableStateOf(false) }
     var adding by remember { mutableStateOf(false) }
-    val shown = vault.profiles.filter { p -> search.isBlank() || listOf(p.displayName, p.address, kindName(p)).any { it.contains(search.trim(), ignoreCase = true) } }
+    val shown = vault.shownProfiles.filter { p -> search.isBlank() || listOf(p.displayName, p.address, kindName(p)).any { it.contains(search.trim(), ignoreCase = true) } }
     val testable = vault.profiles.filter { Tunnels.supported(it) && !it.isKeyhan }
-    val count = vault.profiles.size
+    val count = vault.shownProfiles.size
     PageFrame(
         "VPN", if (count == 0) "" else "$count saved" + if (vault.running.isEmpty()) "" else ", ${vault.running.size} running",
         actions = {
@@ -164,7 +164,7 @@ private fun AddMenu(host: MacHost, actions: Actions, strong: Boolean, onSubscrip
             MenuChoice("L2TP") { actions.edit(Profile(kind = Kind.L2TP)) },
             MenuChoice("SSTP") { actions.edit(Profile(kind = Kind.SSTP)) },
         )) + listOfNotNull(
-            if (host.hasKeyhan && Store.keyhan == null) MenuChoice("Keyhan", "With your company's licence file") { scope.launch { chooseLicence(null, actions)?.let(actions::edit) } } else null,
+            if (host.hasKeyhan && Store.vault.value.keyhanOn && Store.keyhan == null) MenuChoice("Keyhan", "With your company's licence file") { scope.launch { chooseLicence(null, actions)?.let(actions::edit) } } else null,
         )
     }) { open -> Action("Add", strong = strong, icon = TnIcons.Plus, onClick = open) }
 }
@@ -210,6 +210,8 @@ private fun ConnectionRow(p: Profile, host: MacHost, actions: Actions) {
             }
             MenuOf({ choices(p, host, actions, runs) }) { open -> IconAction(TnIcons.More, "More", onClick = open) }
         }
+        val test = tests[p.id]
+        if (!runs && test is TestResult.Failed) Note("Test: ${test.message}", Status.Bad, lines = 2)
         val apps = vault.appRoutes.appsOf(p.id)
         if (apps.isNotEmpty()) AppIconStack(apps, max = 10, size = 22.dp)
     }

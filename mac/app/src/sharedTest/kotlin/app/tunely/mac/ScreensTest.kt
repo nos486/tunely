@@ -15,7 +15,9 @@ import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import app.tunely.Host
+import app.tunely.data.AdSettings
 import app.tunely.data.AppRoutes
+import app.tunely.data.DnsSettings
 import app.tunely.data.ExitIp
 import app.tunely.data.Filter
 import app.tunely.data.KeyhanLogin
@@ -55,10 +57,18 @@ import app.tunely.mac.ui.RequestSheetContent
 import app.tunely.mac.ui.SheetCard
 import app.tunely.mac.ui.Span
 import app.tunely.mac.ui.Status
-import app.tunely.ui.Traffic
 import app.tunely.service.Phase
 import app.tunely.service.TunnelHub
+import app.tunely.ui.DnsPart
+import app.tunely.ui.Traffic
+import app.tunely.vpn.NameLog
 import app.tunely.vpn.Requests
+import java.awt.Color
+import java.awt.image.BufferedImage
+import java.io.File
+import java.nio.file.Files
+import java.time.LocalDate
+import javax.swing.SwingUtilities
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.serialization.json.Json
@@ -66,12 +76,6 @@ import org.jetbrains.skia.EncodedImageFormat
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.awt.Color
-import java.awt.image.BufferedImage
-import java.io.File
-import java.nio.file.Files
-import java.time.LocalDate
-import javax.swing.SwingUtilities
 
 /** Draws each page without a window, into build/screens. */
 class ScreensTest {
@@ -186,6 +190,21 @@ class ScreensTest {
             Store.setTheme(mode)
             for (part in FirewallPart.entries) draw(File(out, "firewall-${part.name.lowercase()}-$mode.png"), 900) { App(host, tunnels, first = Page.FIREWALL, part = part) }
         }
+        draw(File(out, "home-rules.png"), 1000, 1240) { App(host, tunnels) }
+        // Names that were looked up.
+        Store.setDns(DnsSettings(alone = true, split = true))
+        Store.setAds(AdSettings(on = true, allowed = setOf("shop.example.com"), blocked = setOf("spy.example.net")))
+        NameLog.clear()
+        NameLog.add("www.example.com", by = "https://1.1.1.1/dns-query", ms = 34)
+        NameLog.add("ads.tracker.example", blocked = true)
+        NameLog.add("time.example.com", by = NameLog.CACHE)
+        NameLog.add("a.very.long.name.of.some.server.somewhere.in.the.cloud.example.com", by = "tls://8.8.8.8", ms = 61)
+        NameLog.add("gone.example.com", error = "Cloudflare (DoH): connection timed out")
+        for (mode in 1..2) {
+            Store.setTheme(mode)
+            for (part in DnsPart.entries) draw(File(out, "dns-${part.name.lowercase()}-$mode.png"), 1250) { App(host, tunnels, first = Page.DNS, dns = part) }
+        }
+        draw(File(out, "dns-820.png"), 700, 820) { App(host, tunnels, first = Page.DNS, dns = DnsPart.REQUESTS) }
         draw(File(out, "firewall-live-820.png"), 700, 820) { App(host, tunnels, first = Page.FIREWALL, part = FirewallPart.LIVE) }
         val one = Requests.list().first { it.port == 443 && it.name == "video.example.com" }
         draw(File(out, "request.png"), 900) { Look(2) { Box(Modifier.fillMaxSize(), Alignment.Center) { SheetCard(one.host, {}) { RequestSheetContent(one, listOf("203.0.113.20", "203.0.113.21"), one.app, Actions(tunnels)) } } } }
@@ -193,7 +212,7 @@ class ScreensTest {
         asked.forEach { it.end() }
         val own = Store.vault.value.ownRules[0].id
         val overs = mapOf(
-            "dns" to Over.Dns, "log" to Over.Log, "ads" to Over.Ads, "requests" to Over.Requests(Here.TELEGRAM),
+            "log" to Over.Log, "requests" to Over.Requests(Here.TELEGRAM),
             "details" to Over.Details(list[1].id), "details-ssh" to Over.Details(list[0].id),
             "edit-ssh" to Over.Edit(list[0]), "edit-v2ray" to Over.Edit(list[1]), "list" to Over.OwnList(own),
             "edit-openvpn" to Over.Edit(Profile(kind = Kind.OPENVPN, vpnConfig = "client\nremote vpn.example.com 1194 udp\nauth-user-pass\nca ca.crt\n")),

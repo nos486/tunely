@@ -1,5 +1,6 @@
 package app.tunely.mac.ui
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -17,8 +18,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.tunely.Attention
@@ -35,11 +38,11 @@ import app.tunely.ui.DayBars
 import app.tunely.ui.TnIcons
 import app.tunely.vpn.RequestCount
 import app.tunely.vpn.Requests
+import java.time.LocalDate
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import java.time.LocalDate
-import java.util.Locale
 
 /** The choices at the top; the first is "now". */
 enum class Span(val title: String, val days: Int) { LIVE("Live", 1), TODAY("Today", 1), WEEK("7 days", 7), MONTH("30 days", 30) }
@@ -102,7 +105,7 @@ fun ReportsPage(actions: Actions, first: Span = Span.LIVE) {
 }
 
 /** What the firewall stopped in some days, by what stopped it. */
-class Stopped(val requests: RequestCount = RequestCount(), val ads: AdCount = AdCount()) {
+class Stopped(val requests: RequestCount = RequestCount(), val ads: AdCount = AdCount(), val names: List<Pair<String, Long>> = emptyList()) {
     val any: Boolean get() = requests.blocked > 0 || ads.blocked > 0
 }
 
@@ -111,7 +114,7 @@ internal fun rememberBlocked(days: Int): Stopped {
     val seen by Attention.watched.collectAsState()
     val now by produceState(Stopped(), days, seen) {
         while (true) {
-            value = withContext(Dispatchers.IO) { Stopped(Requests.count(days), AdBlock.history().last(days, LocalDate.now().toEpochDay())) }
+            value = withContext(Dispatchers.IO) { AdBlock.history().let { Stopped(Requests.count(days), it.last(days, LocalDate.now().toEpochDay()), it.top(3)) } }
             if (!seen) break
             delay(2_000)
         }
@@ -128,6 +131,15 @@ private fun BlockedPanel(s: Stopped, span: String, actions: Actions) {
             for ((n, label) in listOf(s.requests.all to "Requests $span", s.requests.blocked to "Blocked $span", s.ads.blocked to "Ads and trackers $span")) Column(Modifier.weight(1f)) {
                 Text(number(n), fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.Medium)
                 Note(label, lines = 1)
+            }
+        }
+        if (s.names.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Note("Blocked most, of all days")
+            s.names.forEach { (name, n) ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(name, Modifier.weight(1f), fontFamily = Mono, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Note(number(n), lines = 1)
+                }
             }
         }
     }
