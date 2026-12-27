@@ -92,8 +92,7 @@ class WallTest {
     private fun waitFor(what: String, ok: () -> Boolean) {
         val end = System.currentTimeMillis() + 10_000
         while (!ok()) {
-            if (System.currentTimeMillis() > end) throw AssertionError("$what\n${helper.said}\n" + LogBus.lines.value.joinToString("\n") { it.toString() } + "\nNow ${System.currentTimeMillis()}, ${Store.vault.value.dns}\n" +
-                Thread.getAllStackTraces().filter { (_, at) -> at.any { "app.tunely" in it.className } }.map { (t, at) -> t.name + "\n  " + at.take(25).joinToString("\n  ") }.joinToString("\n"))
+            if (System.currentTimeMillis() > end) throw AssertionError("$what\n${helper.said}\n" + LogBus.lines.value.joinToString("\n") { it.text })
             Thread.sleep(20)
         }
     }

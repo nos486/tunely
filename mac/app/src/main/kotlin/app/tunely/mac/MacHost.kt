@@ -394,16 +394,24 @@ class MacHost(
 
     private fun refresh(cut: Boolean = false) {
         val p = _route.value.ownerId?.let { Store.profile(it) ?: return }
+        seen = Store.vault.value
         val t = tunnel(p)
         if (cut || t != made) runCatching { make(t) }.onFailure { lost(p, "${it.message}") }
     }
 
-    /** Looks whether the tunnel is still there. */
+    /** The settings that the tunnel was last compared with. */
+    @Volatile private var seen: Vault? = null
+
+    /**
+     * Looks whether the tunnel is still there, and as the settings want it. A setting that is changed and
+     * changed back at once is no change to those who wait for one, but the tunnel may have been made in between.
+     */
     @Synchronized
     fun checkVpn() {
         if (front == null || !wholeMac.value) return
         val p = _route.value.ownerId?.let { Store.profile(it) ?: return }
-        vpn.problem?.let { lost(p, it) }
+        vpn.problem?.let { return lost(p, it) }
+        if (seen !== Store.vault.value) refresh()
     }
 
     private val looks = Looks()
