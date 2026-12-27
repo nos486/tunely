@@ -73,8 +73,10 @@ class AppMeter(
 
     /** Ends nettop, and waits until the last it said is counted. */
     private fun end() {
-        process?.destroy()
+        val p = process
+        // First, or the reader takes it for one that ended by itself.
         process = null
+        p?.destroy()
         reader?.join(2_000)
         reader = null
     }

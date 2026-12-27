@@ -77,7 +77,11 @@ class Helper(private val proxy: Int, private val parts: File, private val say: (
 
     /** Now and then: starts Xray again if it ended by itself, but not forever if it never stays. */
     fun look() {
-        if (wanted == null || xray?.isAlive == true) return
+        if (wanted == null) return
+        if (xray?.isAlive == true) {
+            dns?.check()
+            return
+        }
         stop()
         if (System.nanoTime() - startedAt > 60_000_000_000) starts = 0
         if (starts < 20) start() else {
@@ -382,7 +386,12 @@ class Helper(private val proxy: Int, private val parts: File, private val say: (
             filters.filter { runCatching { it.readText().trim() }.getOrNull() == "1" }.forEach { f -> runCatching { f.writeText("2") } }
 
             val resolved = runCatching { list.readText() }.getOrDefault("").lineSequence().any { it.trim() == "nameserver 127.0.0.53" }
-            if (resolved && tell("dns", VpnConfig.DNS_V4) && tell("domain", "~.") && tell("default-route", "true")) {
+            if (resolved && tellResolved()) {
+                checks = CHECKS
+                repeat(3) {
+                    Thread.sleep(100)
+                    check()
+                }
                 run("resolvectl", "flush-caches")
                 return
             }
@@ -394,15 +403,30 @@ class Helper(private val proxy: Int, private val parts: File, private val say: (
             covered = true
         }
 
+        private fun tellResolved() = tell("dns", VpnConfig.DNS_V4) && tell("domain", "~.") && tell("default-route", "true")
+
+        /** How often it is still looked at whether systemd-resolved knows. */
+        private var checks = 0
+
+        /** What else looks after the network may see the new interface only now, and then resolved forgets what it was told. */
+        fun check() {
+            if (checks == 0) return
+            checks--
+            val knows = runCatching { VpnConfig.DNS_V4 in run("resolvectl", "dns", TUNNEL).output }.getOrDefault(true)
+            if (!knows) tellResolved()
+        }
+
         private fun tell(what: String, value: String) = runCatching { run("resolvectl", what, TUNNEL, value).code == 0 }.getOrDefault(false)
 
         fun restore() {
+            checks = 0
             if (!covered) return
             run("umount", list.canonicalPath)
             covered = false
         }
 
         private companion object {
+            const val CHECKS = 10
             const val MARK = "# Tunely's VPN is on. The real file is under this one."
         }
     }
