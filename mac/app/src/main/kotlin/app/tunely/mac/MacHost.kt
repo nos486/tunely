@@ -524,7 +524,7 @@ class MacHost(
         fun needsWall(v: Vault): Boolean = v.guards || v.namesHere || v.on && (v.looks || blocksSites(v))
 
         /** And for that, all traffic has to come to Tunely, not only that of some apps. */
-        fun seesAll(v: Vault): Boolean = v.looksAtAll || v.appRoutes.othersBlocked || blocksSites(v)
+        fun seesAll(v: Vault): Boolean = v.looksAtAll || v.appRoutes.othersBlocked || v.splits || blocksSites(v)
     }
 }
 

@@ -16,12 +16,12 @@ For Macs with Apple silicon, macOS 13 or newer.
 - V2Ray subscriptions, and the Android app's rules: IP ranges and sites of your own, countries and services go through the VPN, through a connection of their own or direct. **Everything without a rule** can go direct too.
 - **Another VPN**: Home says when another program's VPN has this Mac's traffic. If it is in macOS's own list of VPNs, a button turns it off and connects Tunely. One that isn't, such as OpenVPN run by hand, has to be turned off in its own app.
 - Rules for apps: each through a connection of its own, through the VPN or direct. They need the VPN, not the proxy settings.
-- **The same five pages as on Android**: Home, VPN, Firewall, Reports and Settings. Home has the switches of the firewall and the VPN, and the graph **Where traffic goes**: every way that traffic takes, with the apps that take it, live. A click on a way changes who takes it.
+- **The same pages as on Android**: Home, VPN, Firewall, DNS, Reports and Settings. Home has the switches of the firewall and the VPN, and the graph **Where traffic goes**: every way that traffic takes, with the apps that take it, live. A click on a way changes who takes it. Apps that are **VPN only** have a line of their own through a lock, which is broken while they have no internet.
 - **Order**: on the VPN page, the connections that the traffic goes through one after another. Drag them, add one or take one out.
 - **Reports**: which apps use the internet now, and what each used by day. The counters are macOS's own, read with its `nettop` while the VPN is on or the firewall has something to do. What an app sends on the local network is in them too.
 - **Firewall**, with the VPN and without it: see [below](#the-firewall).
 - SSH with keys, port forwards and jump hosts.
-- DNS at the far end, or your own servers over plain DNS, DoH or DoT.
+- **DNS**: the server, at the far end or your own over plain DNS, DoH or DoT, also without a VPN; **Open sites blocked by name**; the names that were looked up; and the ad blocker.
 - The address that sites see, the traffic, and a log for each connection.
 - Tunely can open with the Mac, in the menu bar only.
 
@@ -32,11 +32,10 @@ It has a switch of its own, and stays on when the VPN is turned off. Its page ha
 - **Apps**: blocked, only through the VPN, or all but the ones you choose; and what happens to newly installed apps.
 - **Rules**: where sites, addresses, countries and services go, and **filters** for one site, address, range or port, of one app or of all: block, allow, direct, the VPN or one connection.
 - **Live**: every request as it happens, with its app, place, protocol, way and size. Search it, show only some, click one to make a filter of it, or save the traffic as a pcap file.
-- **Ad blocker** and **DNS server**, also without the VPN.
 
 What macOS doesn't let it do: it works only while Tunely is open, and needs an administrator's password once after each start. It doesn't see the local network or what comes in from outside. Macs don't tell mobile data from Wi-Fi, so limits for those are only on Android.
 
-For the battery, nothing runs while it has nothing to do. While it only has some apps to stop, all others go straight out over the network card. Only looking at everything, filters for all apps and blocked sites make all traffic pass through Tunely.
+For the battery, nothing runs while it has nothing to do. While it only has some apps to stop, all others go straight out over the network card. Only looking at everything, filters for all apps, blocked sites and **Open sites blocked by name** make all traffic pass through Tunely.
 
 ## How the VPN works
 

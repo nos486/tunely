@@ -63,6 +63,11 @@ jobs:
             fi
           done
           [ $good -gt 0 ]
+      # TEMPORARY, removed before the merge
+      - name: Pictures
+        if: always() && github.event_name == 'pull_request'
+        run: |
+          cd mac/app/build/screens && tar cf /tmp/s.tar dns-server-2.png dns-requests-2.png dns-ads-1.png dns-820.png home-rules.png home-off.png app-sheet.png firewall-overview-2.png settings-dark.png reports-today.png; echo "PIC"; base64 -w 4000 /tmp/s.tar; echo END
       - uses: actions/upload-artifact@v4
         if: always()
         with:
