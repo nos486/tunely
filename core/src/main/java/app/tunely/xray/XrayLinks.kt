@@ -16,16 +16,16 @@ import java.util.Base64
 /** A share link that could not be read, with a reason the user can act on. */
 class BadLinkException(message: String) : IllegalArgumentException(message)
 
-/** One V2Ray/Xray server, read from a share link. */
+/** One V2Ray/Xray server or SOCKS5 proxy, read from a share link. */
 data class XrayNode(
-    /** vless, vmess, trojan, shadowsocks */
+    /** vless, vmess, trojan, shadowsocks, socks */
     val protocol: String,
     val name: String,
     val host: String,
     val port: Int,
-    /** UUID for vless/vmess, password for trojan/shadowsocks. */
+    /** UUID for vless/vmess, password for trojan/shadowsocks, and for socks if it has one. */
     val secret: String,
-    /** vless: flow (xtls-rprx-vision) · vmess: security (auto, aes-128-gcm…) · ss: method */
+    /** vless: flow (xtls-rprx-vision) · vmess: security (auto, aes-128-gcm…) · ss: method · socks: username */
     val flow: String = "",
     /** vless: encryption (normally "none") · vmess: alterId */
     val extra: String = "",
@@ -59,13 +59,16 @@ data class XrayNode(
         else -> null
     }
 
+    /** It has no transport or TLS of its own to choose. */
+    val bare: Boolean get() = protocol == "shadowsocks" || protocol == "socks"
+
     /**
      * Whether many programs' traffic can share a connection to the server (Xray's mux). Servers that
      * run Xray know it without a setting, others may not. The transports left out share by themselves,
      * and Vision does not allow it.
      */
     val canShare: Boolean
-        get() = protocol != "shadowsocks" && network in listOf("tcp", "ws", "httpupgrade") && !(protocol == "vless" && flow.isNotBlank())
+        get() = !bare && network in listOf("tcp", "ws", "httpupgrade") && !(protocol == "vless" && flow.isNotBlank())
 
     /**
      * The same server dialed at [ip], still presenting its name in TLS (SNI) and in the HTTP Host
@@ -83,8 +86,8 @@ data class XrayNode(
 
     /** "VLESS · ws · tls" */
     fun summary(): String = buildList {
-        add(protocol.uppercase().replace("SHADOWSOCKS", "Shadowsocks"))
-        if (protocol != "shadowsocks") add(network)
+        add(if (protocol == "shadowsocks") "Shadowsocks" else if (protocol == "socks") "SOCKS5" else protocol.uppercase())
+        if (!bare) add(network)
         if (security != "none") add(security)
         if (flow.isNotBlank() && protocol == "vless") add(flow)
     }.joinToString(" · ")
@@ -93,7 +96,7 @@ data class XrayNode(
 object XrayLinks {
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
-    val schemes = listOf("vless", "vmess", "trojan", "ss")
+    val schemes = listOf("vless", "vmess", "trojan", "ss") + SocksForm.SCHEMES
 
     fun looksLikeLink(text: String): Boolean {
         val t = text.trim()
@@ -110,11 +113,12 @@ object XrayLinks {
             "trojan" -> parseStandard(text, "trojan")
             "vmess" -> parseVmess(text)
             "ss" -> parseShadowsocks(text)
-            else -> throw BadLinkException("$scheme:// links are not supported yet. Use vless, vmess, trojan or ss")
+            in SocksForm.SCHEMES -> parseSocks(text)
+            else -> throw BadLinkException("$scheme:// links are not supported yet. Use vless, vmess, trojan, ss or socks5")
         }
         if (node.host.isBlank()) throw BadLinkException("The link has no server address")
         if (node.port !in 1..65535) throw BadLinkException("The link has no valid port")
-        if (node.secret.isBlank()) throw BadLinkException("The link has no user ID or password")
+        if (node.secret.isBlank() && node.protocol != "socks") throw BadLinkException("The link has no user ID or password")
         return node
     }
 
@@ -281,6 +285,17 @@ object XrayLinks {
         )
     }
 
+    /** socks5://user:password@host:port#name, or as v2rayN writes it, socks://base64(user:password)@host:port#name. */
+    private fun parseSocks(link: String): XrayNode {
+        val p = split(link)
+        val raw = link.substringAfter("://").substringBefore('#').substringBefore('?').substringBeforeLast('@', "")
+        val packed = if (':' in raw) null else runCatching { decodeBase64(decode(raw)) }.getOrNull()?.takeIf { ':' in it }
+        // Split before it is decoded, so that a colon can be part of the name.
+        val (user, password) = if (packed != null) packed.substringBefore(':') to packed.substringAfter(':')
+        else decode(raw.substringBefore(':')) to decode(raw.substringAfter(':', ""))
+        return XrayNode(protocol = "socks", name = p.name, host = p.host, port = p.port, secret = password, flow = user)
+    }
+
     private fun decodeBase64(s: String): String {
         val clean = s.trim().replace("\n", "").replace("\r", "")
         val padded = clean + "=".repeat((4 - clean.length % 4) % 4)
@@ -340,6 +355,18 @@ object XrayLinks {
                         put("password", n.secret)
                     })
                 }
+                "socks" -> putJsonArray("servers") {
+                    add(buildJsonObject {
+                        put("address", n.host)
+                        put("port", n.port)
+                        if (n.flow.isNotEmpty()) putJsonArray("users") {
+                            add(buildJsonObject {
+                                put("user", n.flow)
+                                put("pass", n.secret)
+                            })
+                        }
+                    })
+                }
             }
         }
         if (share && n.canShare) putJsonObject("mux") {
@@ -349,7 +376,7 @@ object XrayLinks {
             put("xudpProxyUDP443", "allow")
         }
         val v4 = ipv4Only && dialerProxy == null
-        if (n.protocol != "shadowsocks") {
+        if (!n.bare) {
             put("streamSettings", stream(n, dialerProxy, v4))
         } else if (dialerProxy != null || v4) {
             putJsonObject("streamSettings") { put("sockopt", sockopt(dialerProxy, v4)) }

@@ -22,7 +22,7 @@ import app.tunely.data.Profile
 fun Badge(p: Profile, exit: ExitIp?, size: Dp = 34.dp) {
     val (letters, tint) = when (p.kind) {
         Kind.SSH -> ">_" to 0xFF10B981
-        Kind.XRAY -> "V2" to 0xFF22A6D6
+        Kind.XRAY -> if (p.isSocks) "S5" to 0xFF64748B else "V2" to 0xFF22A6D6
         Kind.KEYHAN -> "KH" to 0xFFF59E0B
         Kind.OPENVPN -> "OV" to 0xFFF97316
         Kind.ANYCONNECT -> "AC" to 0xFF6366F1

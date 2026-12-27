@@ -1,6 +1,7 @@
 package app.tunely
 
 import app.tunely.xray.BadLinkException
+import app.tunely.xray.SocksForm
 import app.tunely.xray.XrayLinks
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -216,6 +217,45 @@ class XrayLinksTest {
         val plain = XrayLinks.parse("vless://u@s.example.com:443").dialing("203.0.113.7")
         assertEquals("", plain.sni)
         assertEquals("", plain.hostHeader)
+    }
+
+    @Test
+    fun socksProxies() {
+        val n = XrayLinks.parse("socks5://me%3Atoo:p%40s:s@proxy.example:1080#Work")
+        assertEquals(listOf("socks", "Work", "proxy.example", "me:too", "p@s:s"), listOf(n.protocol, n.name, n.host, n.flow, n.secret))
+        assertEquals("SOCKS5", n.summary())
+        // As v2rayN writes it, with and without a login.
+        val packed = XrayLinks.parse("socks://dXNlcjpwYXNz@1.2.3.4:1081#x")
+        assertEquals(listOf("user", "pass"), listOf(packed.flow, packed.secret))
+        assertEquals("", XrayLinks.parse("socks://Og==@1.2.3.4:1081").flow)
+        assertEquals("", XrayLinks.parse("socks://Og%3D%3D@1.2.3.4:1081").flow)
+        assertEquals("user", XrayLinks.parse("socks5://user@1.2.3.4:1081").flow)
+
+        val config = obj(XrayLinks.config(listOf(n), 1080, 2000, share = true))
+        val out = config["outbounds"]!!.jsonArray[0].jsonObject
+        val server = out.o("settings")["servers"]!!.jsonArray[0].jsonObject
+        assertEquals("proxy.example", server.s("address"))
+        assertEquals("p@s:s", server["users"]!!.jsonArray[0].jsonObject.s("pass"))
+        assertEquals(XrayLinks.SSH_TAG, out.o("streamSettings").o("sockopt").s("dialerProxy"))
+        // Only Xray's own servers know its way of sharing connections.
+        assertFalse("mux" in out)
+        assertFalse("users" in XrayLinks.outbound(XrayLinks.parse("socks5://h.com:1")).o("settings")["servers"]!!.jsonArray[0].jsonObject)
+    }
+
+    @Test
+    fun socksForm() {
+        val f = SocksForm("proxy.example", "1080", "me: ü+/@", "50% off#1")
+        assertEquals(null, f.problem())
+        assertEquals(f, SocksForm.of(f.link))
+        assertEquals(SocksForm("2001:db8::1", "9050"), SocksForm.of(SocksForm("[2001:db8::1]", " 9050 ").link))
+        assertEquals(SocksForm(), SocksForm.of(SocksForm.EMPTY))
+        assertEquals(SocksForm(), SocksForm.of("vless://u@h.com:443"))
+        for (bad in listOf(SocksForm(), SocksForm("a.com:1080"), SocksForm("socks5://a.com"), SocksForm("a.com", "x"), SocksForm("a.com", "70000"), SocksForm("a.com", password = "x")))
+            assertTrue("$bad", bad.problem() != null)
+        assertTrue(SocksForm("127.0.0.1").onThisDevice)
+        assertTrue(SocksForm("127.0.0.1").problem(1080) != null)
+        assertEquals(null, SocksForm("127.0.0.1").problem(1081))
+        assertEquals(null, SocksForm("192.168.1.5").problem(1080))
     }
 
     @Test
