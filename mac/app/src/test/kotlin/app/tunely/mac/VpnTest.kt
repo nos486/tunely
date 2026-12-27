@@ -14,8 +14,14 @@ import app.tunely.data.Store
 import app.tunely.data.Usage
 import app.tunely.service.Phase
 import app.tunely.service.TunnelHub
+import app.tunely.vpn.NameLog
 import app.tunely.vpn.Requests
 import app.tunely.xray.freePort
+import java.io.File
+import java.nio.file.Files
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.concurrent.thread
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
@@ -25,11 +31,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
-import java.io.File
-import java.nio.file.Files
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicBoolean
-import kotlin.concurrent.thread
 
 /**
  * The VPN itself, on a Mac where sudo asks nothing. It takes over the network of the whole machine
@@ -228,6 +229,16 @@ class VpnTest {
             seen.writeText("")
             waitFor("traffic goes out") { page("https://example.org") == "200" }
             assertFalse("example.org" in seen.readText())
+
+            // Without a VPN, the user's DNS server is asked, and sites are opened so that their name can be cut in two.
+            Store.setWatchAll(false)
+            NameLog.clear()
+            Store.setDns(DnsSettings(alone = true, split = true))
+            waitFor("names come to Tunely") {
+                !refused("https://www.iana.org") && NameLog.latest().any { it.name == "www.iana.org" && it.by != null && it.by != NameLog.NETWORK && it.error == null }
+            }
+            assertEquals("200", page("https://example.org"))
+            Store.setDns(DnsSettings())
             tunnels.setFirewall(false)
             waitFor("the firewall is off") { !host.wall.value.up }
             assertEquals("200", page("https://example.org"))

@@ -54,16 +54,6 @@ import app.tunely.update.UpdateController
 import app.tunely.update.UpdateState
 import app.tunely.update.Updater
 
-private const val SERVER_HELP = """# /etc/ssh/sshd_config on the server
-GatewayPorts clientspecified
-AllowTcpForwarding yes
-ClientAliveInterval 30
-ClientAliveCountMax 3
-
-# then
-sudo systemctl restart ssh
-sudo ufw allow 8080/tcp   # if the port must be public"""
-
 @Composable
 fun SettingsScreen(onKeyhan: () -> Unit) {
     val ctx = LocalContext.current
@@ -186,11 +176,7 @@ fun SettingsScreen(onKeyhan: () -> Unit) {
                 }
                 ActionRow("Server setup help", "GatewayPorts, keepalive, firewall", if (helpOpen) "Hide" else "Show") { helpOpen = !helpOpen }
                 if (helpOpen) {
-                    Text(
-                        "Remote forwards listen only on the server's localhost unless GatewayPorts allows more. " +
-                            "ClientAlive settings free the port quickly when the phone changes network.",
-                        fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    Text(SERVER_HELP_TEXT, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     SelectionContainer { Text(SERVER_HELP, fontFamily = Mono, fontSize = 11.sp) }
                 }
             }

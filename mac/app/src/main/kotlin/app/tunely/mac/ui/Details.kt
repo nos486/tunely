@@ -143,6 +143,7 @@ fun DetailsPage(id: String, host: MacHost, actions: Actions) {
                     },
                 ) { Action("Test", enabled = t != TestResult.Running) { ConnectionTests.runFor(listOf(p)) } }
             }
+            if (hasMac) add { Lead(TnIcons.Chart, "Usage by app", "What each app sends and receives") { actions.go(Page.REPORTS) } }
             val last = s?.lastError.orEmpty()
             if (last.isNotBlank() && state.text.isNotEmpty() && last !in state.text) add { Setting("Last problem", last) {} }
         }

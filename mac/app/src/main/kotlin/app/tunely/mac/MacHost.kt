@@ -420,15 +420,23 @@ class MacHost(
     private fun refresh(cut: Boolean = false) {
         if (!wholeMac.value) return
         val p = routed?.let { Store.profile(it.id) ?: return }
+        seen = Store.vault.value
         val t = tunnel(p)
         if (cut || t != made) runCatching { make(t) }.onFailure { lost("${it.message}") }
     }
 
-    /** Looks whether the tunnel is still there. */
+    /** The settings that the tunnel was last compared with. */
+    @Volatile private var seen: Vault? = null
+
+    /**
+     * Looks whether the tunnel is still there, and as the settings want it. A setting that is changed and
+     * changed back at once is no change to those who wait for one, but the tunnel may have been made in between.
+     */
     @Synchronized
     fun checkVpn() {
         if (front == null || !wholeMac.value) return
-        vpn.problem?.let(::lost)
+        vpn.problem?.let { return lost(it) }
+        if (seen !== Store.vault.value && wallWanted) refresh()
     }
 
     private val looks = Looks()
@@ -528,7 +536,7 @@ class MacHost(
         fun needsWall(v: Vault): Boolean = v.guards || v.namesHere || v.on && (v.looks || blocksSites(v))
 
         /** And for that, all traffic has to come to Tunely, not only that of some apps. */
-        fun seesAll(v: Vault): Boolean = v.looksAtAll || v.appRoutes.othersBlocked || blocksSites(v)
+        fun seesAll(v: Vault): Boolean = v.looksAtAll || v.appRoutes.othersBlocked || v.splits || blocksSites(v)
     }
 }
 
