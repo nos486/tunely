@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -50,7 +49,6 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.tunely.data.AuthType
-import app.tunely.data.Forward
 import app.tunely.data.Net
 import app.tunely.data.Profile
 import app.tunely.data.Store
@@ -74,7 +72,6 @@ fun EditorScreen(id: String?, onBack: () -> Unit, onDeleted: () -> Unit, onDetai
     var keepAliveText by remember(id) { mutableStateOf(p.keepAliveSec.toString()) }
     var proxyPortText by remember(id) { mutableStateOf(if (p.proxyPort > 0) p.proxyPort.toString() else "") }
     var error by remember { mutableStateOf<String?>(null) }
-    var editingForward by remember { mutableStateOf<Forward?>(null) }
     var pasteOpen by remember { mutableStateOf(false) }
     var publicKeyShown by remember { mutableStateOf<String?>(null) }
     var testing by remember { mutableStateOf(false) }
@@ -214,23 +211,6 @@ fun EditorScreen(id: String?, onBack: () -> Unit, onDeleted: () -> Unit, onDetai
             ) {
                 RouteSection(p) { p = it }
 
-                SectionCard("Port forwards", action = {
-                    GhostButton(onClick = { editingForward = Forward() }) { Text("Add forward") }
-                }) {
-                    if (p.forwards.isEmpty()) {
-                        Text("No forwards. Add one to open a port on the phone or the server.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
-                    }
-                    p.forwards.forEach { f ->
-                        ForwardRow(
-                            f = f,
-                            server = p.host.ifBlank { "server" },
-                            onToggle = { on -> p = p.copy(forwards = p.forwards.map { if (it.id == f.id) it.copy(enabled = on) else it }) },
-                            onEdit = { editingForward = f },
-                            onDelete = { p = p.copy(forwards = p.forwards.filterNot { it.id == f.id }) },
-                        )
-                    }
-                }
-
                 SectionCard("Connection") {
                     SwitchRow("Start on boot", "Connect after the phone restarts", p.autoStart) { p = p.copy(autoStart = it) }
                     SwitchRow("Compression", "Can help on slow mobile links", p.compression) { p = p.copy(compression = it) }
@@ -271,20 +251,6 @@ fun EditorScreen(id: String?, onBack: () -> Unit, onDeleted: () -> Unit, onDetai
 
             Spacer(Modifier.height(24.dp))
         }
-    }
-
-    editingForward?.let { f ->
-        ForwardSheet(
-            initial = f,
-            server = p.host.ifBlank { "server" },
-            isNew = p.forwards.none { it.id == f.id },
-            onDismiss = { editingForward = null },
-            onSave = { nf ->
-                val exists = p.forwards.any { it.id == nf.id }
-                p = p.copy(forwards = if (exists) p.forwards.map { if (it.id == nf.id) nf else it } else p.forwards + nf)
-                editingForward = null
-            },
-        )
     }
 
     if (pasteOpen) {
@@ -451,37 +417,6 @@ private fun KeyCard(p: Profile, info: Result<KeyTools.KeyInfo>?, onCopyPublic: (
     }
 }
 
-@Composable
-private fun ForwardRow(f: Forward, server: String, onToggle: (Boolean) -> Unit, onEdit: () -> Unit, onDelete: () -> Unit) {
-    Column(
-        Modifier.fillMaxWidth().background(Fill.inset, RoundedCornerShape(Ds.radiusM)).padding(start = 12.dp, top = 4.dp, bottom = 10.dp, end = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            TypeTag(f)
-            Spacer(Modifier.width(8.dp))
-            Text(f.label().substringAfter(' ').removePrefix("phone ").removePrefix("server "), fontFamily = Mono, fontSize = Ds.textMono, modifier = Modifier.weight(1f))
-            IconAction(TnIcons.Edit, "Edit forward", onEdit, size = Ds.controlSmall)
-            IconAction(TnIcons.Trash, "Delete forward", onDelete, size = Ds.controlSmall)
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(f.explain(server), fontSize = Ds.textMeta, lineHeight = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-            Toggle(checked = f.enabled, onCheckedChange = onToggle, modifier = Modifier.padding(start = 8.dp, end = 8.dp))
-        }
-    }
-}
-
-@Composable
-fun TypeTag(f: Forward) {
-    val (label, strong) = when (f.type) {
-        app.tunely.data.ForwardType.REMOTE -> "REMOTE" to true
-        app.tunely.data.ForwardType.LOCAL -> "LOCAL" to false
-        app.tunely.data.ForwardType.REMOTE_SOCKS -> "SOCKS · SERVER" to true
-        app.tunely.data.ForwardType.DYNAMIC -> "SOCKS · PHONE" to false
-    }
-    Tag(label, if (strong) Tone.Solid else Tone.Accent)
-}
-
 /** The port of this connection's proxy on the phone. Blank: the shared ones, see [app.tunely.data.ProxyPorts]. */
 @Composable
 fun ProxyPortField(text: String, onChange: (String) -> Unit) {
@@ -489,7 +424,7 @@ fun ProxyPortField(text: String, onChange: (String) -> Unit) {
         text, { onChange(it.filter(Char::isDigit).take(5)) },
         label = { Text("Proxy port on this phone") },
         placeholder = { Text("The shared ones") },
-        supportingText = { Text("Other apps can use this connection at 127.0.0.1 on this port, as SOCKS5 or HTTP. Leave blank for the ports in Settings, which lead to the VPN") },
+        supportingText = { Text("Other apps can use this connection at 127.0.0.1 on this port, as SOCKS5 or HTTP. Leave blank for the ports of the main proxy, which lead to the VPN") },
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         modifier = Modifier.fillMaxWidth(),
@@ -509,43 +444,29 @@ private fun validate(p: Profile): String? {
     if (p.proxyPort != 0 && p.proxyPort !in 1024..65535) return "Proxy port must be between 1024 and 65535 (Advanced settings)"
     if (p.authType == AuthType.KEY && p.privateKey.isBlank()) return "Add a private key, or switch to password"
     if (p.authType == AuthType.PASSWORD && p.password.isEmpty()) return "Enter the password"
-    val dupes = p.forwards.filter { it.enabled }.groupBy { Triple(it.listensOnServer, it.bindHost, it.bindPort) }.filter { it.value.size > 1 }
-    if (dupes.isNotEmpty()) return FORWARD_CLASH
     return null
 }
-
-private const val FORWARD_CLASH = "Two forwards listen on the same port (Advanced settings)"
 
 /** What is set under Advanced settings, in a few words, so it shows while the section is folded. */
 private fun advancedSummary(p: Profile, keepAliveText: String): String {
     val parts = mutableListOf<String>()
     if (p.jumpIds.isNotEmpty()) parts += if (p.jumpIds.size == 1) "1 jump host" else "${p.jumpIds.size} jump hosts"
-    val on = p.forwards.count { it.enabled }
-    if (p.forwards.isNotEmpty()) {
-        val count = if (p.forwards.size == 1) "1 port forward" else "${p.forwards.size} port forwards"
-        parts += if (on < p.forwards.size) "$count ($on on)" else count
-    }
     if (!p.autoStart) parts += "no start on boot"
     if (p.proxyPort > 0) parts += "proxy port ${p.proxyPort}"
     if (p.compression) parts += "compression"
     if (keepAliveText.toIntOrNull() != 15) parts += "keepalive ${keepAliveText.ifBlank { "?" }} s"
-    return if (parts.isEmpty()) "Jump hosts, port forwards, keepalive" else parts.joinToString(" · ")
+    return if (parts.isEmpty()) "Jump hosts, keepalive" else parts.joinToString(" · ")
 }
 
-/** One-off connect, open all forwards, report, disconnect. */
+/** One-off connect, report, disconnect. */
 private fun runTest(p: Profile): String {
     val chain = p.jumpIds.mapNotNull { Store.profile(it) } + p
     val sb = StringBuilder()
     val session = TunnelSession(p, chain, Net.below(p)) { n -> sb.appendLine("✓ Connected to ${chain[n - 1].displayName}") }
     try {
         session.connect()
-        val fw = session.startForwards()
-        p.forwards.filter { it.enabled }.forEach { f ->
-            val st = fw[f.id]
-            sb.appendLine((if (st?.ok == true) "✓ " else "✗ ") + f.label() + if (st?.ok == false) "\n   ${st.message}" else "")
-        }
         sb.appendLine()
-        sb.append(if (fw.values.all { it.ok }) "All good." else "Connected, but some forwards failed. If this server's tunnel is already running, its ports are in use.")
+        sb.append("All good.")
     } catch (e: Exception) {
         sb.appendLine("✗ ${app.tunely.service.TunnelRunner.friendly(e)}")
     } finally {

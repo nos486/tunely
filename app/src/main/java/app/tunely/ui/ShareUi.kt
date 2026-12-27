@@ -25,6 +25,7 @@ import android.widget.Toast
 import app.tunely.data.Kind
 import app.tunely.data.Profile
 import app.tunely.data.ShareLinks
+import app.tunely.data.Store
 
 /**
  * Export one connection as a tunely:// link (the same format for every kind), to copy or share.
@@ -34,7 +35,7 @@ import app.tunely.data.ShareLinks
 fun ShareDialog(p: Profile, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
     val clipboard = LocalClipboardManager.current
-    val link = remember(p) { ShareLinks.encode(p) }
+    val link = remember(p) { ShareLinks.encode(Store.withPorts(p)) }
 
     fun copy(text: String, what: String) {
         clipboard.setText(AnnotatedString(text))

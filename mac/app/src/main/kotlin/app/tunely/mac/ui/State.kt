@@ -40,7 +40,7 @@ const val PROXY_ONLY = "Proxy only"
 
 /** [address] is where the proxy is, or empty when its ports could not be had. */
 private fun proxyText(address: String): String =
-    if (address.isEmpty()) "Another program has the ports of its proxy. Choose others in Settings." else "For programs that you point at $address. The firewall sends all of them through it."
+    if (address.isEmpty()) "Another program has the ports of its proxy. Choose others on the Proxy page." else "For programs that you point at $address. The firewall sends all of them through it."
 
 /** [p] null is a Mac without a VPN. */
 @Composable

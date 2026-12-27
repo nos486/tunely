@@ -49,10 +49,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.tunely.Attention
 import app.tunely.data.Kind
+import app.tunely.data.PortTunnel
 import app.tunely.data.RouteProfile
 import app.tunely.data.SiteRules
 import app.tunely.data.Store
 import app.tunely.service.NewApps
+import app.tunely.service.Phase
+import app.tunely.service.PortTunnels
 import app.tunely.service.SpeedMeter
 import app.tunely.service.SubscriptionUpdater
 import app.tunely.service.TunnelHub
@@ -97,10 +100,10 @@ class MainActivity : ComponentActivity() {
 enum class Tab(val title: String, val icon: ImageVector) {
     HOME("Home", TnIcons.Home),
     VPN("VPN", TnIcons.Servers),
+    PROXY("Proxy", TnIcons.Proxy),
     FIREWALL("Firewall", TnIcons.Shield),
     DNS("DNS", TnIcons.Globe),
     REPORTS("Reports", TnIcons.Chart),
-    SETTINGS("Settings", TnIcons.Settings),
 }
 
 /** Pages that open over the tabs. */
@@ -109,6 +112,11 @@ sealed interface Screen {
     data class Edit(val id: String?, val kind: Kind = Kind.SSH, val socks: Boolean = false) : Screen
     data class Detail(val id: String) : Screen
     data object Logs : Screen
+    data object Settings : Screen
+    /** The ports of the main proxy. */
+    data object MainProxy : Screen
+    /** A port or reverse tunnel, saved or new. */
+    data class Port(val tunnel: PortTunnel) : Screen
     /** The DNS server, from another page. */
     data object Dns : Screen
     /** Pick the apps of [target]: a connection's id, AppRoutes.DIRECT, AppRoutes.BLOCK, SiteRules.VPN, or what targetOf gives for a network. With [make], for this new profile. */
@@ -183,16 +191,18 @@ fun AppRoot(start: Tab = Tab.HOME) {
                 when (tab) {
                     Tab.HOME -> HomeScreen(
                         onDetails = { go(Screen.Detail(it)) }, onApp = { app = it }, onPickApps = { go(Screen.PickApps(it)) }, onSites = { go(Screen.Sites(it)) },
-                        onConnections = { show(Tab.VPN) }, onApps = { show(Tab.REPORTS) }, onSettings = { show(Tab.SETTINGS) }, onLogs = { go(Screen.Logs) }, onProfile = onProfile,
+                        onConnections = { show(Tab.VPN) }, onApps = { show(Tab.REPORTS) }, onSettings = { go(Screen.Settings) }, onLogs = { go(Screen.Logs) }, onProfile = onProfile,
                         onFirewall = {
                             part = FirewallPart.OVERVIEW
                             show(Tab.FIREWALL)
                         },
+                        onProxy = { show(Tab.PROXY) },
                     )
                     Tab.VPN -> ConnectionsScreen(
                         onDetails = { go(Screen.Detail(it)) }, onAdd = { go(Screen.Edit(null, it)) }, onAddSocks = { go(Screen.Edit(null, Kind.XRAY, socks = true)) },
                         onSubscription = { go(Screen.Subscription(it)) }, onAddSubscription = { addingSub = true }, onKeyhan = { go(Screen.Keyhan) },
                     )
+                    Tab.PROXY -> ProxyScreen(onMain = { go(Screen.MainProxy) }, onOpen = { go(Screen.Port(it)) }, onAddServer = { go(Screen.Edit(null, Kind.SSH)) })
                     Tab.FIREWALL -> FirewallScreen(
                         part, { part = it },
                         FirewallLinks(
@@ -204,7 +214,6 @@ fun AppRoot(start: Tab = Tab.HOME) {
                     )
                     Tab.DNS -> DnsTab(dnsPart) { dnsPart = it }
                     Tab.REPORTS -> ReportsScreen(onApp = { app = it }, onLogs = { go(Screen.Logs) })
-                    Tab.SETTINGS -> SettingsScreen(onKeyhan = { go(Screen.Keyhan) })
                 }
             }
         }
@@ -251,11 +260,14 @@ private fun Page(s: Screen, stack: MutableList<Screen>, go: (Screen) -> Unit, ba
                 else -> EditorScreen(id = s.id, onBack = back, onDeleted = onDeleted, onDetails = onDetails, onOpenDns = onOpenDns, onApps = onApps)
             }
         }
-        is Screen.Detail -> DetailScreen(id = s.id, onBack = back, onUsage = { show(Tab.REPORTS) }, onEdit = {
+        is Screen.Detail -> DetailScreen(id = s.id, onBack = back, onProxy = { show(Tab.PROXY) }, onUsage = { show(Tab.REPORTS) }, onEdit = {
             val editor = if (Store.profile(s.id)?.isKeyhan == true) Screen.Keyhan else Screen.Edit(s.id)
             if (before() == editor) back() else go(editor)
         })
         Screen.Logs -> LogsScreen(onBack = back)
+        Screen.Settings -> SettingsScreen(onBack = back, onKeyhan = { go(Screen.Keyhan) })
+        Screen.MainProxy -> MainProxyScreen(onBack = back)
+        is Screen.Port -> PortScreen(s.tunnel, onBack = back)
         Screen.Dns -> DnsPage(onBack = back)
         is Screen.PickApps -> PickAppsScreen(
             target = s.target, make = s.make,
@@ -340,7 +352,9 @@ fun HostKeyAlertHost() {
                 onClick = {
                     Store.putKnownHost(alert.keyId, alert.newKeyBase64)
                     TunnelHub.dismissHostKey(alert)
-                    TunnelService.send(ctx, TunnelService.ACTION_START, alert.profileId)
+                    // It may be one of the ports that was stopped, and not the connection itself.
+                    if (TunnelHub.get(alert.profileId)?.phase == Phase.ERROR) TunnelService.send(ctx, TunnelService.ACTION_START, alert.profileId)
+                    PortTunnels.retry(alert.profileId)
                 },
             ) { Text("Accept new key") }
         },

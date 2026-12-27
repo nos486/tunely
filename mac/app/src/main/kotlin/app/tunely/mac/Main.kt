@@ -27,6 +27,7 @@ import app.tunely.mac.ui.runnable
 import app.tunely.mac.ui.vpnEntry
 import app.tunely.service.Phase
 import app.tunely.service.TunnelHub
+import app.tunely.ui.tunnelsLine
 import app.tunely.ssh.JschSetup
 import java.awt.Dimension
 import java.io.File
@@ -63,6 +64,7 @@ fun main(args: Array<String>) {
     app.tunely.geo.AdBlock.init()
     Usage.init()
 
+    Store.bootTunnels()
     val tunnels = Tunnels(host)
     // Also when macOS shuts down or logs out.
     Runtime.getRuntime().addShutdownHook(Thread {
@@ -100,6 +102,7 @@ fun main(args: Array<String>) {
                     },
                     enabled = false,
                 ) {}
+                tunnelsLine(vault, status).takeIf { it.isNotEmpty() }?.let { Item(it, enabled = false) {} }
                 if (vault.running.isNotEmpty()) Item("Disconnect") { tunnels.stopAll() }
                 else if (vault.hasLast) Item("Connect again") { tunnels.resume() }
                 val others = vault.shownProfiles.filter { it.id !in vault.running && runnable(it, host) }.take(25)

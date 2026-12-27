@@ -5,6 +5,8 @@ import app.tunely.data.LogBus
 import app.tunely.data.Net
 import app.tunely.data.Profile
 import app.tunely.data.Store
+import app.tunely.service.TunnelHub
+import app.tunely.vpn.Socks5Client
 import com.jcraft.jsch.ChannelDirectTCPIP
 import com.jcraft.jsch.ChannelForwardedTCPIP
 import com.jcraft.jsch.ForwardedTCPIPDaemon
@@ -211,6 +213,7 @@ class ReverseSocksDaemon : ForwardedTCPIPDaemon {
     private var input: InputStream? = null
     private var output: OutputStream? = null
     private var profileId: String? = null
+    private var viaVpn = false
 
     override fun setChannel(channel: ChannelForwardedTCPIP?, `in`: InputStream?, out: OutputStream?) {
         this.channel = channel
@@ -220,6 +223,14 @@ class ReverseSocksDaemon : ForwardedTCPIPDaemon {
 
     override fun setArg(arg: Array<out Any>?) {
         profileId = arg?.firstOrNull() as? String
+        viaVpn = arg?.getOrNull(1) == true
+    }
+
+    /** Never around it. */
+    private fun throughVpn(req: Socks5.Request): Socket {
+        val port = TunnelHub.vpnPort()
+        if (port == 0) throw IOException("The VPN is off")
+        return Socks5Client.connect(port, req.host, req.port, 20_000).apply { soTimeout = 0 }
     }
 
     override fun run() {
@@ -229,7 +240,7 @@ class ReverseSocksDaemon : ForwardedTCPIPDaemon {
         try {
             val req = Socks5.handshake(ins, out) ?: return
             val s = try {
-                Net.connect(req.host, req.port, 10_000).also { sock = it }
+                (if (viaVpn) throughVpn(req) else Net.connect(req.host, req.port, 10_000)).also { sock = it }
             } catch (e: IOException) {
                 Socks5.reply(out, 5)
                 LogBus.w(Store.profile(profileId), "Reverse SOCKS: ${req.host}:${req.port} unreachable")
@@ -238,11 +249,14 @@ class ReverseSocksDaemon : ForwardedTCPIPDaemon {
             Socks5.replySuccess(out)
             val back = thread(isDaemon = true) {
                 Socks5.pump(s.getInputStream(), out)
-                try { channel?.disconnect() } catch (_: Exception) {}
+                // Not the channel: what was just written still waits in it, and would be lost.
+                try { out.close() } catch (_: IOException) {}
             }
             Socks5.pump(ins, s.getOutputStream())
             try { s.shutdownOutput() } catch (_: IOException) {}
             back.join(60_000)
+            // Both sides are done, so the server closes it by itself once it has everything.
+            for (i in 1..100) if (back.isAlive || channel?.isClosed != false) break else Thread.sleep(50)
         } catch (_: Exception) {
         } finally {
             try { sock?.close() } catch (_: IOException) {}

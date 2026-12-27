@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -14,11 +13,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.tunely.data.AuthType
-import app.tunely.data.Forward
-import app.tunely.data.ForwardType
 import app.tunely.data.Profile
 import app.tunely.data.Store
 import app.tunely.mac.Os
@@ -79,14 +75,12 @@ fun Editor(saved: Profile, actions: Actions, onClose: () -> Unit) {
         }
         val number = port.trim().toIntOrNull()?.takeIf { it in 1..65535 }
         val alive = keepAlive.trim().toIntOrNull()?.takeIf { it in 1..600 }
-        val twice = p.forwards.filter { it.enabled }.groupBy { Triple(it.listensOnServer, it.bindHost, it.bindPort) }.any { it.value.size > 1 }
         problem = when {
             p.host.isBlank() -> "Enter the server's address"
             number == null -> "The port is a number from 1 to 65535"
             p.username.isBlank() -> "Enter the username"
             p.authType == AuthType.KEY && p.privateKey.isBlank() -> "Add a private key, or choose Password"
             alive == null -> "Keepalive is a number of seconds from 1 to 600"
-            twice -> "Two port forwards listen on the same port"
             else -> problem
         }
         if (problem.isNotEmpty()) return null
@@ -104,13 +98,12 @@ fun Editor(saved: Profile, actions: Actions, onClose: () -> Unit) {
         Caption("More")
         if (p.isSsh) {
             JumpHosts(p) { p = it }
-            Forwards(p) { p = it }
         }
         Rows(
             *listOfNotNull<@Composable () -> Unit>(
                 {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Field("Port of its proxy on this ${Os.DEVICE}", proxyPort, { proxyPort = it }, Modifier.weight(1f), hint = "The ones in Settings")
+                        Field("Port of its proxy on this ${Os.DEVICE}", proxyPort, { proxyPort = it }, Modifier.weight(1f), hint = "The main proxy's")
                         if (p.isSsh) Field("Keepalive, in seconds", keepAlive, { keepAlive = it }, Modifier.weight(1f))
                     }
                 },
@@ -222,97 +215,5 @@ private fun JumpHosts(p: Profile, onChange: (Profile) -> Unit) {
                 IconAction(TnIcons.Close, "Remove") { onChange(p.copy(jumpIds = p.jumpIds - h.id)) }
             }
         }
-    }
-}
-
-private val ForwardType.title: String
-    get() = when (this) {
-        ForwardType.LOCAL -> "This ${Os.DEVICE} to the server's side"
-        ForwardType.REMOTE -> "The server to this ${Os.DEVICE}'s side"
-        ForwardType.DYNAMIC -> "SOCKS5 proxy on this ${Os.DEVICE}"
-        ForwardType.REMOTE_SOCKS -> "SOCKS5 proxy on the server"
-    }
-
-private val ForwardType.about: String
-    get() = when (this) {
-        ForwardType.LOCAL -> "A port here reaches something the server sees (ssh -L)"
-        ForwardType.REMOTE -> "A port on the server reaches something this ${Os.DEVICE} sees (ssh -R)"
-        ForwardType.DYNAMIC -> "Programs here come out at the server (ssh -D)"
-        ForwardType.REMOTE_SOCKS -> "Programs on the server come out at this ${Os.DEVICE} (ssh -R)"
-    }
-
-fun forwardTitle(f: Forward): String {
-    val at = "${if (f.listensOnServer) "Server" else "This ${Os.DEVICE}"} ${f.bindHost}:${f.bindPort}"
-    return if (f.hasTarget) "$at  →  ${f.targetHost}:${f.targetPort}" else "$at  (SOCKS5)"
-}
-
-@Composable
-private fun Forwards(p: Profile, onChange: (Profile) -> Unit) {
-    var editing by remember { mutableStateOf<Forward?>(null) }
-    Panel {
-        Setting("Port forwards", if (p.forwards.isEmpty()) "Open a port on this ${Os.DEVICE} or on the server" else "") {
-            Action("Add", icon = TnIcons.Plus) { editing = Forward(type = ForwardType.LOCAL, bindHost = "127.0.0.1") }
-        }
-        p.forwards.forEach { f ->
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Column(Modifier.weight(1f)) {
-                    Text(forwardTitle(f))
-                    Note(f.type.about)
-                }
-                Switch(f.enabled) { on -> onChange(p.copy(forwards = p.forwards.map { if (it.id == f.id) it.copy(enabled = on) else it })) }
-                IconAction(TnIcons.Edit, "Edit") { editing = f }
-                IconAction(TnIcons.Trash, "Remove") { onChange(p.copy(forwards = p.forwards.filterNot { it.id == f.id })) }
-            }
-        }
-    }
-    editing?.let { f ->
-        ForwardSheet(f, { editing = null }) { done ->
-            editing = null
-            onChange(p.copy(forwards = if (p.forwards.any { it.id == done.id }) p.forwards.map { if (it.id == done.id) done else it } else p.forwards + done))
-        }
-    }
-}
-
-@Composable
-private fun ForwardSheet(first: Forward, onClose: () -> Unit, onSave: (Forward) -> Unit) {
-    var f by remember { mutableStateOf(first) }
-    var bindPort by remember { mutableStateOf(first.bindPort.toString()) }
-    var targetPort by remember { mutableStateOf(first.targetPort.toString()) }
-    var problem by remember { mutableStateOf("") }
-    fun pick(t: ForwardType) {
-        val socks = t == ForwardType.DYNAMIC || t == ForwardType.REMOTE_SOCKS
-        f = f.copy(type = t, bindHost = if (t == ForwardType.REMOTE) "0.0.0.0" else "127.0.0.1")
-        if (socks && bindPort == "8080") bindPort = "1080" else if (!socks && bindPort == "1080") bindPort = "8080"
-    }
-    Sheet("Port forward", onClose, {
-        Action("Cancel", onClick = onClose)
-        Action("Done", strong = true) {
-            val b = bindPort.trim().toIntOrNull()?.takeIf { it in 1..65535 }
-            val t = targetPort.trim().toIntOrNull()?.takeIf { it in 1..65535 }
-            problem = when {
-                f.bindHost.isBlank() -> "Enter the address to listen on"
-                b == null || f.hasTarget && t == null -> "Ports are numbers from 1 to 65535"
-                f.hasTarget && f.targetHost.isBlank() -> "Enter where to send traffic"
-                else -> ""
-            }
-            if (problem.isEmpty()) onSave(f.copy(bindHost = f.bindHost.trim(), bindPort = b!!, targetHost = f.targetHost.trim(), targetPort = t ?: f.targetPort))
-        }
-    }) {
-        listOf(ForwardType.LOCAL, ForwardType.REMOTE, ForwardType.DYNAMIC, ForwardType.REMOTE_SOCKS).forEach { t -> Option(t.title, t.about, f.type == t) { pick(t) } }
-        Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Field(if (f.listensOnServer) "Listen on the server at" else "Listen on this ${Os.DEVICE} at", f.bindHost, { f = f.copy(bindHost = it) }, Modifier.weight(2f))
-            Field("Port", bindPort, { bindPort = it }, Modifier.weight(1f))
-        }
-        if (f.hasTarget) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Field(if (f.listensOnServer) "Send to, as this ${Os.DEVICE} sees it" else "Send to, as the server sees it", f.targetHost, { f = f.copy(targetHost = it) }, Modifier.weight(2f))
-            Field("Port", targetPort, { targetPort = it }, Modifier.weight(1f))
-        }
-        val open = f.bindHost.trim() in listOf("0.0.0.0", "::", "*")
-        when {
-            open && f.type == ForwardType.REMOTE -> Note("It can be reached from outside the server only if sshd has GatewayPorts set to yes or clientspecified.", Status.Warn)
-            open && f.type == ForwardType.REMOTE_SOCKS -> Note("This opens the proxy to the internet with no password. Use 127.0.0.1 unless a firewall protects the port.", Status.Warn)
-            open -> Note("Other devices on your network can use this port, with no password.", Status.Warn)
-        }
-        if (problem.isNotEmpty()) Note(problem, Status.Bad)
     }
 }

@@ -17,7 +17,7 @@ const val PROXY_ONLY = "Proxy only"
 
 /** [address] is where the proxy is, or empty when its ports could not be had. */
 private fun proxyText(address: String): String =
-    if (address.isEmpty()) "Another app has the ports of its proxy. Choose others in the settings." else "For apps that you point at $address. The firewall sends all of them through it."
+    if (address.isEmpty()) "Another app has the ports of its proxy. Choose others on the Proxy page." else "For apps that you point at $address. The firewall sends all of them through it."
 
 /** The state of the whole chain: it is only as good as its worst connection. [taken] are ports that the proxy could not have. */
 fun stateOf(vault: Vault, statuses: Map<String, TunnelStatus>, vpn: VpnState, now: Long, taken: Set<Int> = emptySet()): StateView {

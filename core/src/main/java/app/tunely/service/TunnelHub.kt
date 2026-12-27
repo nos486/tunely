@@ -1,5 +1,6 @@
 package app.tunely.service
 
+import app.tunely.data.Store
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -54,6 +55,9 @@ object TunnelHub {
     }
 
     fun get(id: String): TunnelStatus? = _status.value[id]
+
+    /** The port of the proxy of the connection that is the VPN, or 0 while there is none. */
+    fun vpnPort(): Int = Store.vault.value.chain.lastOrNull()?.let { get(it.id) }?.proxyPort ?: 0
 
     fun reportHostKeyChange(alert: HostKeyAlert) {
         _hostKeyAlerts.update { list -> if (list.any { it.keyId == alert.keyId }) list else list + alert }

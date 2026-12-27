@@ -21,7 +21,10 @@ import app.tunely.xray.XrayEngine
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import java.net.Inet4Address
 import java.net.InetSocketAddress
+import java.net.InterfaceAddress
+import java.net.NetworkInterface
 import java.net.Socket
 import java.util.Optional
 import java.util.concurrent.ArrayBlockingQueue
@@ -82,6 +85,17 @@ class AndroidHost(private val ctx: Context) : Host {
         return apps.all { vault.mayUseProxy(it, Net.current) }
     }
 
+    /** Only the networks that this phone makes for others. The Wi-Fi it is a guest in is not one: strangers may be on that. */
+    @Suppress("DEPRECATION")
+    override fun sharedAddresses(): List<InterfaceAddress> {
+        // Names differ from phone to phone, and a hotspot can have the one that Wi-Fi has at other times.
+        val used = connectivity.allNetworks.filter { connectivity.getNetworkCapabilities(it)?.hasCapability(LOCAL_NETWORK) != true }
+            .mapNotNull { connectivity.getLinkProperties(it)?.interfaceName }.toSet()
+        return NetworkInterface.getNetworkInterfaces().asSequence()
+            .filter { it.isUp && !it.isLoopback && !it.isPointToPoint && it.name !in used && HOTSPOT.containsMatchIn(it.name) }
+            .flatMap { it.interfaceAddresses }.filter { it.address is Inet4Address && it.address.isSiteLocalAddress }.toList()
+    }
+
     /** Tunely itself is never in its own VPN, so for it the default network is the real one. */
     override fun systemDns(query: ByteArray): ByteArray? {
         val done = ArrayBlockingQueue<Result<ByteArray>>(1)
@@ -101,6 +115,10 @@ class AndroidHost(private val ctx: Context) : Host {
     }
 
     private companion object {
+        /** Newer versions of Android list a hotspot among the networks, with this. */
+        const val LOCAL_NETWORK = 36
+        /** Wi-Fi hotspots, and sharing over USB, Bluetooth and a cable. */
+        val HOTSPOT = Regex("^(ap|swlan|softap|wlan|wigig|rndis|usb|ncm|bt-pan|bnep|eth)")
         const val ANSWER_MINUTES = 5L
         const val DNS_SECONDS = 10L
     }

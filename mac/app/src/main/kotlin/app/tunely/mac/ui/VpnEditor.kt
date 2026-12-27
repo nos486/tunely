@@ -135,7 +135,7 @@ fun VpnEditor(saved: Profile, actions: Actions, onClose: () -> Unit) {
         Caption("More")
         Panel {
             Field("Name", p.name, { p = p.copy(name = it) }, Modifier.fillMaxWidth(), hint = "Optional")
-            Field("Port of its proxy on this ${Os.DEVICE}", proxyPort, { proxyPort = it }, Modifier.fillMaxWidth(), hint = "The ones in Settings")
+            Field("Port of its proxy on this ${Os.DEVICE}", proxyPort, { proxyPort = it }, Modifier.fillMaxWidth(), hint = "The main proxy's")
         }
         OwnDnsPanel(ownDns)
     }

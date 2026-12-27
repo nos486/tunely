@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.tunely.Attention
 import app.tunely.data.ChainEntry
+import app.tunely.data.PortTunnel
 import app.tunely.data.Profile
 import app.tunely.data.RouteProfile
 import app.tunely.data.Store
@@ -52,7 +53,11 @@ import app.tunely.mac.Updates
 import app.tunely.service.TunnelHub
 import app.tunely.ui.KeepFlags
 import app.tunely.ui.DnsPart
+import app.tunely.ui.PortMood
 import app.tunely.ui.TnIcons
+import app.tunely.ui.proxyLine
+import app.tunely.ui.tunnelsMood
+import app.tunely.vpn.SharedProxy
 import app.tunely.ui.Speed
 import app.tunely.ui.Traffic
 import kotlinx.coroutines.delay
@@ -65,6 +70,7 @@ import java.awt.datatransfer.StringSelection
 enum class Page(val title: String, val icon: ImageVector) {
     HOME("Home", TnIcons.Home),
     VPN("VPN", TnIcons.Servers),
+    PROXY("Proxy", TnIcons.Proxy),
     FIREWALL("Firewall", TnIcons.Shield),
     DNS("DNS", TnIcons.Globe),
     REPORTS("Reports", TnIcons.Chart),
@@ -82,6 +88,10 @@ sealed interface Over {
     /** The servers of a V2Ray subscription. */
     data class Servers(val id: String) : Over
     data object Log : Over
+    /** The ports of the main proxy. */
+    data object MainProxy : Over
+    /** A port or reverse tunnel, saved or new. */
+    data class Port(val tunnel: PortTunnel) : Over
     /** What one app connects to. */
     data class Requests(val app: String) : Over
 }
@@ -192,7 +202,8 @@ class Actions(val tunnels: Tunnels, first: Over? = null, page: Page = Page.HOME,
     fun delete(p: Profile) = confirm(
         "Delete ${p.displayName}?",
         "It stops, and its settings, password and keys are removed from this ${Os.DEVICE}." +
-            if (p.id in Store.vault.value.ruleConnections) " Rules for sites that use it are removed, and lists of your own that use it are switched off." else "",
+            (if (p.id in Store.vault.value.ruleConnections) " Rules for sites that use it are removed, and lists of your own that use it are switched off." else "") +
+            if (Store.vault.value.tunnels.any { it.server == p.id }) " The ports and reverse tunnels of this server are removed too." else "",
         "Delete",
     ) {
         tunnels.stop(p.id)
@@ -248,10 +259,13 @@ fun App(host: MacHost, tunnels: Tunnels, problem: String? = null, first: Page = 
                         is Over.OwnList -> OwnListPage(o.id, actions)
                         is Over.Servers -> ServersPage(o.id, actions)
                         Over.Log -> LogPage(actions)
+                        Over.MainProxy -> MainProxyPage(actions)
+                        is Over.Port -> PortPage(o.tunnel, actions)
                         is Over.Requests -> RequestsPage(o.app, host, actions)
                         null -> when (page) {
                             Page.HOME -> HomePage(host, actions)
                             Page.VPN -> ConnectionsPage(host, actions)
+                            Page.PROXY -> ProxyPage(actions)
                             Page.FIREWALL -> FirewallPage(host, actions)
                             Page.DNS -> DnsPage(host, actions)
                             Page.REPORTS -> ReportsPage(actions, span)
@@ -297,8 +311,9 @@ private fun Sidebar(page: Page, host: MacHost, actions: Actions, onGo: (Page) ->
             Text("Tunely", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
         }
         ProfileMenu(actions)
-        Column(Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) { Page.entries.forEach { SideItem(it, it == page) { onGo(it) } } }
+        Column(Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) { (Page.entries - Page.SETTINGS).forEach { SideItem(it, it == page) { onGo(it) } } }
         Spacer(Modifier.weight(1f))
+        Box(Modifier.padding(bottom = 8.dp)) { SideItem(Page.SETTINGS, page == Page.SETTINGS) { onGo(Page.SETTINGS) } }
         val top = vault.vpnEntry?.let { Store.profile(it.id) }
         val state = stateOf(top, vault, statuses, route)
         val more = vault.proxies.size
@@ -307,6 +322,13 @@ private fun Sidebar(page: Page, host: MacHost, actions: Actions, onGo: (Page) ->
             Doing(state.color, state.short, top?.displayName ?: if (more > 0) "$more ${if (more == 1) "proxy" else "proxies"} running" else "The VPN is off") { onGo(Page.HOME) }
             Line()
             Doing(wall.color, "Firewall", wall.short) { onGo(Page.FIREWALL) }
+            val shared by SharedProxy.state.collectAsState()
+            val ports = proxyLine(vault, statuses, shared, "local network")
+            if (ports.isNotEmpty()) {
+                val mood = tunnelsMood(vault, statuses)
+                Line()
+                Doing(portColor(if (mood == PortMood.OFF && shared.devices > 0) PortMood.UP else mood), "Proxy", ports) { onGo(Page.PROXY) }
+            }
         }
     }
 }

@@ -223,6 +223,7 @@ private fun lookOf(lane: Lane, statuses: Map<String, TunnelStatus>, on: Boolean,
     return when (lane.kind) {
         LaneKind.DIRECT -> LaneLook(Palette.good(dark), flows = lane.who != NOTHING, closed = false, TnIcons.Globe, rate)
         LaneKind.BLOCKED -> LaneLook(Palette.bad(dark), flows = false, closed = true, TnIcons.Close)
+        LaneKind.SHARED -> LaneLook(accent, flows = true, closed = false, TnIcons.Wifi, rate)
         LaneKind.PROXY -> LaneLook(accent, flows = up, closed = false, null, rate)
         else -> LaneLook(accent, flows = (on || !lane.open) && up && lane.who != NOTHING, closed = false, null, rate)
     }

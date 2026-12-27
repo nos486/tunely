@@ -67,8 +67,8 @@ internal fun OrderCard(host: MacHost, actions: Actions) {
         Column {
             Row(Modifier.padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Column(Modifier.weight(1f)) {
-                    Heading("Order")
-                    Note(if (draft == null) "This ${Os.DEVICE}'s traffic goes through these from top to bottom" else "Not in use yet: they have to connect again")
+                    Heading("VPN through VPN")
+                    Note(if (draft != null) "Not in use yet: they have to connect again" else if (entries.size > 1) "This ${Os.DEVICE}'s traffic goes through these from top to bottom" else "One connection now. Another one can go in between")
                 }
                 if (draft != null) {
                     Action("Undo") { draft = null }
@@ -80,7 +80,7 @@ internal fun OrderCard(host: MacHost, actions: Actions) {
                 if (more.isNotEmpty() && entries.none { profile(it.id)?.isKeyhan == true }) MenuOf({
                     // Before the last one, which is where the traffic comes out: that stays as it was.
                     more.map { p -> MenuChoice(p.displayName, kindName(p)) { change(entries.dropLast(1) + ChainEntry(p.id) + entries.takeLast(1)) } }
-                }) { open -> Action("Add", icon = TnIcons.Plus, onClick = open) }
+                }) { open -> Action("Put another VPN in between", icon = TnIcons.Plus, onClick = open) }
             }
             Stop(TnIcons.Laptop, "This ${Os.DEVICE}")
             Reorderable(entries, { it.id }, { e -> profile(e.id)?.displayName.orEmpty() }, { change(it) }, 30.dp) { i, e, handle ->

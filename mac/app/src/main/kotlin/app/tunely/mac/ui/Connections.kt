@@ -234,7 +234,7 @@ fun choices(p: Profile, host: MacHost, actions: Actions, runs: Boolean, details:
             actions.save { Store.upsert(p.copy(id = newId(), name = "${p.displayName} copy", active = false, proxyPort = 0, subId = "")) }
         },
         if (p.isKeyhan) null else MenuChoice("Copy Tunely link", "Has the password or key in it", TnIcons.Export) {
-            actions.copy(ShareLinks.encode(p), "Copied. Send it only to people you trust: the password or key is in it")
+            actions.copy(ShareLinks.encode(Store.withPorts(p)), "Copied. Send it only to people you trust: the password or key is in it")
         },
         if (p.isXray) MenuChoice(if (p.isSocks) "Copy proxy link" else "Copy V2Ray link", if (p.isSocks) "For other programs, with its password" else "For other V2Ray programs", TnIcons.Export) { actions.copy(p.xrayLink) } else null,
     ) + null + MenuChoice("Delete", icon = TnIcons.Trash, color = androidx.compose.ui.graphics.Color(0xFFEF4444)) { actions.delete(p) }

@@ -41,11 +41,14 @@ import app.tunely.data.AdList
 import app.tunely.data.AppRoutes
 import app.tunely.data.ChainEntry
 import app.tunely.data.Filter
+import app.tunely.data.Forward
+import app.tunely.data.ForwardType
 import app.tunely.data.ExitIp
 import app.tunely.data.Kind
 import app.tunely.data.NetPin
 import app.tunely.data.OnNewApp
 import app.tunely.data.OwnRule
+import app.tunely.data.PortTunnel
 import app.tunely.data.Profile
 import app.tunely.data.ProxyPorts
 import app.tunely.data.SiteRules
@@ -58,6 +61,7 @@ import app.tunely.geo.AdBlock
 import app.tunely.geo.GeoRules
 import app.tunely.geo.NameSet
 import app.tunely.service.DayUse
+import app.tunely.service.ForwardStatus
 import app.tunely.service.NewApps
 import app.tunely.service.Phase
 import app.tunely.service.SpeedMeter
@@ -69,6 +73,7 @@ import app.tunely.ui.netProblem
 import app.tunely.ui.Traffic
 import app.tunely.vpn.AppMeter
 import app.tunely.vpn.Requests
+import app.tunely.vpn.SharedProxy
 import app.tunely.vpn.VpnBridge
 import app.tunely.vpn.VpnState
 import java.io.File
@@ -296,7 +301,7 @@ class ScreensTest {
             Store.setTheme(mode)
             tab("Home")
             shoot("home-$look")
-            for (name in listOf("VPN", "Firewall", "DNS", "Reports", "Settings")) {
+            for (name in listOf("VPN", "Proxy", "Firewall", "DNS", "Reports")) {
                 tab(name)
                 shoot("${name.lowercase()}-$look")
             }
@@ -304,6 +309,10 @@ class ScreensTest {
                 firewall(part)
                 shoot("firewall-${part.lowercase()}-$look")
             }
+            tab("Home")
+            tap("Settings")
+            shoot("settings-$look")
+            tap("Back")
         }
         firewall("Apps")
         scrollTo("Installed apps")
@@ -321,7 +330,9 @@ class ScreensTest {
         tab("VPN")
         scrollTo("Subscriptions")
         shoot("connections-end")
-        tap("Add")
+        // The one at the top. Subscriptions have an "Add" of their own.
+        compose.onNode(hasContentDescription("Add") and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
+        settle()
         shoot("connections-add")
     }
 
@@ -343,7 +354,7 @@ class ScreensTest {
         fill()
         open()
         tab("VPN")
-        // The one at the top. The order of the connections has an "Add" of its own.
+        // The one at the top. Subscriptions have an "Add" of their own.
         compose.onNode(hasContentDescription("Add") and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
         settle()
         tap("SOCKS5 proxy", sheet = true)
@@ -762,9 +773,10 @@ class ScreensTest {
         shoot("home-proxy-only")
         tap("Firewall rules")
         shoot("firewall-off")
-        tab("Settings")
-        scrollTo("Proxy")
-        shoot("settings-proxy")
+        tab("Proxy")
+        tap("Main proxy")
+        shoot("proxy-main")
+        tap("Back")
         tab("VPN")
         tap("Frankfurt")
         compose.onAllNodes(hasText("127.0.0.1:1080 or :8080", substring = true)).onFirst().assertExists()
@@ -772,6 +784,57 @@ class ScreensTest {
         Store.setProxyPorts(ProxyPorts(2080, 2081))
         settle()
         compose.onAllNodes(hasText("127.0.0.1:2080 or :2081", substring = true)).onFirst().assertExists()
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    @Test fun reverseTunnelsRunBesideTheVpn() {
+        ShadowVpnService.setPrepareResult(null)
+        fill()
+        connect()
+        val home = Profile(kind = Kind.SSH, name = "Home server", host = "home.example.com", username = "me")
+        Store.upsert(home)
+        val now = System.currentTimeMillis()
+        fun up(t: PortTunnel, ago: Long) = TunnelHub.update(t.key) { TunnelStatus(Phase.CONNECTED, since = now - ago, forwards = mapOf(t.forward.id to ForwardStatus(true, ""))) }
+        val port = PortTunnel("port", ssh.id, Forward("port", ForwardType.REMOTE, "0.0.0.0", 8080), on = true)
+        val proxy = PortTunnel("proxy", home.id, Forward("proxy", ForwardType.REMOTE_SOCKS, "127.0.0.1", 1080), on = true)
+        val database = PortTunnel("db", ssh.id, Forward("db", ForwardType.LOCAL, "127.0.0.1", 5432, "10.0.0.8", 5432), on = true, name = "Company database")
+        listOf(port, proxy, database).forEach(Store::putTunnel)
+        up(port, 12 * 86_400_000L)
+        up(proxy, 3 * 3_600_000L)
+        up(database, 300_000L)
+        Store.setShareProxy(true)
+        (field(SharedProxy, "_state") as MutableStateFlow<SharedProxy.State>).value = SharedProxy.State(listOf("192.168.43.1"), 2)
+        open()
+        compose.onAllNodes(hasText("2 reverse tunnels up, 2 devices on the hotspot", substring = true)).onFirst().assertExists()
+        compose.onAllNodesWithText("Hotspot").onFirst().assertExists()
+        shoot("home-proxy")
+        tab("Proxy")
+        compose.onAllNodesWithText("Up for 12 days").onFirst().assertExists()
+        compose.onAllNodesWithText("192.168.43.1 : 8080").onFirst().assertExists()
+        shoot("proxy")
+        tap("Add")
+        shoot("proxy-add")
+        tap("Reverse tunnel", sheet = true)
+        // There are two servers, so which one is not clear.
+        tap("Save")
+        compose.onAllNodesWithText("Choose an SSH server").onFirst().assertExists()
+        tap("Choose an SSH server")
+        tap("Home server", sheet = true)
+        shoot("proxy-new")
+        tap("A proxy")
+        tap("Save")
+        compose.onAllNodes(hasText("already uses port 1080", substring = true)).onFirst().assertExists()
+        tap("A port")
+        tap("Save")
+        val made = Store.vault.value.tunnels.last()
+        assertEquals(listOf(home.id, "127.0.0.1", 8080, 8080, true, true), listOf(made.server, made.forward.bindHost, made.forward.bindPort, made.forward.targetPort, made.on, made.always))
+        // Stopping the VPN is not their business.
+        Store.clearChain()
+        assertEquals(4, Store.vault.value.wantedTunnels.size)
+        settle()
+        compose.onAllNodesWithText("Off until the VPN is connected").onFirst().assertExists()
+        listOf(port, proxy, database, made).forEach { t -> TunnelHub.update(t.key) { TunnelStatus() } }
+        (field(SharedProxy, "_state") as MutableStateFlow<SharedProxy.State>).value = SharedProxy.State()
     }
 
     @Test fun oneTapTurnsTheFirewallOnForWhatIsConnected() {

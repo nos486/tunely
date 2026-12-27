@@ -5,6 +5,7 @@ import app.tunely.Host
 import app.tunely.data.Kind
 import app.tunely.data.LogBus
 import app.tunely.data.NetCopy
+import app.tunely.data.PortTunnel
 import app.tunely.data.Profile
 import app.tunely.data.Store
 import app.tunely.keyhan.KeyhanException
@@ -74,11 +75,13 @@ class TunnelRunner(
     private val waitsFor: () -> String? = { null },
     /** Called when the runner stops for good (login or host key problem) and waits for the user. */
     private val onGiveUp: (String) -> Unit = {},
+    /** Runs only this port, over a login of its own, and offers no proxy ([proxyPort] is 0). */
+    private val tunnel: PortTunnel? = null,
 ) {
     /** The first run has the VPN, the server's ports and its place in the chain. This one only carries traffic. */
     private val copy = key != profileId
 
-    private fun profile(): Profile? = Store.profile(profileId)?.let { if (copy) it.copy(forwards = emptyList()) else it }
+    private fun profile(): Profile? = Store.profile(profileId)?.copy(forwards = listOfNotNull(tunnel?.forward))
 
     private var job: Job? = null
     private val kicks = Channel<Unit>(Channel.CONFLATED)
@@ -116,7 +119,7 @@ class TunnelRunner(
             fail(first, "Keyhan connects directly, so it can't start on top of ${viaName ?: "another connection"}. To use both, start the other one as VPN and choose apps for Keyhan")
             return
         }
-        if (first.isSsh && sshProxy == null) {
+        if (first.isSsh && sshProxy == null && tunnel == null) {
             val srv = LocalSocksServer("127.0.0.1", proxyPort, first) { (current as? TunnelSession)?.target }
             try {
                 srv.start()
@@ -200,7 +203,7 @@ class TunnelRunner(
                 TunnelHub.update(key) {
                     it.copy(phase = Phase.CONNECTED, message = "", since = connectedAt, forwards = forwards, lastError = "")
                 }
-                LogBus.ok(profile, "Tunnel up, ${forwards.count { it.value.ok }} of ${forwards.size} forwards ready")
+                LogBus.ok(profile, if (tunnel == null) "Connected" else if (forwards.values.all { it.ok }) "Up: ${tunnel.forward.label()}" else "Connected, but not yet up: ${tunnel.forward.label()}")
                 if (vpn) Host.current.vpnUp(profile, proxyPort)
 
                 var lastRetry = connectedAt

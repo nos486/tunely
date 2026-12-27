@@ -34,9 +34,12 @@ import kotlinx.coroutines.flow.update
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import java.net.DatagramSocket
 import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.net.InterfaceAddress
+import java.net.NetworkInterface
 import java.net.Proxy
 import java.net.Socket
 import java.util.Optional
@@ -128,6 +131,13 @@ class MacHost(
     }
 
     fun closeWayOut() = outside.close()
+
+    override fun sharedAddresses(): List<InterfaceAddress> {
+        // The one that leads to the internet first, as far as that can be told: nothing is sent for this.
+        val main = runCatching { DatagramSocket().use { it.connect(InetSocketAddress("192.0.2.1", 9)); it.localAddress } }.getOrNull()
+        return NetworkInterface.networkInterfaces().filter { it.isUp && !it.isLoopback && !it.isPointToPoint && !isVirtual("${it.name} ${it.displayName}") }
+            .toList().flatMap { it.interfaceAddresses }.filter { it.address is Inet4Address && it.address.isSiteLocalAddress }.sortedBy { it.address != main }
+    }
 
     fun checkWayOut() {
         runCatching { outside.check() }.onFailure { LogBus.e(null, "${it.message}") }
@@ -523,6 +533,11 @@ class MacHost(
 
     companion object {
         private const val WHOLE_MAC = "wholeMac"
+        private val VIRTUAL = Regex("docker|veth|virbr|vmnet|vmware|virtualbox|vbox|hyper-v|vethernet|utun|wintun|wireguard|tailscale|\\btun|\\btap|\\bbr-|\\bbridge")
+
+        /** No network with other devices on it, but one of a program on this one. */
+        internal fun isVirtual(name: String): Boolean = VIRTUAL.containsMatchIn(name.lowercase())
+
         private const val ANSWER_MINUTES = 5L
         /** What vpn.sh takes. */
         private const val MAX_APPS = 999
