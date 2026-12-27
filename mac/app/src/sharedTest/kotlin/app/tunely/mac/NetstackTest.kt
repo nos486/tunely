@@ -136,7 +136,7 @@ class NetstackTest {
                     val n = pipe.read(buf, 0, 5)
                     if (n < 0) break
                     if (n > 0) take(ByteBuffer.wrap(buf.copyOf(n)), conns)
-                    // One segment at a time, and again if it got lost.
+                    // Two segments at a time, and again if they got lost.
                     for ((port, c) in conns) if (c.ended && System.nanoTime() - c.sentAt > 200_000_000) give(port, c)
                 }
             }
@@ -189,8 +189,15 @@ class NetstackTest {
         private fun give(port: Int, c: Conn) {
             c.sentAt = System.nanoTime()
             val all = c.data.toByteArray()
-            val part = all.copyOfRange(c.given, minOf(c.given + 1200, all.size))
-            tcp(7, port, c.mine + 1 + c.given, c.next, if (c.given + part.size == all.size) ACK or FIN else ACK, part)
+            // The netstack keeps the answer to a single one back for a moment, as TCP does, which took over half a minute in all.
+            var at = c.given
+            repeat(2) {
+                val part = all.copyOfRange(at, minOf(at + 1200, all.size))
+                val last = at + part.size == all.size
+                tcp(7, port, c.mine + 1 + at, c.next, if (last) ACK or FIN else ACK, part)
+                at += part.size
+                if (last) return
+            }
         }
 
         private fun answer(p: ByteBuffer, head: Int, from: Int) {
