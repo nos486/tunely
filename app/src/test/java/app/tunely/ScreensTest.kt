@@ -774,6 +774,7 @@ class ScreensTest {
         tab("Proxy")
         tap("Main proxy")
         shoot("proxy-main")
+        tap("Back")
         tab("VPN")
         tap("Frankfurt")
         compose.onAllNodes(hasText("127.0.0.1:1080 or :8080", substring = true)).onFirst().assertExists()
