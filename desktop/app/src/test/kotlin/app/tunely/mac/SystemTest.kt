@@ -1,5 +1,6 @@
 package app.tunely.mac
 
+import app.tunely.data.Used
 import app.tunely.vpn.VpnConfig
 import com.sun.jna.platform.win32.Advapi32Util
 import com.sun.jna.platform.win32.WinReg
@@ -69,6 +70,14 @@ class SystemTest {
             // Tunely itself is nobody to ask about.
             Socket("127.0.0.1", server.localPort).use { assertNull(Programs.behind(it.localPort)) }
         }
+    }
+
+    /** As desktop/native says it. What it finds no process for has a number of its own. */
+    @Test fun readsTheMeter() {
+        val seen = ArrayList<Map<Int, AppMeter.Count>>()
+        val samples = AppMeter.Samples { seen += it }
+        for (l in listOf(",bytes_in,bytes_out", "?.2147483647,30,4", "?.4294967295,1,1", "C:/a%2Cb.exe.1204,500,20", ",bytes_in,bytes_out")) samples.line(l)
+        assertEquals(mapOf(Int.MAX_VALUE to Used(up = 4, down = 30), 1204 to Used(up = 20, down = 500)), seen.single().mapValues { it.value.used })
     }
 
     @Test fun theHelperTakesOnlyWhatItKnows() {
