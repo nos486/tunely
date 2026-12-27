@@ -16,7 +16,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: android, java: 17, dir: app/build/screens, task: ':app:testDebugUnitTest --tests *ScreensTest*' }
           - { name: mac, java: 21, dir: mac/app/build/screens, task: '--configure-on-demand :mac:test --tests *ScreensTest*' }
     steps:
       - uses: actions/checkout@v5
@@ -29,7 +28,10 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Sharp pictures of the Mac
         if: matrix.name == 'mac'
-        run: sed -i 's/ImageComposeScene(width, height, Density(1f))/ImageComposeScene(width * 2, height * 2, Density(2f))/' mac/app/src/sharedTest/kotlin/app/tunely/mac/ScreensTest.kt
+        run: |
+          sed -i 's/ImageComposeScene(width, height, Density(1f))/ImageComposeScene(width * 2, height * 2, Density(2f))/' mac/app/src/sharedTest/kotlin/app/tunely/mac/ScreensTest.kt
+          sed -i -E '/home-whole-|firewall-.*mode|"proxy-/s/\), (900|1000)\)/), 760)/' mac/app/src/sharedTest/kotlin/app/tunely/mac/ScreensTest.kt
+          git diff --stat
       - run: |
           set -f
           chmod +x gradlew
