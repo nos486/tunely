@@ -330,7 +330,9 @@ class ScreensTest {
         tab("VPN")
         scrollTo("Subscriptions")
         shoot("connections-end")
-        tap("Add")
+        // The one at the top. Subscriptions have an "Add" of their own.
+        compose.onNode(hasContentDescription("Add") and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
+        settle()
         shoot("connections-add")
     }
 
@@ -352,7 +354,7 @@ class ScreensTest {
         fill()
         open()
         tab("VPN")
-        // The one at the top. The order of the connections has an "Add" of its own.
+        // The one at the top. Subscriptions have an "Add" of their own.
         compose.onNode(hasContentDescription("Add") and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
         settle()
         tap("SOCKS5 proxy", sheet = true)
