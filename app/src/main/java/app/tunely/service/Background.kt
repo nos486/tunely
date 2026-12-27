@@ -23,11 +23,15 @@ class BootReceiver : BroadcastReceiver() {
         val isUpdate = intent.action == Intent.ACTION_MY_PACKAGE_REPLACED
         // After a reboot, bring the chain back from the bottom up to the first connection without
         // "Start on boot". After an update, the chain that was running keeps running.
-        if (!isUpdate) Store.setChain(Store.bootChain())
+        if (!isUpdate) {
+            Store.setChain(Store.bootChain())
+            Store.bootTunnels()
+        }
         val count = Store.chain.size
         if (count == 0) {
             keepFirewall(context)
             SpeedMeter.keepUp(context)
+            keepPorts(context)
             return
         }
         LogBus.i(null, (if (isUpdate) "App updated" else "Phone started") + ", starting $count tunnel(s)")
@@ -51,6 +55,16 @@ fun keepFirewall(ctx: Context) {
     }
 }
 
+/** Starts what the user wants to be always up, if nothing else did. */
+fun keepPorts(ctx: Context) {
+    if (TunnelService.running || Store.vault.value.wantedTunnels.isEmpty()) return
+    try {
+        TunnelService.send(ctx, TunnelService.ACTION_PORTS)
+    } catch (e: Exception) {
+        LogBus.e(null, "Could not start the reverse tunnels: ${e.message}")
+    }
+}
+
 /** Every 15 minutes: if tunnels should be up but the service was killed, start it again. */
 class WatchdogWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, params) {
     override fun doWork(): Result {
@@ -64,6 +78,7 @@ class WatchdogWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, param
         } else {
             keepFirewall(applicationContext)
             SpeedMeter.keepUp(applicationContext)
+            keepPorts(applicationContext)
         }
         NewApps.check(applicationContext)
         return Result.success()

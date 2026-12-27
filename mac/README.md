@@ -10,18 +10,18 @@ For Macs with Apple silicon, macOS 13 or newer.
 ## What it does so far
 
 - The same connections as the Android app: V2Ray, SOCKS5 proxies, SSH, OpenVPN, WireGuard and AmneziaWG, AnyConnect, IKEv2, L2TP, SSTP and Keyhan.
-- **Connect** opens the VPN's proxy, at `127.0.0.1:1080` and `:8080`, for SOCKS5 and HTTP. The ports can be changed in Settings.
+- **Connect** opens the VPN's proxy, at `127.0.0.1:1080` and `:8080`, for SOCKS5 and HTTP. The ports can be changed on the **Proxy** page.
 - **The firewall** leads every program into it. macOS asks for an administrator's password the first time it is on after Tunely opens. In Settings it can be the SOCKS proxy of macOS's network settings instead, which only some programs follow, but needs no password.
 - **Start as a proxy only** runs another connection next to the VPN, at an address of its own.
 - Any number of proxies run next to each other and next to the VPN, each connecting directly. If something runs already, Tunely asks whether the next one goes directly or through it, so connections can still be stacked. Keyhan always goes directly.
 - V2Ray subscriptions, and the Android app's rules: IP ranges and sites of your own, countries and services go through the VPN, through a connection of their own or direct. **Everything without a rule** can go direct too.
 - **Another VPN**: Home says when another program's VPN has this Mac's traffic. If it is in macOS's own list of VPNs, a button turns it off and connects Tunely. One that isn't, such as OpenVPN run by hand, has to be turned off in its own app.
 - Rules for apps: each through a connection of its own, through the VPN or direct. They need the VPN, not the proxy settings.
-- **The same pages as on Android**: Home, VPN, Firewall, DNS, Reports and Settings. Home has the switches of the firewall and the VPN, and the graph **Where traffic goes**: every way that traffic takes, with the apps that take it, live. A click on a way changes who takes it. Apps that are **VPN only** have a line of their own through a lock, which is broken while they have no internet.
+- **The same pages as on Android**: Home, VPN, Proxy, Firewall, DNS, Reports and Settings. Home has the switches of the firewall and the VPN, and the graph **Where traffic goes**: every way that traffic takes, with the apps that take it, live. A click on a way changes who takes it. Apps that are **VPN only** have a line of their own through a lock, which is broken while they have no internet.
 - **Order**: on the VPN page, the connections that the traffic goes through one after another. Drag them, add one or take one out.
 - **Reports**: which apps use the internet now, and what each used by day. The counters are macOS's own, read with its `nettop` while the firewall has something to do or a VPN. What an app sends on the local network is in them too.
 - **Firewall**, with the VPN and without it: see [below](#the-firewall).
-- SSH with keys, port forwards and jump hosts.
+- SSH with keys and jump hosts. Under **Proxy**, ports that lead through an SSH server, and reverse tunnels that stay up without the VPN while Tunely is open. The VPN's proxy can be shared with the local network there.
 - **DNS**: the server, at the far end or your own over plain DNS, DoH or DoT, also without a VPN; **Open sites blocked by name**; the names that were looked up; and the ad blocker.
 - The address that sites see, the traffic, and a log for each connection.
 - **Internet speed** in the menu bar, with a VPN and without one, read every two seconds. It can be turned off in Settings.

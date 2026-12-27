@@ -85,6 +85,8 @@ data class PortTunnel(
     val always: Boolean = true,
     /** Reaches the server through the VPN's connection, and waits while there is none. */
     val viaVpn: Boolean = false,
+    /** Optional. Without it, it goes by the name of the server. */
+    val name: String = "",
 ) {
     /** A reverse tunnel: the port is on the server. */
     val reverse: Boolean get() = forward.listensOnServer

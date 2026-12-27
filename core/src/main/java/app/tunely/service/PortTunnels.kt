@@ -30,7 +30,7 @@ object PortTunnels {
     internal fun wanted(v: Vault, vpnPort: Int): Map<String, Want> = v.wantedTunnels.associate { t ->
         val server = v.profiles.first { it.id == t.server }
         val hops = (server.jumpIds.mapNotNull { id -> v.profiles.firstOrNull { it.id == id } } + server).map(::bare)
-        t.id to Want(t.copy(always = true), hops, if (t.viaVpn) vpnPort else 0)
+        t.id to Want(t.copy(always = true, name = ""), hops, if (t.viaVpn) vpnPort else 0)
     }
 
     /** Without what makes no difference to a login. */

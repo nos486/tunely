@@ -1,5 +1,6 @@
 package app.tunely.mac.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -31,6 +32,8 @@ import app.tunely.ui.Badge
 import app.tunely.ui.Sparkline
 import app.tunely.ui.TnIcons
 import app.tunely.ui.Traffic
+import app.tunely.ui.endsOf
+import app.tunely.ui.portState
 import app.tunely.vpn.ProxyDoors
 
 /** One connection: how it is doing, how to use it, and what is known about it. */
@@ -150,22 +153,19 @@ fun DetailsPage(id: String, host: MacHost, actions: Actions) {
         }
         if (rows.isNotEmpty()) Rows(*rows.toTypedArray())
 
-        if (p.forwards.isNotEmpty()) {
-            Caption("Port forwards")
-            Rows(*p.forwards.map { f ->
+        val tunnels = vault.tunnels.filter { it.server == p.id }
+        if (tunnels.isNotEmpty()) {
+            Caption("Ports on this server")
+            Rows(*tunnels.map { t ->
                 @Composable {
-                    val fs = s?.forwards?.get(f.id)
-                    val (color, note) = when {
-                        !f.enabled -> Status.Off to "Off"
-                        fs == null || !runs -> Status.Off to if (up) "Waiting" else "Not connected"
-                        fs.ok -> Status.Good to fs.message
-                        else -> Status.Bad to "${fs.message}, trying again"
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Dot(color)
+                    val now by rememberNow()
+                    val at = portState(t, statuses, now, Os.DEVICE)
+                    val (from, to) = vault.endsOf(t, Os.DEVICE)
+                    Row(Modifier.fillMaxWidth().clickable { actions.open(Over.Port(t)) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Dot(portColor(at.mood))
                         Column {
-                            Text(forwardTitle(f), fontWeight = FontWeight.Medium)
-                            Note(note.ifBlank { "Ready" })
+                            Text("$from  →  $to", fontWeight = FontWeight.Medium)
+                            Note(at.text)
                         }
                     }
                 }

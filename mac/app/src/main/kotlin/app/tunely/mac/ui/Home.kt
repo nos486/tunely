@@ -86,6 +86,8 @@ import app.tunely.ui.Badge
 import app.tunely.ui.GateRows
 import app.tunely.ui.Lane
 import app.tunely.ui.LaneKind
+import app.tunely.ui.withShared
+import app.tunely.vpn.SharedProxy
 import app.tunely.ui.LaneLook
 import app.tunely.ui.LanePlace
 import app.tunely.ui.Palette
@@ -302,7 +304,8 @@ private fun GraphCard(order: List<ChainEntry>, host: MacHost, actions: Actions, 
     val wall by host.wall.collectAsState()
     // The rules of the firewall hold already, so the graph shows what is, not what would be.
     val holds = wall.up && !otherVpn && !on && vault.appRoutes.vpnOnly.isNotEmpty()
-    val lanes = remember(vault, used, last, order, whole, holds) {
+    val shared by SharedProxy.state.collectAsState()
+    val lanes = remember(vault, used, last, order, whole, holds, shared.devices) {
         if (holds) lanesOfWall(vault, used, last)
         else if (whole) lanesOf(vault, used, last, chain = order, gates = true)
         // The proxy settings don't tell which app asks, so rules for apps are of no use.
@@ -313,7 +316,7 @@ private fun GraphCard(order: List<ChainEntry>, host: MacHost, actions: Actions, 
                 else -> it
             }
         }
-    }
+    }.withShared(if (on) shared.devices else 0)
     val speeds by Usage.speeds.collectAsState()
     fun rate(lane: Lane): Long = when (lane.kind) {
         LaneKind.DIRECT -> maxOf(
@@ -324,6 +327,7 @@ private fun GraphCard(order: List<ChainEntry>, host: MacHost, actions: Actions, 
     }
     fun open(lane: Lane) {
         when {
+            lane.kind == LaneKind.SHARED -> actions.go(Page.PROXY)
             lane.kind == LaneKind.PROXY -> actions.open(Over.Details(lane.profile!!.id))
             !whole -> if (lane.profile != null) actions.open(Over.Details(lane.profile.id)) else actions.firewall(FirewallPart.RULES)
             // What the card shows is what opens: the rules when it has only sites.
@@ -386,6 +390,7 @@ private fun LaneCard(lane: Lane, look: LaneLook, st: TunnelStatus?, exit: ExitIp
                         when (lane.kind) {
                             LaneKind.DIRECT -> "Direct"
                             LaneKind.BLOCKED -> "Blocked"
+                            LaneKind.SHARED -> "Local network"
                             else -> lane.profile?.displayName.orEmpty()
                         },
                         Modifier.weight(1f, fill = false), fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,

@@ -34,7 +34,7 @@ import app.tunely.data.ShareLinks
 fun ShareDialog(p: Profile, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
     val clipboard = LocalClipboardManager.current
-    val link = remember(p) { ShareLinks.encode(p) }
+    val link = remember(p) { ShareLinks.encode(Store.withPorts(p)) }
 
     fun copy(text: String, what: String) {
         clipboard.setText(AnnotatedString(text))

@@ -247,10 +247,9 @@ private fun RouteCard(vault: Vault, statuses: Map<String, TunnelStatus>, onApply
     Panel(padding = PaddingValues(0.dp), spacing = 0.dp) {
         Row(Modifier.padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Order", fontWeight = FontWeight.SemiBold, fontSize = Ds.textName)
-                Muted("Traffic goes through these from top to bottom")
+                Text("VPN through VPN", fontWeight = FontWeight.SemiBold, fontSize = Ds.textName)
+                Muted(if (entries.size > 1) "Traffic goes through these from top to bottom" else "One connection now. Another one can go in between")
             }
-            GhostButton(onClick = { adding = true }) { Text("Add") }
         }
         Stop(TnIcons.Phone, "This phone")
         Reorderable(entries, { it.id }, { e -> vault.profiles.firstOrNull { it.id == e.id }?.displayName.orEmpty() }, { change(it) }) { i, e, handle ->
@@ -277,6 +276,14 @@ private fun RouteCard(vault: Vault, statuses: Map<String, TunnelStatus>, onApply
             }
         }
         Line(Modifier.padding(start = 56.dp))
+        Row(
+            Modifier.fillMaxWidth().clickable(role = Role.Button) { adding = true }.heightIn(min = 48.dp).padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) { Icon(TnIcons.Plus, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary) }
+            Text("Put another VPN in between", fontSize = Ds.textName, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary)
+        }
+        Line(Modifier.padding(start = 56.dp))
         Stop(TnIcons.Globe, "Internet")
         if (!vault.on) {
             Line()
@@ -293,7 +300,7 @@ private fun RouteCard(vault: Vault, statuses: Map<String, TunnelStatus>, onApply
 
     if (adding) {
         val taken = entries.mapTo(HashSet()) { it.id }
-        ConnectionSheet("Add to the order", { adding = false }, vault.shownProfiles.filter { !it.isKeyhan && it.id !in taken }, chosen = null) { p ->
+        ConnectionSheet("Go through", { adding = false }, vault.shownProfiles.filter { !it.isKeyhan && it.id !in taken }, chosen = null) { p ->
             adding = false
             // Before the last one, which is where the traffic comes out: that stays as it was.
             change(entries.dropLast(1) + ChainEntry(p.id) + entries.takeLast(1))
@@ -402,7 +409,7 @@ fun SearchField(query: String, hint: String, onQuery: (String) -> Unit) = Field(
 )
 
 @Composable
-private fun MenuSheet(title: String, onDismiss: () -> Unit, content: @Composable () -> Unit) {
+internal fun MenuSheet(title: String, onDismiss: () -> Unit, content: @Composable () -> Unit) {
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surface) {
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = Ds.screen, end = Ds.screen, bottom = 28.dp),
@@ -415,7 +422,7 @@ private fun MenuSheet(title: String, onDismiss: () -> Unit, content: @Composable
 }
 
 @Composable
-private fun MenuOption(icon: ImageVector, title: String, text: String, onClick: () -> Unit) {
+internal fun MenuOption(icon: ImageVector, title: String, text: String, onClick: () -> Unit) {
     Panel(color = Fill.inset, padding = PaddingValues(0.dp)) {
         ListRow(
             title, text, Modifier.clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp, vertical = 9.dp),

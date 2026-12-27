@@ -12,10 +12,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import app.tunely.data.ProxyPorts
 import app.tunely.data.ShareLinks
 import app.tunely.data.Store
 import app.tunely.data.Vault
@@ -26,7 +24,6 @@ import app.tunely.mac.SpeedBar
 import app.tunely.mac.Updates
 import app.tunely.ui.SERVER_HELP
 import app.tunely.ui.SERVER_HELP_TEXT
-import app.tunely.vpn.ProxyDoors
 import kotlinx.coroutines.launch
 
 @Composable
@@ -52,8 +49,6 @@ fun SettingsPage(host: MacHost, actions: Actions, updates: Updates?, login: Logi
                 }) else null,
             ).toTypedArray(),
         )
-        Caption("Proxy")
-        ProxyPanel(actions)
         Caption("Connecting this ${Os.DEVICE}")
         Rows(
             {
@@ -83,30 +78,6 @@ fun SettingsPage(host: MacHost, actions: Actions, updates: Updates?, login: Logi
             Caption("Updates")
             UpdatePanel(updates)
         }
-    }
-}
-
-/** The ports that lead to the VPN's connection, whichever that is; see [ProxyDoors]. */
-@Composable
-private fun ProxyPanel(actions: Actions) {
-    val vault by Store.vault.collectAsState()
-    val taken by ProxyDoors.taken.collectAsState()
-    var socks by remember(vault.proxyPorts) { mutableStateOf("${vault.proxyPorts.socks}") }
-    var http by remember(vault.proxyPorts) { mutableStateOf("${vault.proxyPorts.http}") }
-    val ports = ProxyPorts(socks.toIntOrNull() ?: 0, http.toIntOrNull() ?: 0)
-    val problem = ports.problem
-    Panel {
-        Note(
-            "While the VPN is connected, programs that you point at these ports of 127.0.0.1 use it, also with the firewall off. " +
-                "A connection with a port of its own is reached there instead. Apps that the firewall blocks are refused.",
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Field("SOCKS5 port", socks, { socks = it.filter(Char::isDigit).take(5) }, Modifier.weight(1f))
-            Field("HTTP port", http, { http = it.filter(Char::isDigit).take(5) }, Modifier.weight(1f))
-        }
-        if (problem != null) Note(problem, Status.Bad)
-        else if (ports != vault.proxyPorts) Action("Save ports", strong = true) { actions.save { Store.setProxyPorts(ports) } }
-        if (taken.isNotEmpty()) Note("Another program has port ${taken.sorted().joinToString(" and ")}, so Tunely can't use it. Choose another one.", Status.Bad)
     }
 }
 
@@ -164,7 +135,7 @@ private fun exportAll(actions: Actions) {
         try {
             // It has the passwords.
             Os.createPrivate(file)
-            file.writeText(ShareLinks.encodeAll(Store.profiles) + "\n")
+            file.writeText(ShareLinks.encodeAll(Store.profiles.map(Store::withPorts)) + "\n")
             "Exported. Keep the file private: it has passwords and keys"
         } catch (e: Exception) {
             "Not exported: ${e.message}"

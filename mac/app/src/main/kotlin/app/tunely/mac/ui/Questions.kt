@@ -10,6 +10,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import app.tunely.data.Store
 import app.tunely.mac.MacHost
+import app.tunely.service.PortTunnels
 import app.tunely.service.TunnelHub
 
 /** What a server asks while signing in, and a server that is not the one it was. */
@@ -47,6 +48,7 @@ fun Questions(host: MacHost, actions: Actions) {
             Action("Trust the new key", color = Status.Bad) {
                 actions.save { Store.putKnownHost(k.keyId, k.newKeyBase64) }
                 TunnelHub.dismissHostKey(k)
+                PortTunnels.retry(k.profileId)
             }
             Action("Keep blocked", strong = true) { TunnelHub.dismissHostKey(k) }
         }) {

@@ -59,6 +59,7 @@ import app.tunely.service.IpChecks
 import app.tunely.service.Phase
 import app.tunely.service.TunnelStatus
 import app.tunely.vpn.AppRouter
+import app.tunely.vpn.SharedProxy
 
 /**
  * At the top of the home page, in one card: the firewall and the VPN, each with a button of its own, then
@@ -74,6 +75,7 @@ fun HomeHeader(
     onChoose: () -> Unit,
     onAdd: () -> Unit,
     onFirewall: () -> Unit,
+    onProxy: () -> Unit,
     onVpn: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -124,6 +126,13 @@ fun HomeHeader(
                 else -> "Off now: $sum"
             },
             -90f, "Open the firewall", onFirewall,
+        )
+        Line()
+        val shared by SharedProxy.state.collectAsState()
+        val mood = tunnelsMood(vault, statuses)
+        HeaderRow(
+            { Icon(TnIcons.Proxy, null, Modifier.size(20.dp), tint = portColor(if (mood == PortMood.OFF && shared.devices > 0) PortMood.UP else mood)) }, "Proxy",
+            proxyLine(vault, statuses, shared, "hotspot").ifEmpty { "Reverse tunnels, ports, and the hotspot" }, -90f, "Open the proxy page", onProxy,
         )
     }
 }
