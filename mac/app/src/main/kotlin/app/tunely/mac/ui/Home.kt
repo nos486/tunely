@@ -82,18 +82,21 @@ import app.tunely.service.TunnelHub
 import app.tunely.service.TunnelStatus
 import app.tunely.ssh.formatBytes
 import app.tunely.ui.Badge
+import app.tunely.ui.GateRows
 import app.tunely.ui.Lane
 import app.tunely.ui.LaneKind
 import app.tunely.ui.LaneLook
+import app.tunely.ui.LanePlace
 import app.tunely.ui.Palette
 import app.tunely.ui.RouteGraph
 import app.tunely.ui.Sparkline
 import app.tunely.ui.TnIcons
 import app.tunely.ui.Traffic
 import app.tunely.ui.lanesOf
-import kotlinx.coroutines.delay
+import app.tunely.ui.lanesOfWall
 import java.time.LocalDate
 import kotlin.math.abs
+import kotlinx.coroutines.delay
 
 /** Can [p] run in this build? */
 fun runnable(p: Profile, host: MacHost) = Tunnels.supported(p) && (!p.isKeyhan || host.hasKeyhan)
@@ -293,8 +296,12 @@ private fun GraphCard(order: List<ChainEntry>, host: MacHost, actions: Actions, 
     }
     val today = LocalDate.now().toEpochDay()
     val used = remember(history, today) { history.apps(RECENT_DAYS, today).map { it.first }.filterNot(::isNoApp) }
-    val lanes = remember(vault, used, last, order, whole) {
-        if (whole) lanesOf(vault, used, last, chain = order)
+    val wall by host.wall.collectAsState()
+    // The rules of the firewall hold already, so the graph shows what is, not what would be.
+    val holds = wall.up && !otherVpn && !on && vault.appRoutes.vpnOnly.isNotEmpty()
+    val lanes = remember(vault, used, last, order, whole, holds) {
+        if (holds) lanesOfWall(vault, used, last)
+        else if (whole) lanesOf(vault, used, last, chain = order, gates = true)
         // The proxy settings don't tell which app asks, so rules for apps are of no use.
         else lanesOf(vault.copy(appRoutes = AppRoutes()), emptyList(), chain = order).map {
             when {
@@ -328,13 +335,26 @@ private fun GraphCard(order: List<ChainEntry>, host: MacHost, actions: Actions, 
     Panel(modifier) {
         Column {
             Heading("Where traffic goes")
-            Note(if (on) "Click a way to change who takes it" else if (otherVpn) "Now the other VPN decides. Once connected:" else "The VPN is off. Once connected:")
+            Note(
+                when {
+                    holds -> "The VPN is off, but \"VPN only\" apps still use it"
+                    on -> "Click a way to change who takes it"
+                    otherVpn -> "Now the other VPN decides. Once connected:"
+                    wall.up -> "Now the firewall decides, and the rest goes direct. Once connected:"
+                    else -> "Now everything goes direct. Once connected:"
+                },
+            )
         }
         // It draws all the time while it moves, so it stands still in a window that is only left open.
         val moves = seen && LocalWindowInfo.current.isWindowFocused
         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-            RouteGraph(lanes, statuses, on = on && route.ownerId == vault.vpnEntry?.id, TnIcons.Laptop, "This Mac", rate = ::rate, moves = moves) { lane, look, place ->
-                LaneCard(lane, look, statuses[lane.profile?.id].takeIf { lane.profile?.id in vault.running || on }, vault.exitIps[lane.profile?.id], place.card) { open(lane) }
+            // Only "VPN only" is there: which network an app takes can't be told apart here.
+            fun openGate() { actions.picking = AppRoutes.VPN_ONLY }
+            RouteGraph(
+                lanes, statuses, on = on && route.ownerId == vault.vpnEntry?.id, TnIcons.Laptop, "This Mac", rate = ::rate, moves = moves,
+                gateRate = { g -> speeds.filter { it.first in g.apps }.sumOf { it.second.total } }, onGate = { openGate() },
+            ) { lane, look, place ->
+                LaneCard(lane, look, statuses[lane.profile?.id].takeIf { lane.profile?.id in vault.running || on || holds }, vault.exitIps[lane.profile?.id], place, ::openGate) { open(lane) }
             }
         }
     }
@@ -342,14 +362,14 @@ private fun GraphCard(order: List<ChainEntry>, host: MacHost, actions: Actions, 
 
 /** One way in the graph. */
 @Composable
-private fun LaneCard(lane: Lane, look: LaneLook, st: TunnelStatus?, exit: ExitIp?, modifier: Modifier, onClick: () -> Unit) {
+private fun LaneCard(lane: Lane, look: LaneLook, st: TunnelStatus?, exit: ExitIp?, place: LanePlace, onGate: () -> Unit, onClick: () -> Unit) {
     val shape = RoundedCornerShape(12.dp)
     val touch = remember { MutableInteractionSource() }
     val over by touch.collectIsHoveredAsState()
     val speed = if (!look.flows) null else if (lane.kind == LaneKind.DIRECT) look.rate.takeIf { look.busy } else Traffic.of(lane.profile?.id).lastOrNull()?.let { it.up + it.down }
     val (fill, edge) = look.strength
     Column(
-        modifier.fillMaxWidth().clip(shape).background(look.color.copy(alpha = fill + if (over) 0.05f else 0f))
+        place.card.fillMaxWidth().clip(shape).background(look.color.copy(alpha = fill + if (over) 0.05f else 0f))
             .border(1.dp, look.color.copy(alpha = edge), shape)
             .clickable(touch, null, role = Role.Button, onClick = onClick).heightIn(min = 52.dp).padding(horizontal = 11.dp, vertical = 9.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
@@ -382,6 +402,7 @@ private fun LaneCard(lane: Lane, look: LaneLook, st: TunnelStatus?, exit: ExitIp
             Icon(TnIcons.Route, "Sites", Modifier.size(13.dp), tint = muted)
             Note(lane.sites.joinToString(", "), lines = 1)
         }
+        GateRows(lane, place, { onGate() }) { AppIconStack(it, max = 16, size = 24.dp) }
     }
 }
 

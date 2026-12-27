@@ -118,6 +118,8 @@ fun main(args: Array<String>) {
                 Item("Quit Tunely", onClick = ::exitApplication)
             },
         )
+        val speed by SpeedBar.on.collectAsState()
+        if (speed) LaunchedEffect(Unit) { SpeedBar.show { open = true } }
         val frame = rememberWindowState(width = 1040.dp, height = 760.dp)
         LaunchedEffect(open, frame.isMinimized) { Attention.watch(open && !frame.isMinimized) }
         // Closing the window leaves the connections running, as usual on a Mac.

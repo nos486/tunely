@@ -35,37 +35,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private class RouteOption(val route: DnsRoute, val title: String, val subtitle: String)
-
-private val routeOptions = listOf(
-    RouteOption(
-        DnsRoute.REMOTE, "The VPN's own server (default)",
-        "The VPN's last server looks names up, and not your DNS server.",
-    ),
-    RouteOption(
-        DnsRoute.TUNNEL, "Through the VPN",
-        "Your DNS server, asked through the VPN, so the network doesn't see it.",
-    ),
-    RouteOption(
-        DnsRoute.FIRST_HOP, "Through the first connection only",
-        "Your DNS server, asked through the first connection of the chain, and not the rest.",
-    ),
-    RouteOption(
-        DnsRoute.DIRECT, "Directly, beside the VPN",
-        "Your DNS server, asked from the phone's own network, not through the VPN.",
-    ),
-)
-
-private val presets = listOf(
-    "Cloudflare DoH" to "https://1.1.1.1/dns-query",
-    "Cloudflare DoT" to "tls://1.1.1.1",
-    "Google DoH" to "https://dns.google/dns-query",
-    "Google DoT" to "tls://8.8.8.8",
-    "Quad9 DoT" to "tls://9.9.9.9",
-    "1.1.1.1" to "1.1.1.1",
-    "8.8.8.8" to "8.8.8.8",
-)
-
 /** A connection's own DNS settings while they are edited. */
 class DnsDraft(initial: DnsSettings) {
     var route by mutableStateOf(initial.route)
@@ -128,7 +97,7 @@ fun DnsEditor(draft: DnsDraft) {
         )
         Caption("Add a known one")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            presets.forEach { (name, spec) ->
+            dnsPresets.forEach { (name, spec) ->
                 Pill(name, selected = spec in lines) {
                     draft.serversText = if (spec in lines) lines.filter { it != spec }.joinToString("\n")
                     else (lines + spec).joinToString("\n")
@@ -144,7 +113,7 @@ fun DnsEditor(draft: DnsDraft) {
 
 /** The ways that DNS can go while a connection has the VPN. */
 @Composable
-internal fun DnsWays(route: DnsRoute, onRoute: (DnsRoute) -> Unit) = routeOptions.forEach { o -> Option(o.title, o.subtitle, o.route == route) { onRoute(o.route) } }
+internal fun DnsWays(route: DnsRoute, onRoute: (DnsRoute) -> Unit) = dnsWays.forEach { o -> Option(o.title, o.text, o.route == route) { onRoute(o.route) } }
 
 @Composable
 internal fun DnsCache(on: Boolean, onChange: (Boolean) -> Unit) {

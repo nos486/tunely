@@ -43,6 +43,7 @@ import app.tunely.data.Used
 import app.tunely.data.Vault
 import app.tunely.mac.MacApps
 import app.tunely.mac.MacHost
+import app.tunely.ui.SPLIT_TITLE
 import app.tunely.ui.TnIcons
 
 /** What the firewall's page is made of. The same as on Android. */
@@ -159,13 +160,11 @@ private fun Overview(vault: Vault, host: MacHost, actions: Actions) {
             Tile(TnIcons.Apps, "${limited.size}", if (limited.size == 1) "App with a limit" else "Apps with a limit", if (routes.othersBlocked) "All others are blocked" else "${routes.blocked.size} blocked") { actions.part = FirewallPart.APPS }
             Tile(TnIcons.Route, "$rules", if (rules == 1) "Rule" else "Rules and filters", "For sites, addresses and ports") { actions.part = FirewallPart.RULES }
         }
-        Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row {
             Tile(TnIcons.Pulse, if (looks) number(seen.requests.all) else "Off", "Live requests", if (looks) "${number(seen.requests.blocked)} blocked today" else "See where apps connect to") { actions.part = FirewallPart.LIVE }
-            Tile(TnIcons.Lock, if (vault.ads.on) number(seen.ads.blocked) else "Off", "Ad blocker", if (vault.ads.on) "Blocked today" else "Ads and trackers in all apps") { actions.open(Over.Ads) }
         }
-        Rows({ Lead(TnIcons.Globe, "DNS server", dnsSummary(vault.dns)) { actions.open(Over.Dns) } })
         Note("The firewall works while Tunely is open, and macOS asks for your password once each time Tunely starts. It sees what apps send to the internet. Your local network, and what comes in from outside, are not its business.")
-        Note("Battery: while only some apps are blocked, all others go straight out and cost nothing. Live requests, filters for all apps and blocked sites need all traffic to pass through Tunely, which takes some.")
+        Note("Battery: while only some apps are blocked, all others go straight out and cost nothing. Live requests, filters for all apps, blocked sites, and \"$SPLIT_TITLE\" under DNS need all traffic to pass through Tunely, which takes some.")
     }
 }
 
@@ -198,7 +197,7 @@ private fun AppsPart(vault: Vault, actions: Actions) {
                     { Limit("Blocked", "No internet at all", routes.blocked, Status.Bad, TnIcons.Close) { actions.picking = AppRoutes.BLOCK } },
                     { Limit("VPN only", "No internet without the VPN, even while it is off for all others", routes.vpnOnly, accent, TnIcons.Lock) { actions.picking = AppRoutes.VPN_ONLY } },
                 )
-                if (routes.vpnOnly.any { routes.apps[it] == SiteRules.VPN } && vault.plan.isEmpty()) Banner("Apps under VPN only have no internet until you add a connection.", Status.Bad)
+                VpnOnlyProblem(vault)
                 Others(vault, actions)
                 Panel {
                     Setting(
@@ -235,6 +234,12 @@ private fun Limit(title: String, text: String, apps: Set<String>, color: Color, 
         Note(text)
     }
     if (apps.isEmpty()) Note("Add") else Box(Modifier.width(if (apps.size > 4) 128.dp else 26.dp * apps.size)) { AppIconStack(apps.toList(), max = 4, size = 22.dp) }
+}
+
+/** Why no app that may only use the VPN has internet, or nothing. */
+@Composable
+internal fun VpnOnlyProblem(vault: Vault) {
+    if (vault.appRoutes.vpnOnly.any { vault.appRoutes.apps[it] == SiteRules.VPN } && vault.plan.isEmpty()) Banner("Apps under VPN only have no internet until you add a connection.", Status.Bad)
 }
 
 /** What apps do that nothing was chosen for. */

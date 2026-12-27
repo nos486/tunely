@@ -3,6 +3,8 @@
 package app.tunely.ui
 
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -182,6 +184,16 @@ fun ConnectionsScreen(
             IpChecks.runAll()
         }
     }
+    val opener = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val msg = runCatching {
+            val text = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() }.orEmpty()
+            val (added, bad) = Store.importText(text)
+            if (added == 0) "There is no link or connection in it that Tunely knows"
+            else "Added $added connection" + (if (added == 1) "" else "s") + if (bad > 0) " ($bad line(s) skipped)" else ""
+        }.getOrElse { "The file could not be read" }
+        Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show()
+    }
     if (adding) AddSheet(
         keyhan = KeyhanSupport.built && vault.keyhanOn,
         onDismiss = { adding = false },
@@ -192,6 +204,11 @@ fun ConnectionsScreen(
         onPick = { kind ->
             adding = false
             if (kind == Kind.KEYHAN) onKeyhan() else onAdd(kind)
+        },
+        onFile = {
+            adding = false
+            // Phones know no type for .ovpn and .conf files.
+            runCatching { opener.launch(arrayOf("*/*")) }.onFailure { Toast.makeText(ctx, "This phone has no app to choose files with", Toast.LENGTH_LONG).show() }
         },
         onSocks = {
             adding = false
@@ -411,9 +428,10 @@ private class KindRow(val like: Profile, val title: String, val text: String, va
 
 /** Asks what to add: a link (most people), a file, or a server to sign in to. */
 @Composable
-private fun AddSheet(keyhan: Boolean, onDismiss: () -> Unit, onSubscription: () -> Unit, onPick: (Kind) -> Unit, onSocks: () -> Unit, onImport: () -> Unit) {
+private fun AddSheet(keyhan: Boolean, onDismiss: () -> Unit, onSubscription: () -> Unit, onPick: (Kind) -> Unit, onSocks: () -> Unit, onFile: () -> Unit, onImport: () -> Unit) {
     MenuSheet("Add a connection", onDismiss) {
         MenuOption(TnIcons.Paste, "Import from clipboard", "Links of any kind, one or many, or the text of an .ovpn or .conf file") { onImport() }
+        MenuOption(TnIcons.Export, "Open a file", "An .ovpn or .conf file, or an export from Tunely") { onFile() }
         MenuOption(TnIcons.Stack, "V2Ray subscription", "A link from your provider with all of its servers") { onSubscription() }
         Caption("One connection", Modifier.padding(start = 2.dp, top = 4.dp))
         val kinds = listOf(
