@@ -123,7 +123,7 @@ class RoutesTest {
         assertEquals(listOf(ChainEntry("a"), ChainEntry("c", true)), two.planWith("c"))
         // One from further down is not in it twice.
         assertEquals(listOf(ChainEntry("a", true)), two.planWith("a"))
-        assertEquals(listOf(ChainEntry("c")), v.copy(lastChain = listOf(ChainEntry("a"))).planWith("c"))
+        assertEquals(listOf(ChainEntry("c", true)), v.copy(lastChain = listOf(ChainEntry("a"))).planWith("c"))
     }
 
     @Test
