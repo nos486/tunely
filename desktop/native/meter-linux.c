@@ -33,6 +33,10 @@ typedef struct
     uint64_t in, out; /* not given to a program yet */
     int64_t seen;
     uint32_t pid; /* 0: not known */
+    /* The connection it was last used for, as /proc has it: a program that uses another network card
+     * can have the same port there. Of addresses only the last four bytes, which are all of IPv4. */
+    uint32_t local, remote;
+    uint16_t remote_port;
     uint8_t wanted, tries;
 } Port;
 
@@ -76,28 +80,38 @@ static void
 packet (const uint8_t *b, size_t have, uint64_t length, int out, int64_t now)
 {
     size_t head;
-    int protocol, port;
+    int protocol, port, first;
+    uint32_t from, to;
     Port *p;
 
     if (have >= 20 && b[0] >> 4 == 4) {
         head = (b[0] & 15) * 4u;
         protocol = b[9];
+        memcpy (&from, b + 12, 4);
+        memcpy (&to, b + 16, 4);
         if ((b[6] & 0x1f) || b[7]) /* a later part of a packet has no ports */
             return;
     } else if (have >= 40 && b[0] >> 4 == 6) {
         head = 40;
         protocol = b[6];
+        memcpy (&from, b + 20, 4);
+        memcpy (&to, b + 36, 4);
     } else {
         return;
     }
     if ((protocol != IPPROTO_TCP && protocol != IPPROTO_UDP) || have < head + 14)
         return;
-    b += head + (out ? 0 : 2);
-    port = b[0] << 8 | b[1];
+    b += head;
+    port = out ? b[0] << 8 | b[1] : b[2] << 8 | b[3];
     p = &ports[protocol == IPPROTO_UDP][port];
-    b -= out ? 0 : 2;
     /* A new connection from the same port, or a port that was quiet for long. */
-    if (protocol == IPPROTO_TCP ? out && (b[13] & 0x12) == 0x02 : now - p->seen > TRUST_MS) {
+    first = protocol == IPPROTO_TCP ? out && (b[13] & 0x12) == 0x02 : now - p->seen > TRUST_MS;
+    if (first || !p->seen) {
+        p->local = out ? from : to;
+        p->remote = out ? to : from;
+        p->remote_port = (uint16_t)(out ? b[2] << 8 | b[3] : b[0] << 8 | b[1]);
+    }
+    if (first) {
         if (p->in + p->out)
             give (p, p->pid);
         want (p);
@@ -130,7 +144,7 @@ by_inode (const void *a, const void *b)
 }
 
 static size_t
-read_sockets (const char *file, Port *of, Inode *list, size_t count, size_t max)
+read_sockets (const char *file, int udp, Inode *list, size_t count, size_t max)
 {
     FILE *f = fopen (file, "r");
     char line[512];
@@ -138,12 +152,21 @@ read_sockets (const char *file, Port *of, Inode *list, size_t count, size_t max)
     if (!f)
         return count;
     while (count < max && fgets (line, sizeof (line), f)) {
-        unsigned int port;
+        char local[33], remote[33];
+        unsigned int port, remote_port;
         unsigned long inode;
+        uint32_t here, there;
+        Port *p;
 
-        if (sscanf (line, " %*d: %*[0-9A-F]:%x %*[0-9A-F]:%*x %*x %*x:%*x %*x:%*x %*x %*u %*d %lu", &port, &inode) == 2 &&
-            port < PORTS && inode && of[port].wanted)
-            list[count++] = (Inode){ inode, &of[port] };
+        if (sscanf (line, " %*d: %32[0-9A-F]:%x %32[0-9A-F]:%x %*x %*x:%*x %*x:%*x %*x %*u %*d %lu", local, &port, remote, &remote_port, &inode) != 5 ||
+            port >= PORTS || !inode || !ports[udp][port].wanted || strlen (local) < 8 || strlen (remote) < 8)
+            continue;
+        p = &ports[udp][port];
+        here = (uint32_t)strtoul (local + strlen (local) - 8, NULL, 16);
+        there = (uint32_t)strtoul (remote + strlen (remote) - 8, NULL, 16);
+        /* One of UDP often has no address, and sends to many. */
+        if (udp ? here == p->local || !here : here == p->local && there == p->remote && remote_port == p->remote_port)
+            list[count++] = (Inode){ inode, p };
     }
     fclose (f);
     return count;
@@ -158,10 +181,10 @@ find_programs (void)
     DIR *all;
     struct dirent *e;
 
-    count = read_sockets ("/proc/net/tcp", ports[0], list, count, 8192);
-    count = read_sockets ("/proc/net/tcp6", ports[0], list, count, 8192);
-    count = read_sockets ("/proc/net/udp", ports[1], list, count, 8192);
-    count = read_sockets ("/proc/net/udp6", ports[1], list, count, 8192);
+    count = read_sockets ("/proc/net/tcp", 0, list, count, 8192);
+    count = read_sockets ("/proc/net/tcp6", 0, list, count, 8192);
+    count = read_sockets ("/proc/net/udp", 1, list, count, 8192);
+    count = read_sockets ("/proc/net/udp6", 1, list, count, 8192);
     qsort (list, count, sizeof (list[0]), by_inode);
 
     all = count ? opendir ("/proc") : NULL;
