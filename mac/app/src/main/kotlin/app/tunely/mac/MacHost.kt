@@ -266,7 +266,6 @@ class MacHost(
         }
         front = f
         routed = to
-        looks.reset()
         if (!whole) meter.start()
     }
 
@@ -502,6 +501,8 @@ class MacHost(
         front = null
         made = null
         routed = null
+        // Not when another connection comes: whether looks get through has nothing to do with that.
+        looks.reset()
     }
 
     /** From now on, the firewall's tunnel is not to be there any more. */
@@ -545,7 +546,7 @@ class Looks {
     private var missed = 0
     private var again = 0
 
-    /** For a new tunnel. */
+    /** For a tunnel that is made anew, with none before it. */
     fun reset() {
         worked = false
         missed = 0
