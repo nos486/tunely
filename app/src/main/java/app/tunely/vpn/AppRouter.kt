@@ -2,8 +2,6 @@ package app.tunely.vpn
 
 import android.content.Context
 import android.net.ConnectivityManager
-import android.os.Build
-import androidx.annotation.RequiresApi
 import app.tunely.data.AppRoutes
 import app.tunely.data.ChainEntry
 import app.tunely.data.LogBus
@@ -63,7 +61,6 @@ class AppRouter(ctx: Context) {
     private val logged = ConcurrentHashMap.newKeySet<String>()
 
     /** The way of the SOCKS connection that came from [clientPort]. Its port is 0 if there is none, or what [DnsFront] has for other cases. */
-    @RequiresApi(29)
     fun routeFor(clientPort: Int, default: Int): DnsFront.Route {
         val flow = Flows.take(clientPort)?.let { AppFlow.parse(it) } ?: return DnsFront.Route(unknown(default), pkg = nameOf(-1))
         val uid = runCatching { cm.getConnectionOwnerUid(flow.protocol, flow.app, flow.target) }.getOrDefault(-1)
@@ -100,7 +97,6 @@ class AppRouter(ctx: Context) {
      * nowhere. One that may only use the VPN goes through the connection that runs for it. Android itself, which looks up names for the apps, goes on as usual. [all]: every app is in
      * the VPN, and not only those that the firewall is about ([AppRoutes.wall]), so the others go on as usual too.
      */
-    @RequiresApi(29)
     fun guardedRoute(clientPort: Int, all: Boolean): DnsFront.Route {
         val usual = DnsFront.Route(0, app = AppRoutes.DIRECT)
         val other = if (all && !othersBlocked) usual else DnsFront.Route(DnsFront.BLOCKED)
@@ -170,7 +166,6 @@ class AppRouter(ctx: Context) {
     private fun unknown(default: Int): Int = if (othersBlocked) DnsFront.ONLY_DNS else default
 
     /** What was chosen, by uid. Made again now and then, because reinstalling an app changes its uid. */
-    @RequiresApi(29)
     private fun uids(): Uids {
         val routes = Store.vault.value.appRoutes
         val looked = Store.vault.value.looked
@@ -189,14 +184,12 @@ class AppRouter(ctx: Context) {
         private const val FIRST_APP = 10_000
         private const val PER_USER = 100_000
 
-        /** Android 10 is the first that tells a VPN which app a connection belongs to. */
-        val supported: Boolean get() = Build.VERSION.SDK_INT >= 29
 
         /** Connections that have to run next to the chain because apps or rules were given to them. */
-        fun extras(v: Vault): List<String> = v.appConnections(apps = supported)
+        fun extras(v: Vault): List<String> = v.appConnections()
 
         /** Those that run without a VPN for all, in the place of the chain, for apps that may use nothing else. */
-        fun alone(v: Vault): List<ChainEntry> = if (supported) v.alone else emptyList()
+        fun alone(v: Vault): List<ChainEntry> = v.alone
 
         /** All that run without being in the chain. */
         fun beside(v: Vault): List<String> = extras(v) + alone(v).map { it.id }

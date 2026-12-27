@@ -93,7 +93,7 @@ class OwnRulesTest {
     @Test
     fun whatTheVpnHasToTakeAndRun() {
         val keyhan = Profile(id = "k", kind = Kind.KEYHAN, keyhan = KeyhanLogin())
-        val v = Vault(profiles = listOf(Profile(id = "a"), Profile(id = "v"), keyhan), chain = listOf(ChainEntry("v", true)), keyhanOn = true, siteRules = emptyMap())
+        val v = Vault(profiles = listOf(Profile(id = "a"), Profile(id = "v"), keyhan), chain = listOf(ChainEntry("v", true)), keyhanOn = true, siteRules = emptyMap(), power = true)
         assertFalse(v.hasRules)
         assertFalse(v.privateInVpn)
         assertTrue(v.copy(restDirect = true).hasRules)

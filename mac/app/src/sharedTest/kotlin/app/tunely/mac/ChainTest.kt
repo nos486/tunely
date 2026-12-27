@@ -88,6 +88,8 @@ class ChainTest {
         Store.init()
         // This Mac's own addresses would go directly, and the web server here is one of those.
         Store.setBypassLan(false)
+        // It is what leads the system's traffic to a connection.
+        Store.setFirewall(true)
         val (a, b) = profile("A", ports[0]) to profile("B", ports[1])
         Store.upsert(a)
         Store.upsert(b)
@@ -112,9 +114,8 @@ class ChainTest {
         val clients = { ProcessHandle.current().children().filter { it.info().command().orElse("") == program.path }.count() }
         assertEquals(4, clients())
         tunnels.stop(a.id)
-        waitFor("all stopped") { clients() == 2L }
+        waitFor("all stopped") { clients() == 2L && systemPort == 0 }
         assertEquals(emptyList<Any>(), Store.vault.value.running)
-        assertEquals(0, systemPort)
 
         // Next to each other: neither goes through the other, and stopping one leaves the other.
         fun hello(port: Int): Boolean = Socks5Client.connect(port, "localhost", web.address.port, 5_000).use { s ->
@@ -137,6 +138,21 @@ class ChainTest {
         waitFor("B stopped") { clients() == 3L && systemPort == 0 }
         assertTrue(hello(portOfA))
 
+        // Without the firewall it is only a proxy, at the port that the user knows, and it goes on running.
+        val shared = Store.vault.value.proxyPorts
+        tunnels.start(b, system = true)
+        waitFor("B has the traffic") { host.route.value.ownerId == b.id && TunnelHub.get(b.id)?.phase == Phase.CONNECTED }
+        waitFor("its port is open") { runCatching { hello(shared.socks) }.getOrDefault(false) }
+        tunnels.setFirewall(false)
+        waitFor("the system's traffic is free") { systemPort == 0 && host.route.value.ownerId == null }
+        assertEquals(Phase.CONNECTED, TunnelHub.get(b.id)?.phase)
+        assertTrue(hello(shared.http))
+        tunnels.setFirewall(true)
+        waitFor("it leads to B again") { host.route.value.ownerId == b.id }
+        assertTrue(hello(systemPort))
+        tunnels.stop(b.id)
+        waitFor("B stopped again") { clients() == 3L && systemPort == 0 }
+
         // A proxy that runs can get the Mac's traffic, at the port it has.
         tunnels.start(a, system = true)
         waitFor("A has the traffic") { host.route.value.ownerId == a.id && TunnelHub.get(a.id)?.phase == Phase.CONNECTED }
@@ -145,7 +161,7 @@ class ChainTest {
         tunnels.stopAll()
         waitFor("all stopped again") { clients() == 2L && systemPort == 0 }
         tunnels.resume()
-        waitFor("A is back") { host.route.value.ownerId == a.id }
+        waitFor("A is back") { host.route.value.ownerId == a.id && TunnelHub.get(a.id)?.phase == Phase.CONNECTED }
 
         // The order of the connections can be changed while they run.
         fun up(vararg ps: Profile) = host.route.value.ownerId == ps.last().id && ps.all { TunnelHub.get(it.id)?.phase == Phase.CONNECTED }

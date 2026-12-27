@@ -42,7 +42,6 @@ import app.tunely.geo.AdBlock
 import app.tunely.geo.AdCount
 import app.tunely.service.SpeedMeter
 import app.tunely.ssh.formatBytes
-import app.tunely.vpn.AppMeter
 import app.tunely.vpn.PhoneUsage
 import app.tunely.vpn.RequestCount
 import app.tunely.vpn.Requests
@@ -103,19 +102,15 @@ fun ReportsScreen(list: LazyListState = rememberLazyListState(), onApp: (String)
             state = list,
             contentPadding = PaddingValues(start = Ds.screen, end = Ds.screen, top = pad.calculateTopPadding() + 4.dp, bottom = pad.calculateBottomPadding() + 24.dp),
         ) {
-            if (!AppMeter.supported) item(key = "old") {
-                Note("Seeing what each app uses needs Android 10 or newer.")
-            } else {
-                item(key = "span") { Segmented(SPANS.map { it.first }, span, { span = it }) }
-                item(key = "total") {
-                    Box(Modifier.padding(top = Ds.gapM)) {
-                        if (!live) Total(history, today, days, day) { day = if (day == it) null else it }
-                        // The whole phone's, like the number in the status bar.
-                        else Panel { Numbers(phoneSpeed.speed, "/s") }
-                    }
+            item(key = "span") { Segmented(SPANS.map { it.first }, span, { span = it }) }
+            item(key = "total") {
+                Box(Modifier.padding(top = Ds.gapM)) {
+                    if (!live) Total(history, today, days, day) { day = if (day == it) null else it }
+                    // The whole phone's, like the number in the status bar.
+                    else Panel { Numbers(phoneSpeed.speed, "/s") }
                 }
-                if (!phone.allowed) item(key = "access") { CountAllNote(Modifier.padding(top = Ds.gapM)) }
             }
+            if (!phone.allowed) item(key = "access") { CountAllNote(Modifier.padding(top = Ds.gapM)) }
             if (day == null && (blocked.any || vault.ads.on || vault.looks)) item(key = "blocked") { BlockedPanel(blocked, if (days <= 1) "today" else "in $days days", Modifier.padding(top = Ds.gapXl)) }
             item(key = "logs") { Box(Modifier.padding(top = Ds.gapXl)) { LinkRow("Logs", "What each connection did, and why it failed", onLogs) } }
             item(key = "search") { Box(Modifier.padding(top = Ds.gapXl)) { SearchField(query, "Search apps") { query = it } } }
@@ -132,7 +127,7 @@ fun ReportsScreen(list: LazyListState = rememberLazyListState(), onApp: (String)
                 AppRow(app, u, vault, shape, note = formatAgo(at, now) + if (u.total > 0) " · ${formatBytes(u.total)} today" else "") { onApp(app) }
             }
             if (query.isNotBlank() && used.isEmpty() && before.isEmpty()) item(key = "nomatch") { Muted("No app fits", Modifier.padding(start = 4.dp, top = 14.dp)) }
-            if (AppMeter.supported) item(key = "hint") {
+            item(key = "hint") {
                 Muted(
                     if (phone.allowed) "Counted with the VPN and without. The speed of direct apps is new every 15 seconds: Android tells it no more often."
                     else "Counted while the VPN is on, without what goes around it.",

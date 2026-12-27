@@ -3,7 +3,6 @@ package app.tunely.keyhan
 import android.app.ActivityManager
 import android.app.ApplicationExitInfo
 import android.content.Context
-import android.os.Build
 import app.tunely.data.LogBus
 import java.io.File
 import java.text.SimpleDateFormat
@@ -25,13 +24,12 @@ object KeyhanCrashReport {
     private const val TRACE_LIMIT = 16_000
     private const val NATIVE_LOG_TAIL = 4_000
 
-    /** Call once at app start. Safe on every Android version; does nothing before Android 11. */
+    /** Call once at app start. */
     fun collect(ctx: Context) {
         runCatching { report(ctx) }
     }
 
     private fun report(ctx: Context) {
-        if (Build.VERSION.SDK_INT < 30) return
         val am = ctx.getSystemService(ActivityManager::class.java) ?: return
         val exits = runCatching { am.getHistoricalProcessExitReasons(null, 0, 1) }.getOrNull() ?: return
         val last = exits.firstOrNull() ?: return

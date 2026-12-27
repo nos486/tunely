@@ -42,7 +42,7 @@ object Store {
         if (!file.exists()) return
         try {
             val text = Host.current.decrypt(file.readBytes()).decodeToString()
-            val v = migrate(json.decodeFromString(Vault.serializer(), text))
+            val v = migrate(json.decodeFromString(Vault.serializer(), text)).withFirewallChosen()
             // Also for a licence saved before Keyhan had a switch.
             _vault.value = (if (v.keyhanOn) v else v.withKeyhan(false))
                 .let { if (it.dns.servers == DnsSettings.OLD_SERVERS) it.copy(dns = it.dns.copy(servers = DnsSettings.DEFAULT_SERVERS)) else it }
@@ -65,7 +65,9 @@ object Store {
     }
 
     @Synchronized
-    private fun save(v: Vault) {
+    private fun save(next: Vault) {
+        // Said from the start: "never chosen" is only how old files look.
+        val v = if (next.power != null) next else next.copy(power = next.on)
         _vault.value = v
         val bytes = Host.current.encrypt(json.encodeToString(Vault.serializer(), v).encodeToByteArray())
         val tmp = File(file.path + ".tmp")
@@ -111,8 +113,6 @@ object Store {
             chain = chain,
             // The session to bring back with the start button: the chain as last built.
             lastChain = chain,
-            // A proxy takes nobody's traffic by itself, so it leaves the firewall as it is.
-            power = if (vpn) true else v.power,
             profiles = v.profiles.map { if (it.id == id) it.copy(active = true, vpn = vpn) else it },
         ))
         return true
@@ -141,7 +141,7 @@ object Store {
 
     /** See [Vault.withoutVpn]. Returns what ran and has to stop. The firewall stays as it is. */
     @Synchronized
-    fun stopVpn(): List<String> = _vault.value.on.let { on -> change(_vault.value.withoutVpn()) { it.copy(power = if (on) true else it.power) } }
+    fun stopVpn(): List<String> = change(_vault.value.withoutVpn()) { it }
 
     private fun change(next: Vault, also: (Vault) -> Vault): List<String> {
         val v = _vault.value
@@ -178,21 +178,20 @@ object Store {
             if (profile(id)?.active == true) setActive(id, false)
             return emptyList()
         }
-        save(v.without(id).copy(power = if (v.on) true else v.power, profiles = v.profiles.map { if (it.id in removed) it.copy(active = false) else it }))
+        save(v.without(id).copy(profiles = v.profiles.map { if (it.id in removed) it.copy(active = false) else it }))
         return removed
     }
 
-    /** Turns Tunely on, for its firewall, or off, with every connection; see [Vault.on]. */
-    @Synchronized
-    fun setPower(on: Boolean) {
-        if (!on) clearChain()
-        save(_vault.value.copy(power = on))
-    }
-
-    /** The Mac's firewall, on or off. There, the connections run on without it. */
+    /** The firewall, on or off; see [Vault.on]. The connections run on without it, as proxies. */
     @Synchronized
     fun setFirewall(on: Boolean) {
         save(_vault.value.copy(power = on))
+    }
+
+    /** See [Vault.proxyPorts]. */
+    @Synchronized
+    fun setProxyPorts(ports: ProxyPorts) {
+        save(_vault.value.copy(proxyPorts = ports))
     }
 
     @Synchronized
@@ -205,7 +204,6 @@ object Store {
     fun clearChain() {
         val v = _vault.value
         save(v.copy(
-            power = if (v.on) true else v.power,
             chain = emptyList(),
             proxies = emptyList(),
             lastChain = if (v.running.isEmpty()) v.lastChain else v.chain,
@@ -228,7 +226,7 @@ object Store {
             if (e.vpn) break
         }
         val ids = ok.map { it.id }.toSet()
-        save(v.copy(chain = ok, power = if (ok.lastOrNull()?.vpn == true) true else v.power, profiles = v.profiles.map { it.copy(active = it.id in ids) }))
+        save(v.copy(chain = ok, profiles = v.profiles.map { it.copy(active = it.id in ids) }))
     }
 
     /** What "Connect" starts from now on; see [Vault.plan]. */
@@ -246,13 +244,13 @@ object Store {
         save(v.copy(profiles = v.profiles.sortedBy { place[it.id] ?: ids.size }))
     }
 
-    /** After a reboot: the chain from the bottom, up to the first connection without "Start on boot". Nothing if Tunely was turned off. */
-    fun bootChain(): List<ChainEntry> = chain.ifEmpty { if (_vault.value.power == false) emptyList() else _vault.value.lastChain }
+    /** After a reboot: the chain from the bottom, up to the first connection without "Start on boot". Nothing if neither a connection nor the firewall was on. */
+    fun bootChain(): List<ChainEntry> = chain.ifEmpty { if (!_vault.value.on) emptyList() else _vault.value.lastChain }
         .takeWhile { e -> profile(e.id)?.autoStart == true }
 
-    /** The chain to bring back from the tile: the last one used, or the first connection as proxy. */
+    /** The chain to bring back from the tile: the last one used, or the first connection. */
     fun tileChain(): List<ChainEntry> = _vault.value.lastChain.ifEmpty {
-        _vault.value.shownProfiles.firstOrNull { it.autoStart }?.let { listOf(ChainEntry(it.id, it.vpn)) }.orEmpty()
+        _vault.value.shownProfiles.firstOrNull { it.autoStart }?.let { listOf(ChainEntry(it.id, vpn = true)) }.orEmpty()
     }
 
     @Synchronized

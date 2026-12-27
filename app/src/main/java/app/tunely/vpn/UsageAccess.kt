@@ -7,10 +7,8 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Process
 import android.provider.Settings
-import androidx.annotation.RequiresApi
 
 /** What Android tells about other apps once the user gave Tunely "Usage access". Nothing depends on it. */
-@RequiresApi(29)
 object UsageAccess {
     private const val MONTH_MS = 30 * 24 * 3600_000L
 

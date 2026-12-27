@@ -238,10 +238,9 @@ private fun RouteCard(vault: Vault, statuses: Map<String, TunnelStatus>, onApply
     var draft by remember(vault.chain, on) { mutableStateOf<List<ChainEntry>?>(null) }
     var adding by remember { mutableStateOf(false) }
     val entries = vault.runnable(draft ?: vault.plan)
-    val vpn = entries.lastOrNull()?.vpn ?: true
 
-    fun change(new: List<ChainEntry>, asVpn: Boolean = vpn) {
-        val next = new.mapIndexed { i, e -> e.copy(vpn = asVpn && i == new.lastIndex) }
+    fun change(new: List<ChainEntry>) {
+        val next = new.mapIndexed { i, e -> e.copy(vpn = i == new.lastIndex) }
         if (on) draft = next.takeIf { it != vault.chain } else Store.setPlan(next)
     }
 
@@ -279,11 +278,13 @@ private fun RouteCard(vault: Vault, statuses: Map<String, TunnelStatus>, onApply
         }
         Line(Modifier.padding(start = 56.dp))
         Stop(TnIcons.Globe, "Internet")
-        Line()
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Segmented(listOf("Whole phone (VPN)", "Proxy only"), if (vpn) 0 else 1, { change(entries, asVpn = it == 0) })
-            if (!vpn) Muted("Only apps that you point at its SOCKS5 proxy use it. Its port is on the connection's page.")
-            if (draft != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (!vault.on) {
+            Line()
+            Muted("The firewall is off, so only apps that you point at the proxy use it. Its ports are on the connection's page.", Modifier.padding(12.dp))
+        }
+        if (draft != null) {
+            Line()
+            Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TonalButton(onClick = { draft = null }, modifier = Modifier.weight(1f)) { Text("Undo") }
                 PrimaryButton(onClick = { onApply(entries) }, modifier = Modifier.weight(1f)) { Text("Apply and reconnect") }
             }
@@ -350,7 +351,7 @@ private fun ConnectionRow(p: Profile, vault: Vault, st: TunnelStatus?, now: Long
             }
             when {
                 beside -> Tag(if (apps.isEmpty()) "For sites" else "For apps", Tone.Accent)
-                place >= 0 -> Tag(if (vault.chain[place].vpn) "VPN" else "Proxy", if (vault.chain[place].vpn) Tone.Solid else Tone.Accent)
+                place >= 0 -> ModeChip(vault.chain[place].vpn)
                 else -> DsButton(onClick = onUse, small = true) { Text(if (vault.chain.isEmpty()) "Connect" else "Switch") }
             }
         }

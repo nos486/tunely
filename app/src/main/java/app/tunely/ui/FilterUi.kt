@@ -41,7 +41,6 @@ import app.tunely.data.Protocol
 import app.tunely.data.SiteRules
 import app.tunely.data.Store
 import app.tunely.data.Vault
-import app.tunely.vpn.AppRouter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -123,7 +122,6 @@ private fun FilterRows(title: String, who: String, list: List<Filter>, vault: Va
 /** The part of the Rules page about single places and apps. */
 @Composable
 fun FilterSection(modifier: Modifier = Modifier) {
-    if (!AppRouter.supported) return
     Column(modifier, verticalArrangement = Arrangement.spacedBy(Ds.gapM)) {
         Caption("Filters, for one app or for all", Modifier.padding(start = 4.dp, top = 6.dp))
         FilterList(null)

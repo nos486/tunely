@@ -55,7 +55,7 @@ class NetPinTest {
     private val a = Profile(id = "a", kind = Kind.XRAY)
     private val b = Profile(id = "b", kind = Kind.SSH)
     private fun vault(routes: AppRoutes, vararg profiles: Profile = arrayOf(a, b)) =
-        Vault(profiles = profiles.toList(), siteRules = emptyMap(), chain = listOf(ChainEntry("a", vpn = true)), appRoutes = routes)
+        Vault(profiles = profiles.toList(), siteRules = emptyMap(), chain = listOf(ChainEntry("a", vpn = true)), appRoutes = routes, power = true)
 
     @Test
     fun aDirectAppOnOneNetworkIsTakenIntoTheVpn() {

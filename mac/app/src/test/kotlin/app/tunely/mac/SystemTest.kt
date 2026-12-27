@@ -8,6 +8,8 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
+import java.net.InetAddress
+import java.math.BigInteger
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
@@ -137,14 +139,44 @@ class SystemTest {
         assertEquals(0, Net.outside)
     }
 
+    /** The routes of a tunnel, as address and length. */
+    private fun routes(range: Vpn.Range, turn: Int) = Vpn.routes(range, turn).split(',').map { it.trim('"').split('/').let { (a, p) -> InetAddress.getByName(a) to p.toInt() } }
+
+    private fun List<Pair<InetAddress, Int>>.lead(ip: String): Boolean {
+        val to = BigInteger(1, InetAddress.getByName(ip).address)
+        val bits = InetAddress.getByName(ip).address.size * 8
+        return any { (a, p) -> a.address.size * 8 == bits && to.shiftRight(bits - p) == BigInteger(1, a.address).shiftRight(bits - p) }
+    }
+
     @Test fun routesLeaveTheLocalNetworkOut() {
-        val internet = Vpn.routes(Vpn.Range.INTERNET)
-        assertTrue("\"8.0.0.0/7\"" in internet && "\"11.0.0.0/8\"" in internet)
-        assertFalse("\"10." in internet)
-        val company = Vpn.routes(Vpn.Range.COMPANY)
-        assertTrue("\"8.0.0.0/5\"" in company)
-        // One from the address zero would hide the way out beside the tunnel.
-        for (r in listOf(internet, company)) assertFalse(r, "\"0.0.0.0/" in r || "\"::/" in r || "\"0::/" in r)
-        assertEquals("\"0.0.0.0/0\",\"::/0\"", Vpn.routes(Vpn.Range.ALL))
+        for (turn in 0..1) {
+            val internet = routes(Vpn.Range.INTERNET, turn)
+            val company = routes(Vpn.Range.COMPANY, turn)
+            val all = routes(Vpn.Range.ALL, turn)
+            for (r in listOf(internet, company, all)) {
+                for (ip in listOf("1.1.1.1", "8.8.8.8", "198.18.0.2", "203.0.113.9", "2606:4700::1111")) assertTrue("$ip $r", r.lead(ip))
+                // One from the address zero would hide the way out beside the tunnel.
+                assertTrue("$r", r.none { it.first.isAnyLocalAddress })
+            }
+            for (ip in listOf("10.1.2.3", "192.168.1.1", "172.16.0.9")) assertEquals(listOf(false, true, true), listOf(internet, company, all).map { it.lead(ip) })
+            assertEquals(listOf(false, false, true), listOf(internet, company, all).map { it.lead("224.0.0.251") })
+            val nothing = routes(Vpn.Range.NOTHING, turn)
+            assertTrue(nothing.lead("198.18.0.2") && !nothing.lead("1.1.1.1") && !nothing.lead("198.18.1.1"))
+        }
+    }
+
+    /** macOS keeps one route for the same addresses, so the second tunnel would get none of its own. */
+    @Test fun aTunnelAndTheNextHaveNoRouteInCommon() {
+        val (one, next) = listOf(0, 1).map { turn -> Vpn.Range.entries.flatMap { routes(it, turn) }.toSet() }
+        assertEquals(emptySet<Any>(), one intersect next)
+    }
+
+    @Test fun findsTheAppBehindAConnectionToTheProxy() {
+        assertEquals(listOf(501L, 77L), Programs.pids("p501\nf12\np77\nf3\n"))
+        val apps = listOf("/Applications/Chat.app", "/Applications/Big.app", "/Applications/Big.app/Contents/Small.app", "/usr/bin/curl", AppMeter.SYSTEM)
+        assertEquals("/Applications/Chat.app", ownerOf("/Applications/Chat.app/Contents/MacOS/Chat", apps))
+        assertEquals("/Applications/Big.app/Contents/Small.app", ownerOf("/Applications/Big.app/Contents/Small.app/Contents/MacOS/Small", apps))
+        assertEquals("/usr/bin/curl", ownerOf("/usr/bin/curl", apps))
+        assertEquals(null, ownerOf("/Applications/Chatter.app/Contents/MacOS/Chatter", apps))
     }
 }

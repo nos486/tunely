@@ -2,8 +2,6 @@ package app.tunely.vpn
 
 import android.content.Context
 import android.net.ConnectivityManager
-import android.os.Build
-import androidx.annotation.RequiresApi
 import app.tunely.data.Usage
 import app.tunely.data.Used
 import java.util.concurrent.ConcurrentHashMap
@@ -16,7 +14,6 @@ import kotlin.concurrent.thread
  * sums when a screen shows them, when the VPN stops, and now and then when a new connection comes in.
  * So it only runs when the phone is awake for that connection anyway.
  */
-@RequiresApi(29)
 class AppMeter(ctx: Context) {
     private val app = ctx.applicationContext
     private val cm = app.getSystemService(ConnectivityManager::class.java)
@@ -75,8 +72,6 @@ class AppMeter(ctx: Context) {
 
         private const val REPORT_NS = 5 * 60_000_000_000L
 
-        /** Android 10 is the first that tells a VPN which app a connection belongs to. */
-        val supported: Boolean get() = Build.VERSION.SDK_INT >= 29
     }
 }
 

@@ -3,7 +3,6 @@ package app.tunely.keyhan
 import android.app.ActivityManager
 import android.app.ApplicationExitInfo
 import android.content.Context
-import android.os.Build
 import java.io.File
 
 /**
@@ -42,7 +41,6 @@ class CrashGuard(private val file: File, private val crashedNatively: () -> Bool
 
         /** Null when Android can't tell. */
         fun lastExitWasNativeCrash(ctx: Context): Boolean? {
-            if (Build.VERSION.SDK_INT < 30) return null
             val exits = runCatching {
                 ctx.getSystemService(ActivityManager::class.java).getHistoricalProcessExitReasons(null, 0, 1)
             }.getOrNull() ?: return null

@@ -57,15 +57,12 @@ class WallView(val mood: Mood, val short: String, val text: String, val color: C
 fun wallState(vault: Vault, host: MacHost): WallView {
     val whole by host.wholeMac.collectAsState()
     val wall by host.wall.collectAsState()
-    val route by host.route.collectAsState()
     val problem = wall.problem
     return when {
         !vault.on -> WallView(Mood.OFF, "Off", "Apps, rules and filters block nothing", Status.Off)
-        !whole -> WallView(Mood.BAD, "Not working", "It needs all traffic of this ${Os.DEVICE}", Status.Warn)
         problem != null -> WallView(Mood.BAD, "Not working", problem, Status.Bad, problem)
-        route.ownerId != null || wall.up -> WallView(Mood.ON, "On", "Checks what apps send to the internet", Status.Good)
-        !MacHost.needsWall(vault) -> WallView(Mood.ON, "On", "Nothing to stop yet", Status.Good)
-        vault.vpnEntry != null -> WallView(Mood.BUSY, "Waiting", "Starts together with the VPN", Status.Warn)
+        !whole -> WallView(Mood.ON, "On", "Only leads browsers to the VPN. To stop apps, it has to cover every program: see Settings", Status.Warn)
+        wall.up -> WallView(Mood.ON, "On", if (MacHost.needsWall(vault)) "Checks what apps send to the internet" else "Nothing to stop yet", Status.Good)
         else -> WallView(Mood.BUSY, "Starting", "${Os.NAME} may ask for your permission", Status.Warn)
     }
 }

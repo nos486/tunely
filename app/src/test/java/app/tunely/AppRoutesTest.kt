@@ -82,9 +82,10 @@ class AppRoutesTest {
         val v = Vault(
             profiles = listOf(Profile(id = "a"), Profile(id = "b"), Profile(id = "c")),
             appRoutes = AppRoutes(mapOf(insta to "a", chrome to "b", bank to AppRoutes.DIRECT, "x" to "deleted")),
+            power = true,
         )
         assertEquals(emptyList<String>(), v.appConnections())
-        assertEquals(emptyList<String>(), v.copy(chain = listOf(ChainEntry("c", false))).appConnections())
+        assertEquals(emptyList<String>(), v.copy(chain = listOf(ChainEntry("c", true)), power = false).appConnections())
         assertEquals(listOf("a", "b"), v.copy(chain = listOf(ChainEntry("c", true))).appConnections())
         // Already in the chain: not started a second time.
         assertEquals(listOf("b"), v.copy(chain = listOf(ChainEntry("a", false), ChainEntry("c", true))).appConnections())

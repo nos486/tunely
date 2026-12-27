@@ -10,15 +10,16 @@ For Macs with Apple silicon, macOS 13 or newer.
 ## What it does so far
 
 - The same connections as the Android app: V2Ray, SOCKS5 proxies, SSH, OpenVPN, WireGuard and AmneziaWG, AnyConnect, IKEv2, L2TP, SSTP and Keyhan.
-- **Connect this Mac** is a VPN for every program. macOS asks for an administrator's password the first time after Tunely opens. In Settings it can be the SOCKS proxy of macOS's network settings instead, which only some programs follow, but needs no password.
-- **Proxy only** changes nothing on the Mac. Point a program at the address shown.
+- **Connect** opens the VPN's proxy, at `127.0.0.1:1080` and `:8080`, for SOCKS5 and HTTP. The ports can be changed in Settings.
+- **The firewall** leads every program into it. macOS asks for an administrator's password the first time it is on after Tunely opens. In Settings it can be the SOCKS proxy of macOS's network settings instead, which only some programs follow, but needs no password.
+- **Start as a proxy only** runs another connection next to the VPN, at an address of its own.
 - Any number of proxies run next to each other and next to the VPN, each connecting directly. If something runs already, Tunely asks whether the next one goes directly or through it, so connections can still be stacked. Keyhan always goes directly.
 - V2Ray subscriptions, and the Android app's rules: IP ranges and sites of your own, countries and services go through the VPN, through a connection of their own or direct. **Everything without a rule** can go direct too.
 - **Another VPN**: Home says when another program's VPN has this Mac's traffic. If it is in macOS's own list of VPNs, a button turns it off and connects Tunely. One that isn't, such as OpenVPN run by hand, has to be turned off in its own app.
 - Rules for apps: each through a connection of its own, through the VPN or direct. They need the VPN, not the proxy settings.
 - **The same pages as on Android**: Home, VPN, Firewall, DNS, Reports and Settings. Home has the switches of the firewall and the VPN, and the graph **Where traffic goes**: every way that traffic takes, with the apps that take it, live. A click on a way changes who takes it. Apps that are **VPN only** have a line of their own through a lock, which is broken while they have no internet.
 - **Order**: on the VPN page, the connections that the traffic goes through one after another. Drag them, add one or take one out.
-- **Reports**: which apps use the internet now, and what each used by day. The counters are macOS's own, read with its `nettop` while the VPN is on or the firewall has something to do. What an app sends on the local network is in them too.
+- **Reports**: which apps use the internet now, and what each used by day. The counters are macOS's own, read with its `nettop` while the firewall has something to do or a VPN. What an app sends on the local network is in them too.
 - **Firewall**, with the VPN and without it: see [below](#the-firewall).
 - SSH with keys, port forwards and jump hosts.
 - **DNS**: the server, at the far end or your own over plain DNS, DoH or DoT, also without a VPN; **Open sites blocked by name**; the names that were looked up; and the ad blocker.
@@ -36,7 +37,7 @@ It has a switch of its own, and stays on when the VPN is turned off. Its page ha
 
 What macOS doesn't let it do: it works only while Tunely is open, and needs an administrator's password once after each start. It doesn't see the local network or what comes in from outside. Macs don't tell mobile data from Wi-Fi, so limits for those are only on Android.
 
-For the battery, nothing runs while it has nothing to do. While it only has some apps to stop, all others go straight out over the network card. Only looking at everything, filters for all apps, blocked sites and **Open sites blocked by name** make all traffic pass through Tunely.
+For the battery, nothing passes through its tunnel while it has nothing to do. While it only has some apps to stop, all others go straight out over the network card. Only looking at everything, filters for all apps, blocked sites and **Open sites blocked by name** make all traffic pass through Tunely.
 
 ## How the VPN works
 
@@ -46,7 +47,7 @@ Apple keeps its VPN interface for apps signed with a paid account. Tunely makes 
 programs → utun (Xray, as root) → DnsFront (rules, DNS) → the connection's proxy → Outside (Xray tied to the network card) → server
 ```
 
-Xray knows which program each connection comes from. A small Lua script that `vpn.sh` writes gives those of a known app a login with its number, and `DnsFront` picks the way by that: block it, a proxy, or direct. The firewall without a connection is the same tunnel, with nothing behind `DnsFront`; if only some apps matter then, the script sends all others out by itself.
+Xray knows which program each connection comes from. A small Lua script that `vpn.sh` writes gives those of a known app a login with its number, and `DnsFront` picks the way by that: block it, a proxy, or direct. The tunnel is there while the firewall is on. A new one starts next to the one before, with routes of another length for the same places, and only then the old one ends, so no program goes around both. Without a connection there is nothing behind `DnsFront`. With nothing to stop either, no program is led into the tunnel. If only some apps matter then, the script sends all others out by itself.
 
 `app/src/macos/resources/vpn.sh` is the only part that runs as root. It starts Xray with a config of its own, sets the DNS server, takes a few known words and the paths of apps from a pipe, and puts everything back when Tunely ends, also after a crash. The VPN takes Tunely's own traffic too, so its connections leave through `Outside.kt`.
 

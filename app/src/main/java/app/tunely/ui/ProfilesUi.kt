@@ -45,7 +45,6 @@ import app.tunely.data.AppRoutes
 import app.tunely.data.RouteProfile
 import app.tunely.data.Store
 import app.tunely.geo.GeoRules
-import app.tunely.vpn.AppRouter
 
 /** Does [change], which puts another routing profile to use, and gets the lists that its rules need. */
 fun switchProfile(change: () -> Unit) {
@@ -189,10 +188,8 @@ fun NewProfileScreen(onBack: () -> Unit, onPick: (RouteProfile) -> Unit) {
             item { Field(name, { name = it }, label = { Text("Name") }, placeholder = { Text(usual) }, singleLine = true, modifier = Modifier.fillMaxWidth()) }
             item { Caption("Start with", Modifier.padding(start = 4.dp, top = 6.dp)) }
             item { Option("Empty", "All apps use the VPN, and there are no rules", start == Start.EMPTY) { start = Start.EMPTY } }
-            if (AppRouter.supported) {
-                item { Option("Only some apps have internet", "They use the VPN, and all others are blocked", start == Start.ONLINE) { start = Start.ONLINE } }
-                item { Option("Only some apps use the VPN", "All others go direct", start == Start.VPN) { start = Start.VPN } }
-            }
+            item { Option("Only some apps have internet", "They use the VPN, and all others are blocked", start == Start.ONLINE) { start = Start.ONLINE } }
+            item { Option("Only some apps use the VPN", "All others go direct", start == Start.VPN) { start = Start.VPN } }
             item { Option("Copy of ${current.name}", current.summary, start == Start.COPY) { start = Start.COPY } }
             item { Muted("It is used at once. Then choose more for it in the Firewall tab, under Apps and Rules.", Modifier.padding(horizontal = 4.dp)) }
         }

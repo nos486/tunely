@@ -5,7 +5,6 @@ import android.app.usage.NetworkStatsManager
 import android.content.Context
 import android.net.ConnectivityManager
 import android.os.Process
-import androidx.annotation.RequiresApi
 import app.tunely.Host
 import app.tunely.data.LogBus
 import app.tunely.data.Usage
@@ -138,7 +137,6 @@ object PhoneUsage {
 
     /** Keeps [state] up to date for as long as a page shows it. */
     suspend fun watch(ctx: Context, days: Int = 1) {
-        if (!AppMeter.supported) return
         while (true) {
             load(ctx, days)
             delay(READ_MS)
@@ -147,10 +145,9 @@ object PhoneUsage {
 
     /** Reads today, and those of the last [days] that are not known yet. */
     suspend fun load(ctx: Context, days: Int = 1) {
-        if (AppMeter.supported) withContext(Dispatchers.IO) { read(ctx.applicationContext, days) }
+        withContext(Dispatchers.IO) { read(ctx.applicationContext, days) }
     }
 
-    @RequiresApi(29)
     @Synchronized
     private fun read(ctx: Context, days: Int) {
         if (!UsageAccess.allowed(ctx)) {
@@ -171,7 +168,6 @@ object PhoneUsage {
         }
     }
 
-    @RequiresApi(29)
     private fun readToday(ctx: Context, day: Long, now: Long, old: Reading?) {
         val all = ask(ctx, day) ?: return _state.update { it.copy(allowed = true, around = emptyMap()) }
         val vpn = Usage.history.value.days[day].orEmpty()
@@ -191,7 +187,6 @@ object PhoneUsage {
     private val done = HashSet<Long>()
 
     /** What each app used on [day], or null if Android doesn't tell. */
-    @RequiresApi(29)
     private fun ask(ctx: Context, day: Long): Map<String, Used>? {
         val c = cleared()
         if (day < c.day) return emptyMap()
@@ -237,7 +232,7 @@ object PhoneUsage {
         Usage.clear()
         val day = today()
         cleared = ClearedUsage(day)
-        if (AppMeter.supported && UsageAccess.allowed(ctx)) cleared = ClearedUsage(day, ask(ctx, day).orEmpty())
+        if (UsageAccess.allowed(ctx)) cleared = ClearedUsage(day, ask(ctx, day).orEmpty())
         runCatching { file().writeText(json.encodeToString(ClearedUsage.serializer(), cleared!!)) }
         before = null
         done.clear()

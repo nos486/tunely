@@ -36,6 +36,8 @@ class Vpn(
         /** Private addresses too, except the network the PC is on: they may be a company's. */
         COMPANY,
         ALL,
+        /** Nothing: the tunnel is only there. */
+        NOTHING,
     }
 
     class Cancelled : IOException("The VPN ${Os.NEEDS}. Connect again to be asked, or choose the proxy in Settings")
@@ -234,6 +236,7 @@ class Vpn(
             Range.COMPANY -> VpnConfig.routesExcluding(VpnConfig.LOCAL_V4 - VpnConfig.PRIVATE_V4.toSet() + ZERO_V4) + VpnConfig.routesExcludingV6(VpnConfig.LOCAL_V6 + ZERO_V6)
             // In halves: a second default route would compete with the network's own.
             Range.ALL -> listOf("0.0.0.0" to 1, "128.0.0.0" to 1, "::" to 1, "8000::" to 1)
+            Range.NOTHING -> emptyList()
         }.filter { ipv6 || ':' !in it.first }.map { (a, p) -> "$a/$p" }
 
         /** Nothing is there, and this one has the loopback addresses' neighbours. */

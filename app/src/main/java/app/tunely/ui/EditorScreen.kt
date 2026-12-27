@@ -482,14 +482,14 @@ fun TypeTag(f: Forward) {
     Tag(label, if (strong) Tone.Solid else Tone.Accent)
 }
 
-/** The port of this connection's SOCKS5 proxy on the phone. Blank: any free port. */
+/** The port of this connection's proxy on the phone. Blank: the shared ones, see [app.tunely.data.ProxyPorts]. */
 @Composable
 fun ProxyPortField(text: String, onChange: (String) -> Unit) {
     Field(
         text, { onChange(it.filter(Char::isDigit).take(5)) },
         label = { Text("Proxy port on this phone") },
-        placeholder = { Text("Automatic") },
-        supportingText = { Text("Other apps and the next connection in the chain use 127.0.0.1 on this port. Leave blank for any free port") },
+        placeholder = { Text("The shared ones") },
+        supportingText = { Text("Other apps can use this connection at 127.0.0.1 on this port, as SOCKS5 or HTTP. Leave blank for the ports in Settings, which lead to the VPN") },
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         modifier = Modifier.fillMaxWidth(),

@@ -9,6 +9,7 @@ import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import java.io.File
 import java.net.InetAddress
+import java.net.NetworkInterface
 import java.net.Socket
 import java.nio.file.Files
 import java.util.concurrent.LinkedBlockingQueue
@@ -23,7 +24,7 @@ import kotlin.concurrent.thread
  * It takes only words it knows, and paths and names of programs. The programs it runs are those next to
  * itself, and the config is made here.
  *
- *     up <number> <names|servers> <range> [app=<1-999>:<program> | card=<name>]...
+ *     up <number> <names|servers> <range> [app=<1-1999>:<program> | card=<name>]...
  *
  * A program with app= comes to the proxy with that number as its login. A path that ends with / is all in
  * that folder. Spaces are %20 and percent signs %25. With card=, all other programs go straight out over
@@ -81,8 +82,14 @@ class Helper(private val proxy: Int, private val parts: File, private val say: (
     fun look() {
         if (wanted == null) return
         if (xray?.isAlive == true) {
-            dns?.check()
-            return
+            // Windows takes the interface of an Xray that was ended away a moment later, and once took the next one's with it.
+            val gone = checks > 0 && !isThere()
+            if (checks > 0) checks--
+            if (!gone) {
+                dns?.check()
+                return
+            }
+            say("log The VPN's interface was gone, so it is made again")
         }
         stop()
         if (System.nanoTime() - startedAt > 60_000_000_000) starts = 0
@@ -99,6 +106,13 @@ class Helper(private val proxy: Int, private val parts: File, private val say: (
         floor.take()
         folder.deleteRecursively()
     }
+
+    /** How often it is still looked at whether the new interface stays. */
+    private var checks = 0
+
+    private fun isThere() = runCatching {
+        NetworkInterface.networkInterfaces().anyMatch { i -> i.interfaceAddresses.any { it.address.hostAddress == ADDRESS } }
+    }.getOrDefault(true)
 
     private fun why() = synchronized(said) { said.lastOrNull { it.isNotBlank() }.orEmpty() }.take(300)
 
@@ -135,7 +149,8 @@ class Helper(private val proxy: Int, private val parts: File, private val say: (
                 fail(why)
                 return
             }
-            dns?.lead()
+            if (w.range != Vpn.Range.NOTHING) dns?.lead()
+            checks = CHECKS
             say("status $number up")
         } catch (e: Exception) {
             stop()
@@ -157,6 +172,9 @@ class Helper(private val proxy: Int, private val parts: File, private val say: (
         p.destroy()
         // One that hangs does not listen.
         if (!p.waitFor(3, TimeUnit.SECONDS)) p.destroyForcibly().waitFor(3, TimeUnit.SECONDS)
+        // The next one has the same name and address, so this one has to be gone first.
+        val end = System.nanoTime() + 3_000_000_000
+        while (Os.windows && isThere() && System.nanoTime() < end) Thread.sleep(50)
     }
 
     /** What the programs next to this one count, line by line. */
@@ -190,6 +208,7 @@ class Helper(private val proxy: Int, private val parts: File, private val say: (
         /** Of the tunnel, whose DNS server is [VpnConfig.DNS_V4]. */
         const val ADDRESS = "198.18.0.5"
         private const val START_SEC = 30L
+        private const val CHECKS = 10
         private val STARTED = Regex("""Xray \S+ started""")
         private const val LOOK_MS = 2_000L
 
@@ -237,7 +256,7 @@ class Helper(private val proxy: Int, private val parts: File, private val say: (
             System.exit(0)
         }
 
-        private val app = Regex("""app=([1-9]\d{0,2}):(.+)""")
+        private val app = Regex("""app=(1?\d{1,3}):(.+)""")
 
         internal fun parse(words: List<String>): Wanted? {
             val names = when (words.getOrNull(0)) {
@@ -250,7 +269,7 @@ class Helper(private val proxy: Int, private val parts: File, private val say: (
             val apps = ArrayList<Pair<Int, String>>()
             for (w in words.drop(2)) {
                 val m = app.matchEntire(w)
-                if (m != null) {
+                if (m != null && m.groupValues[1].toInt() > 0) {
                     // Nothing that could end a string in the script.
                     val program = Vpn.decode(m.groupValues[2])
                     if (program.none { it == '"' || it == '\\' || it.isISOControl() }) apps += m.groupValues[1].toInt() to program
@@ -304,7 +323,7 @@ class Helper(private val proxy: Int, private val parts: File, private val say: (
                         putJsonArray("autoSystemRoutingTable") { Vpn.routes(w.range, ipv6).forEach { add(it) } }
                         // What leaves from here goes to 127.0.0.1, or says itself over which card.
                         put("autoOutboundsInterface", "")
-                        if (Os.windows) {
+                        if (Os.windows && w.range != Vpn.Range.NOTHING) {
                             putJsonArray("dns") { add(VpnConfig.DNS_V4) }
                             // Windows asks the DNS servers of all networks at once and takes the first answer.
                             putJsonArray("autoSystemWfpBlockLeak") { add("dns") }
@@ -384,10 +403,11 @@ class Helper(private val proxy: Int, private val parts: File, private val say: (
         private var routes = emptyList<String>()
 
         fun lay(new: List<String>) {
-            if (new == routes) return
-            take()
+            // First the new ones, so that what both have is never open.
+            val old = routes
             routes = new
-            change("add", new)?.let { log("Traffic may go around the VPN while it is made again: $it") }
+            (new - old.toSet()).ifEmpty { null }?.let { change("add", it) }?.let { log("Traffic may go around the VPN while it is made again: $it") }
+            (old - new.toSet()).ifEmpty { null }?.let { change("del", it) }?.let { log("Not all routes of the VPN could be taken away: $it") }
         }
 
         fun take() {

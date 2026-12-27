@@ -24,7 +24,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The firewall without a VPN connection: when its tunnel is there, and what comes of what comes through it. */
+/** The firewall: when its tunnel is there, and what comes of what comes through it. */
 class WallTest {
     private val dir: File = Files.createTempDirectory("tunely").toFile()
     private val helper = FakeHelper(dir)
@@ -72,37 +72,55 @@ class WallTest {
         input.readNBytes(2).getOrNull(1)?.toInt() == 0
     }
 
-    @Test fun itsTunnelIsThereWhileThereIsSomethingToDo() {
+    @Test fun itsTunnelIsThereWhileItIsOn() {
         val tunnels = Tunnels(host)
-        Store.setFirewall(true)
         tunnels.guard()
         Thread.sleep(300)
         assertEquals(WallState(), host.wall.value)
         assertEquals(0, helper.asked)
 
+        // With nothing to do, nothing comes through it.
+        tunnels.setFirewall(true)
+        waitFor("the firewall is on") { host.wall.value.up }
+        assertTrue("${helper.said}", helper.said.single() in listOf("up servers 4", "up servers NOTHING"))
+
         // Only the app that is blocked comes to Tunely. All others go straight out.
         Store.setApp(mail, AppRoutes.BLOCK)
-        waitFor("the firewall is up") { host.wall.value.up }
+        waitFor("the app comes") { "app=" in helper.said.last() }
         val up = helper.said.last()
-        assertTrue(up, up.startsWith("up servers ") && " app=1:${mail.replace(" ", "%20")}" in up && up.endsWith(" card=en0"))
-        assertFalse(ask("example.com", "1"))
+        assertTrue(up, (up.startsWith("up servers 1 ") || up.startsWith("up servers INTERNET ")) && up.endsWith(" card=en0"))
+        val login = Regex(" app=(\\d+):" + Regex.escape(mail.replace(" ", "%20"))).find(up)!!.groupValues[1]
+        assertFalse(ask("example.com", login))
 
         // To see all requests, all traffic has to come.
         Store.setWatchAll(true)
         waitFor("all traffic comes") { "card=" !in helper.said.last() }
-        assertFalse(ask("example.com", "1"))
+        // What the tunnel before still brings has the old number.
+        assertFalse(ask("example.com", login))
         assertEquals(Requests.Why.APP, Requests.list(mail).first().why)
         Store.putFilter(AppRoutes.EVERY, Filter("example.org"))
         assertFalse(ask("www.example.org", null))
         assertEquals(Requests.Why.DENIED, Requests.list(MacApps.OTHERS).first().why)
 
-        // A connection takes the tunnel over, and leaves it to the firewall.
-        val p = Profile(kind = Kind.SSH, name = "A", host = "192.0.2.7")
-        host.vpnUp(p, 1)
-        assertEquals(p.id to WallState(), host.route.value.ownerId to host.wall.value)
-        host.vpnDown(p.id)
+        // The tunnel leads to a connection from the moment that starts, before it is up, and never goes away.
+        val (p, q) = listOf("A", "B").map { Profile(kind = Kind.SSH, name = it, host = "192.0.2.7") }
+        listOf(p, q).forEach(Store::upsert)
+        // What was changed above has been followed by then. From here on this test says who has the traffic.
+        Thread.sleep(500)
+        host.follow(p, 1)
+        host.syncWall()
+        assertEquals(p.id to WallState(up = true), host.route.value.ownerId to host.wall.value)
+        assertFalse(ask("example.com", null))
+        // Another one in its place changes nothing for the system.
+        val said = helper.said.size
+        host.follow(q, 2)
+        host.syncWall()
+        assertEquals(q.id to said, host.route.value.ownerId to helper.said.size)
+        host.follow(null, 0)
+        host.syncWall()
         assertEquals(null to WallState(up = true), host.route.value.ownerId to host.wall.value)
         assertEquals(1, helper.asked)
+        assertTrue("${helper.said}", helper.said.none { it == "down" })
 
         tunnels.setFirewall(false)
         waitFor("the firewall is down") { helper.said.last() == "down" }

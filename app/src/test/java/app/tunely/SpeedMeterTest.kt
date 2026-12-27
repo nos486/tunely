@@ -125,6 +125,8 @@ class SpeedMeterTest {
 
     @Test fun nothingStaysBehindOnceTheServiceIsDone() {
         SpeedMeter.turn(false)
+        // Another test may have left it on, and that is a reason to stay.
+        Store.setFirewall(false)
         val service = Robolectric.buildService(TunnelService::class.java, Intent(TunnelService.ACTION_STOP_ALL)).create().startCommand(0, 1)
         assertTrue(shadowOf(service.get()).isStoppedBySelf)
         // Updates that were on their way, while Android has not destroyed the service yet.

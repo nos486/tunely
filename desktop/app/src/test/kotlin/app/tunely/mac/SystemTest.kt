@@ -91,7 +91,7 @@ class SystemTest {
         assertNull(Helper.parse(listOf("names", "EVERYTHING")))
         assertNull(Helper.parse(listOf("", "ALL")))
         // Nothing gets out of its string in the script.
-        assertEquals(emptyList<Any>(), Helper.parse(listOf("names", "ALL", "app=1:a\"]=1", "app=1000:a", "app=0:a"))!!.apps)
+        assertEquals(emptyList<Any>(), Helper.parse(listOf("names", "ALL", "app=1:a\"]=1", "app=2000:a", "app=0:a"))!!.apps)
         assertTrue("[\"${if (Os.windows) "c:/100%20/a.exe" else "C:/100%20/a.exe"}\"] = \"app1\"," in Helper.route(w))
 
         val config = Json.parseToJsonElement(Helper.config(w, 1234, "route.lua", ipv6 = false)).jsonObject

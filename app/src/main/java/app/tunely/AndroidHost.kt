@@ -1,11 +1,15 @@
 package app.tunely
 
 import android.content.Context
+import android.net.ConnectivityManager
 import android.net.DnsResolver
-import android.os.Build
 import android.os.CancellationSignal
+import android.os.Process
+import android.system.OsConstants
+import app.tunely.data.Net
 import app.tunely.data.Profile
 import app.tunely.data.SecretBox
+import app.tunely.data.Store
 import app.tunely.keyhan.KeyhanLink
 import app.tunely.keyhan.KeyhanPrompt
 import app.tunely.keyhan.KeyhanPrompts
@@ -13,11 +17,12 @@ import app.tunely.service.Link
 import app.tunely.service.Notifier
 import app.tunely.tunnel.VpnConfigException
 import app.tunely.vpn.VpnBridge
-import app.tunely.vpn.VpnUpstream
 import app.tunely.xray.XrayEngine
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import java.net.InetSocketAddress
+import java.net.Socket
 import java.util.Optional
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.TimeUnit
@@ -54,13 +59,31 @@ class AndroidHost(private val ctx: Context) : Host {
 
     override fun keyhan(profile: Profile, socksPort: Int, onDns: (List<String>) -> Unit): Link = KeyhanLink(ctx, profile, socksPort, onDns)
 
-    override fun vpnUp(profile: Profile, socksPort: Int) = VpnBridge.attach(ctx, profile, VpnUpstream.Socks(socksPort))
-    override fun vpnWait(profileId: String) = VpnBridge.detach(profileId)
+    override fun vpnUp(profile: Profile, socksPort: Int) = VpnBridge.attach(ctx, profile, socksPort)
+    /** Its port stays the same, and apps get no answer there until it is back. */
+    override fun vpnWait(profileId: String) = Unit
     override fun vpnDown(profileId: String) = VpnBridge.release(profileId)
+
+    private val connectivity = ctx.getSystemService(ConnectivityManager::class.java)
+
+    /**
+     * Android tells a VPN whose connection it is only for apps that are in that VPN, and those that the firewall
+     * holds back always are. Whoever stays unknown is none of them.
+     */
+    override fun allowsProxy(client: Socket): Boolean {
+        val vault = Store.vault.value
+        if (!vault.limitsProxy) return true
+        val uid = runCatching {
+            connectivity.getConnectionOwnerUid(OsConstants.IPPROTO_TCP, client.remoteSocketAddress as InetSocketAddress, client.localSocketAddress as InetSocketAddress)
+        }.getOrDefault(Process.INVALID_UID)
+        // Below that are Android's own parts.
+        if (uid % 100_000 < Process.FIRST_APPLICATION_UID) return true
+        val apps = ctx.packageManager.getPackagesForUid(uid) ?: return !vault.appRoutes.othersBlocked
+        return apps.all { vault.mayUseProxy(it, Net.current) }
+    }
 
     /** Tunely itself is never in its own VPN, so for it the default network is the real one. */
     override fun systemDns(query: ByteArray): ByteArray? {
-        if (Build.VERSION.SDK_INT < 29) return null
         val done = ArrayBlockingQueue<Result<ByteArray>>(1)
         val cancel = CancellationSignal()
         DnsResolver.getInstance().rawQuery(null, query, DnsResolver.FLAG_EMPTY, { it.run() }, cancel, object : DnsResolver.Callback<ByteArray> {

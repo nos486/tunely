@@ -95,7 +95,7 @@ private fun ServerPart(vault: Vault, actions: Actions) {
     Caption("While a VPN is connected")
     Panel {
         DnsWays(dns.route) { set(dns.copy(route = it)) }
-        if (vault.effectiveDns != dns && vault.vpnEntry != null) Note("The connection that is on has DNS settings of its own, and those hold now.")
+        if (vault.effectiveDns != dns && vault.leads) Note("The connection that is on has DNS settings of its own, and those hold now.")
     }
     Caption("Test and cache")
     DnsTest(dns, dns.servers.isNotEmpty())
@@ -209,10 +209,10 @@ private fun NamesPart(vault: Vault, whole: Boolean, actions: Actions) {
         Field("", query, { query = it }, Modifier.weight(1f), hint = "Search names", icon = TnIcons.Search)
         Choice(listOf(false to "All", true to "Blocked"), blocked) { blocked = it }
     }
-    val vpn = vault.vpnEntry != null
+    val vpn = vault.leads
     val unseen = when {
         !whole -> null
-        !vault.on && !vpn -> "Names are not seen now, because the firewall and the VPN are off."
+        !vault.on -> "Names are not seen now, because the firewall is off."
         vpn && vault.effectiveDns.route == DnsRoute.REMOTE ->
             if (vault.ads.on) "The VPN's own server looks names up now, so only what apps then connect to is listed. To see every request, choose \"Through the VPN\" under Server."
             else "The VPN's own server looks names up now, so few or none are seen here. To see them, choose \"Through the VPN\" under Server."
