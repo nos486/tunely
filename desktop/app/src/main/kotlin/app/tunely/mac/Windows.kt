@@ -28,6 +28,7 @@ internal object Windows {
     private interface IpHelper : StdCallLibrary {
         fun GetAdaptersAddresses(family: Int, flags: Int, reserved: Pointer?, out: Pointer, size: IntByReference): Int
         fun GetIpForwardTable(out: Pointer?, size: IntByReference, order: Boolean): Int
+        fun GetExtendedTcpTable(out: Pointer?, size: IntByReference, order: Boolean, family: Int, kind: Int, reserved: Int): Int
         fun GetBestInterface(address: Int, index: IntByReference): Int
     }
 
@@ -36,6 +37,9 @@ internal object Windows {
     private const val PPP = 23
     private const val VIRTUAL = 53
     private const val TUNNEL = 131
+    /** The table of the connections, with the process of each. */
+    private const val CONNECTIONS = 4
+    private const val ESTABLISHED = 5
 
     fun adapters(): List<Adapter> {
         val size = IntByReference(32 * 1024)
@@ -91,6 +95,26 @@ internal object Windows {
             }
         }
         return emptyList()
+    }
+
+    /** The process whose end of a connection is at 127.0.0.1:[port], or null if there is none. */
+    fun processAt(port: Int): Long? {
+        val size = IntByReference(0)
+        ip.GetExtendedTcpTable(null, size, false, 2, CONNECTIONS, 0)
+        for (attempt in 0..4) {
+            // More may have come since it told the size.
+            size.value += 4096
+            val m = Memory(size.value.toLong())
+            when (val e = ip.GetExtendedTcpTable(m, size, false, 2, CONNECTIONS, 0)) {
+                0 -> return (0 until m.getInt(0)).map { 4L + it * 24 }.firstOrNull { r ->
+                    // The address and the port are in the order of the network.
+                    m.getInt(r) == ESTABLISHED && m.getByte(r + 4).toInt() == 127 && (m.getByte(r + 8).toInt() and 0xFF shl 8 or (m.getByte(r + 9).toInt() and 0xFF)) == port
+                }?.let { m.getInt(it + 20).toLong() and 0xFFFFFFFFL }
+                WinError.ERROR_INSUFFICIENT_BUFFER -> continue
+                else -> throw IOException("Windows did not tell its connections: error $e")
+            }
+        }
+        return null
     }
 
     /** The card over which this PC reaches the internet now. */

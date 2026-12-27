@@ -344,7 +344,7 @@ class MacHost(
     /** The apps by their logins, those of the tunnel that is there and of the one before. */
     @Volatile private var numbered: Map<Int, String> = emptyMap()
     private var turn = 1
-    private val self: String? by lazy { Updates.runningApp()?.path }
+    private val self: String? by lazy { Updates.runningApp()?.invariantSeparatorsPath }
 
     private fun tunnel(p: Profile?): Tunnel {
         val v = Store.vault.value
@@ -377,7 +377,7 @@ class MacHost(
         val vault = Store.vault.value
         if (!wholeMac.value || !vault.limitsProxy) return true
         val program = Programs.behind(client.port) ?: return !vault.appRoutes.othersBlocked
-        if (self?.let { program.startsWith("$it/") } == true) return true
+        if (self?.let { program.startsWith("$it/", ignoreCase = true) } == true) return true
         return vault.mayUseProxy(ownerOf(program, vault.appRoutes.apps.keys + vault.appRoutes.pinned.keys) ?: MacApps.OTHERS, Net.current)
     }
 

@@ -9,11 +9,12 @@ Without a section for its version, a release stops before it builds anything.
 ## Next
 
 ### New
-- **The VPN and the firewall are two separate switches**, on Android and the Mac. The VPN opens a proxy on your device, and only apps that you point at it use it. The firewall leads all apps into it, and decides which may use it. If you used the VPN before, the firewall is on after the update, so nothing changes for your apps.
+- **Tunely for Windows and Linux**, for 64-bit PCs. It has what the Mac app has: every kind of connection but Keyhan, chains, a VPN for the whole PC, the firewall, rules for apps and sites, reports, DNS and the ad blocker. Windows 10 or newer, or Linux such as Ubuntu 22.04 or newer.
+- **The VPN and the firewall are two separate switches**, on every system. The VPN opens a proxy on your device, and only apps that you point at it use it. The firewall leads all apps into it, and decides which may use it. If you used the VPN before, the firewall is on after the update, so nothing changes for your apps.
 - **One proxy address for every connection**: `127.0.0.1:1080` for SOCKS5 and `127.0.0.1:8080` for HTTP. The ports can be changed in Settings, and a connection can have a port of its own. Apps that the firewall blocks are refused there too.
-- **SOCKS5 proxies as connections**, on Android and the Mac. Add one by address or from a `socks5://` link, and use it for everything, for chosen apps, in rules or as a step in the chain.
-- **Mac: a DNS page** with the server, the latest requests and the ad blocker, and a way to open sites that a network blocks by name.
-- **Mac: the internet speed in the menu bar**, with a VPN or without. It can be turned off in Settings.
+- **SOCKS5 proxies as connections**, on every system. Add one by address or from a `socks5://` link, and use it for everything, for chosen apps, in rules or as a step in the chain.
+- **Mac, Windows and Linux: a DNS page** with the server, the latest requests and the ad blocker, and a way to open sites that a network blocks by name.
+- **The internet speed in the menu bar of the Mac, and in the tray of Windows and Linux**, with a VPN or without. It can be turned off in Settings.
 - **Android: open a connection from a file**, and duplicate one from its page.
 
 ### Better
