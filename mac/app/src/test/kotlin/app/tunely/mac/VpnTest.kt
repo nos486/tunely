@@ -237,7 +237,8 @@ class VpnTest {
             waitFor("names come to Tunely") {
                 !refused("https://www.iana.org") && NameLog.latest().any { it.name == "www.iana.org" && it.by != null && it.by != NameLog.NETWORK && it.error == null }
             }
-            assertEquals("200", page("https://example.org"))
+            // Both changes may each make the tunnel again, which ends what is open.
+            waitFor("sites open") { page("https://example.org") == "200" }
             Store.setDns(DnsSettings())
             tunnels.setFirewall(false)
             waitFor("the firewall is off") { !host.wall.value.up }
