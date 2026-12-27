@@ -144,7 +144,7 @@ private fun SocksPanels(p: Profile, f: SocksForm, onForm: (SocksForm) -> Unit, o
             Field("Address", f.host, { onForm(f.copy(host = it)) }, Modifier.weight(3f), hint = "Name or address")
             Field("Port", f.port, { onForm(f.copy(port = it)) }, Modifier.weight(1f))
         }
-        if (f.onThisDevice) Note("A proxy of another program on this Mac. Set that program to Direct, or its own traffic comes back here and nothing gets through.", Status.Warn)
+        if (f.onThisDevice) Note("A proxy of another program on this ${Os.DEVICE}. Set that program to Direct, or its own traffic comes back here and nothing gets through.", Status.Warn)
         else Note("SOCKS5 does not encrypt anything itself. Calls and some games need UDP, which not every proxy carries.")
     }
     Caption("Sign in")
