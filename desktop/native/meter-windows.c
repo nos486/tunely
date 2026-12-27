@@ -24,7 +24,8 @@ typedef struct
     wchar_t name[64];
 } Session;
 
-#define NOBODY 0xffffffffu
+/* Those of processes are all divisible by four, and AppMeter.kt reads none that is larger. */
+#define NOBODY 0x7fffffffu
 
 static Count *
 process_of (uint32_t pid)
