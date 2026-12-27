@@ -40,6 +40,8 @@ import app.tunely.service.TestResult
 import app.tunely.service.TunnelHub
 import app.tunely.ui.Badge
 import app.tunely.ui.TnIcons
+import app.tunely.xray.SocksForm
+import app.tunely.xray.XrayLinks
 import kotlinx.coroutines.launch
 import java.awt.FileDialog
 import java.awt.Frame
@@ -151,7 +153,8 @@ private fun AddMenu(host: MacHost, actions: Actions, strong: Boolean, onSubscrip
             MenuChoice("Open a file", "An .ovpn or .conf file, or an export from Tunely", TnIcons.Export) { importFile(actions) },
             MenuChoice("V2Ray subscription", "A link from your provider with all of its servers", TnIcons.Stack, onClick = onSubscription),
         ) + null + listOfNotNull(
-            MenuChoice("V2Ray", "VLESS, VMess, Trojan, Shadowsocks") { actions.edit(Profile(kind = Kind.XRAY, xrayLink = clipboard().trim().takeIf(app.tunely.xray.XrayLinks::looksLikeLink).orEmpty())) },
+            MenuChoice("V2Ray", "VLESS, VMess, Trojan, Shadowsocks") { actions.edit(Profile(kind = Kind.XRAY, xrayLink = clipboard().trim().takeIf { XrayLinks.looksLikeLink(it) && !SocksForm.isLink(it) }.orEmpty())) },
+            MenuChoice("SOCKS5 proxy", "An address and a port, with or without a password") { actions.edit(Profile(kind = Kind.XRAY, xrayLink = clipboard().trim().takeIf(SocksForm::isLink) ?: SocksForm.EMPTY)) },
             MenuChoice("SSH", "With a password or a key") { actions.edit(Profile(kind = Kind.SSH)) },
         ) + (if (!Tunnels.hasNetstack) emptyList() else listOf(
             MenuChoice("OpenVPN", "With an .ovpn file") { actions.edit(Profile(kind = Kind.OPENVPN)) },
@@ -231,6 +234,6 @@ fun choices(p: Profile, host: MacHost, actions: Actions, runs: Boolean, details:
         if (p.isKeyhan) null else MenuChoice("Copy Tunely link", "Has the password or key in it", TnIcons.Export) {
             actions.copy(ShareLinks.encode(p), "Copied. Send it only to people you trust: the password or key is in it")
         },
-        if (p.isXray) MenuChoice("Copy V2Ray link", "For other V2Ray programs", TnIcons.Export) { actions.copy(p.xrayLink) } else null,
+        if (p.isXray) MenuChoice(if (p.isSocks) "Copy proxy link" else "Copy V2Ray link", if (p.isSocks) "For other programs, with its password" else "For other V2Ray programs", TnIcons.Export) { actions.copy(p.xrayLink) } else null,
     ) + null + MenuChoice("Delete", icon = TnIcons.Trash, color = androidx.compose.ui.graphics.Color(0xFFEF4444)) { actions.delete(p) }
 }

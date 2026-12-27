@@ -10,6 +10,7 @@ import app.tunely.data.Store
 import app.tunely.service.Phase
 import app.tunely.service.TunnelHub
 import app.tunely.vpn.Socks5Client
+import app.tunely.xray.SocksForm
 import app.tunely.xray.XrayConfigException
 import app.tunely.xray.freePort
 import com.sun.net.httpserver.HttpServer
@@ -163,6 +164,44 @@ class ChainTest {
         assertEquals(listOf(b.id, a.id), Store.vault.value.plan.map { it.id })
         tunnels.stopAll()
         waitFor("all stopped at last") { clients() == 2L }
+
+        // A SOCKS5 proxy with a password, by itself and through A.
+        val door = freePort()
+        val config = File(dir, "socks.json")
+        config.writeText(
+            """{"log":{"access":"$dir/socks.log"},"inbounds":[{"port":$door,"listen":"127.0.0.1","protocol":"socks",
+            "settings":{"auth":"password","accounts":[{"user":"me","pass":"p@s:s"}],"udp":true}}],
+            "outbounds":[{"protocol":"freedom","settings":{"finalRules":[{"action":"allow"}]}}]}""",
+        )
+        val proxy = ProcessBuilder(program.path, "run", "-c", config.path).redirectErrorStream(true).redirectOutput(File(dir, "socks.out")).start()
+        waitFor("the proxy") { runCatching { Socket("127.0.0.1", door).close() }.isSuccess }
+        fun socks(password: String) = Profile(kind = Kind.XRAY, name = "S", host = "127.0.0.1", port = door, xrayLink = SocksForm("127.0.0.1", "$door", "me", password).link)
+        val s = socks("p@s:s")
+        Store.upsert(s)
+        tunnels.start(s, system = false)
+        waitFor("the proxy connects") { TunnelHub.get(s.id)?.phase == Phase.CONNECTED }
+        assertTrue(hello(TunnelHub.get(s.id)!!.proxyPort))
+        assertTrue(":${web.address.port}" in File(dir, "socks.log").readText())
+        tunnels.stopAll()
+        waitFor("the proxy stopped") { clients() == 3L }
+        logs[0].writeText("")
+        tunnels.start(a, system = false)
+        waitFor("A connects") { TunnelHub.get(a.id)?.phase == Phase.CONNECTED }
+        tunnels.start(s, system = false, via = a.id)
+        waitFor("the proxy connects through A") { TunnelHub.get(s.id)?.phase == Phase.CONNECTED }
+        assertTrue(hello(TunnelHub.get(s.id)!!.proxyPort))
+        assertTrue(logs[0].readText(), ":$door" in logs[0].readText())
+        tunnels.stopAll()
+        waitFor("A and the proxy stopped") { clients() == 3L }
+        // With a wrong password nothing goes out another way.
+        val wrong = socks("wrong")
+        Store.upsert(wrong)
+        tunnels.start(wrong, system = false)
+        waitFor("the wrong one starts") { TunnelHub.get(wrong.id)?.phase == Phase.CONNECTED }
+        assertFalse(runCatching { hello(TunnelHub.get(wrong.id)!!.proxyPort) }.getOrDefault(false))
+        tunnels.stopAll()
+        waitFor("the wrong one stopped") { clients() == 3L }
+        proxy.destroy()
 
         val e = assertThrows(XrayConfigException::class.java) {
             host.xray { }.start("""{"inbounds":[{"port":${freePort()},"protocol":"no such thing"}]}""")
