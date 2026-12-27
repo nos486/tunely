@@ -1,5 +1,6 @@
 package app.tunely.data
 
+import app.tunely.xray.SocksForm
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import java.util.UUID
@@ -9,7 +10,7 @@ fun newId(): String = UUID.randomUUID().toString().replace("-", "").take(10)
 @Serializable
 enum class AuthType { PASSWORD, KEY }
 
-/** What a saved connection is: an SSH server, a V2Ray/Xray config from a share link, a Keyhan VPN licence, an OpenVPN or WireGuard file, or a server for Cisco AnyConnect (ocserv too), L2TP, SSTP or IKEv2. */
+/** What a saved connection is: an SSH server, a V2Ray/Xray config or a SOCKS5 proxy from a share link, a Keyhan VPN licence, an OpenVPN or WireGuard file, or a server for Cisco AnyConnect (ocserv too), L2TP, SSTP or IKEv2. */
 @Serializable
 enum class Kind { SSH, XRAY, KEYHAN, OPENVPN, ANYCONNECT, L2TP, SSTP, WIREGUARD, IKEV2 }
 
@@ -100,7 +101,7 @@ data class Profile(
     val active: Boolean = false,
     /** Port of this connection's SOCKS5 proxy on 127.0.0.1 while it runs; 0 picks a free one. */
     val proxyPort: Int = 0,
-    /** XRAY: the share link (vless://, vmess://, trojan://, ss://). host and port are copied from it. */
+    /** XRAY: the share link (vless://, vmess://, trojan://, ss://, socks5://). host and port are copied from it. */
     val xrayLink: String = "",
     /** DNS while this connection holds the VPN; null uses the global DNS server settings. */
     val dns: DnsSettings? = null,
@@ -132,6 +133,8 @@ data class Profile(
 
     val isSsh: Boolean get() = kind == Kind.SSH
     val isXray: Boolean get() = kind == Kind.XRAY
+    /** XRAY: the server is a plain SOCKS5 proxy. */
+    val isSocks: Boolean get() = isXray && SocksForm.isLink(xrayLink)
     val isKeyhan: Boolean get() = kind == Kind.KEYHAN
     val isOpenVpn: Boolean get() = kind == Kind.OPENVPN
 
@@ -141,7 +144,7 @@ data class Profile(
     val address: String
         get() = when (kind) {
             Kind.SSH -> "$username@$host:$port"
-            Kind.XRAY -> "${xrayLink.substringBefore("://").uppercase()} · $host:$port"
+            Kind.XRAY -> "${if (isSocks) "SOCKS5" else xrayLink.substringBefore("://").uppercase()} · $host:$port"
             Kind.KEYHAN -> keyhan?.fileName.orEmpty()
             Kind.OPENVPN -> "OpenVPN · $host:$port"
             Kind.ANYCONNECT -> "AnyConnect · $host:$port"

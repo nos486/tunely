@@ -9,7 +9,7 @@ For Macs with Apple silicon, macOS 13 or newer.
 
 ## What it does so far
 
-- The same connections as the Android app: V2Ray, SSH, OpenVPN, WireGuard and AmneziaWG, AnyConnect, IKEv2, L2TP, SSTP and Keyhan.
+- The same connections as the Android app: V2Ray, SOCKS5 proxies, SSH, OpenVPN, WireGuard and AmneziaWG, AnyConnect, IKEv2, L2TP, SSTP and Keyhan.
 - **Connect this Mac** is a VPN for every program. macOS asks for an administrator's password the first time after Tunely opens. In Settings it can be the SOCKS proxy of macOS's network settings instead, which only some programs follow, but needs no password.
 - **Proxy only** changes nothing on the Mac. Point a program at the address shown.
 - Any number of proxies run next to each other and next to the VPN, each connecting directly. If something runs already, Tunely asks whether the next one goes directly or through it, so connections can still be stacked. Keyhan always goes directly.

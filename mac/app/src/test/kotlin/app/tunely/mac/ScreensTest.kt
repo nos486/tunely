@@ -39,6 +39,7 @@ import app.tunely.mac.ui.Action
 import app.tunely.mac.ui.Actions
 import app.tunely.mac.ui.App
 import app.tunely.mac.ui.AppSheetContent
+import app.tunely.mac.ui.Editor
 import app.tunely.mac.ui.Field
 import app.tunely.mac.ui.FilterDraft
 import app.tunely.mac.ui.FilterForm
@@ -234,6 +235,7 @@ class ScreensTest {
         for (page in listOf(Page.HOME, Page.SETTINGS)) {
             draw(File(out, "update-${page.name.lowercase()}.png")) { App(host, tunnels, first = page, updates = updates, login = LoginItem(File(dir, "Tunely.app"), dir)) }
         }
+        draw(File(out, "edit-socks.png")) { Look(2) { Editor(Profile(kind = Kind.XRAY, name = "Work proxy", xrayLink = "socks5://me:secret@proxy.example.com:1080"), Actions(tunnels)) {} } }
         draw(File(out, "keyhan-light.png")) { Look(1) { KeyhanEditor(list[3], Actions(tunnels)) {} } }
         draw(File(out, "profile-new.png")) { Look(2) { Box(Modifier.fillMaxSize(), Alignment.Center) { SheetCard("New profile", {}) { NewProfile(host, Actions(tunnels)) } } } }
         Store.addRoutes(RouteProfile(name = "Only Chrome", appRoutes = AppRoutes(mapOf("/Applications/Google Chrome.app" to SiteRules.VPN), othersBlocked = true)))

@@ -88,6 +88,7 @@ Paths are under `core/src/main/java/app/tunely/` or, marked *app*, under `app/sr
 | | Add it with | Runs over | Carries UDP |
 | --- | --- | --- | --- |
 | **V2Ray** | A `vless://`, `vmess://`, `trojan://` or `ss://` link, or a subscription | TCP, WebSocket, gRPC, HTTPUpgrade, XHTTP, mKCP; TLS and REALITY | Yes |
+| **SOCKS5 proxy** | An address and a port, with a username and password if it has them, or a `socks5://` link | TCP, not encrypted by itself | If the proxy does |
 | **SSH** | A password or a key (OpenSSH, PEM, PKCS#8; RSA, ECDSA, Ed25519), with a passphrase if it has one | SSH, through jump hosts if you like (`ssh -J a,b`) | No, SSH has no UDP |
 | **OpenVPN** | An `.ovpn` file, chosen or pasted, with a username and password if it needs them | UDP or TCP | Yes |
 | **WireGuard, AmneziaWG** | A `.conf` file, chosen or pasted, or a `wireguard://` link | UDP | Yes |
@@ -96,7 +97,9 @@ Paths are under `core/src/main/java/app/tunely/` or, marked *app*, under `app/sr
 | **L2TP, L2TP/IPsec** | An address, a username and a password, and the pre-shared key if there is one | UDP | Yes |
 | **SSTP** | An address, a username and a password | TLS | Yes |
 
-Each one can go through any other, with one limit: SSH has no UDP, so a protocol that runs over UDP can't go through it. V2Ray links are run by [Xray-core](https://github.com/XTLS/Xray-core) and SSH by [JSch](https://github.com/mwiede/jsch). The rest are Tunely's own code and need no other app.
+Each one can go through any other, with one limit: SSH has no UDP, so a protocol that runs over UDP can't go through it. V2Ray links and SOCKS5 proxies are run by [Xray-core](https://github.com/XTLS/Xray-core) and SSH by [JSch](https://github.com/mwiede/jsch). The rest are Tunely's own code and need no other app.
+
+A SOCKS5 proxy can also be one that another app opens on the phone itself (`127.0.0.1`). Set that app to **Direct**, or its own traffic comes back to Tunely.
 
 PPTP isn't possible: it needs GRE packets, which Android lets no app send. A server that offers PPTP usually offers L2TP or SSTP too.
 
