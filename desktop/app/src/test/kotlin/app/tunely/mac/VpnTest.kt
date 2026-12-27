@@ -231,7 +231,8 @@ class VpnTest {
             assertEquals(WallState(up = true), host.wall.value)
 
             Store.putFilter(curlApp, Filter("example.org"))
-            waitFor("curl can't open that site") { refused("https://example.org") }
+            // While the tunnel is made again nothing gets out either, but then nobody asked the firewall.
+            waitFor("curl can't open that site") { refused("https://example.org") && Requests.list(curlApp).any { it.name == "example.org" } }
             assertEquals("200", page("https://example.com"))
             // All others go straight out over the network card, and Tunely doesn't see them.
             assertEquals("200", page("https://example.net", with = other))
