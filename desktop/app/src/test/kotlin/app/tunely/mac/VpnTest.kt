@@ -27,7 +27,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
+import java.net.Inet4Address
+import java.net.InetSocketAddress
 import java.net.NetworkInterface
+import java.net.Socket
 import java.nio.file.Files
 import java.util.concurrent.TimeUnit
 
@@ -153,6 +156,13 @@ class VpnTest {
             assertEquals("200", through("http://127.0.0.1:${shared.http}"))
             seen.writeText("")
 
+            // Beside the tunnel, a program can have the port that another one has in it.
+            val beside = Socket().apply {
+                bind(InetSocketAddress(NetworkInterface.getByName(network.card)?.inetAddresses?.asSequence()?.firstOrNull { it is Inet4Address }, 0))
+                connect(InetSocketAddress("1.1.1.1", 443), 10_000)
+            }
+            val samePort = if (Os.windows) emptyArray() else arrayOf("--interface", Helper.ADDRESS, "--local-port", "${beside.localPort}")
+
             tunnels.setFirewall(true)
             waitFor("the VPN is up", 60) { host.route.value.ownerId == p.id || host.wall.value.problem != null }
             assertEquals(WallState(up = true), host.wall.value)
@@ -165,10 +175,11 @@ class VpnTest {
             // What each program uses is counted, and what Tunely carries is not counted again.
             val looking = CoroutineScope(Dispatchers.IO).also { it.launch { Usage.watch() } }
             Thread.sleep(3_000)
-            run(curl.path, "-sS", "-m", "30", "--limit-rate", "1M", "-o", nowhere, "https://speed.cloudflare.com/__down?bytes=5000000", timeoutSec = 40)
+            run(curl.path, *samePort, "-sS", "-m", "30", "--limit-rate", "1M", "-o", nowhere, "https://speed.cloudflare.com/__down?bytes=5000000", timeoutSec = 40)
             fun used() = Usage.history.value.days.values.flatMap { it.entries }.associate { it.key to it.value.down }
             waitFor("curl's download is counted, ${used()}") { (used()[curlApp] ?: 0) > 4_000_000 }
             looking.cancel()
+            beside.close()
             println("Counted: ${used()}")
             assertTrue("${used()}", used().getValue(curlApp) < 6_500_000)
             assertTrue("${used()}", used().keys.none { "xray" in it })
