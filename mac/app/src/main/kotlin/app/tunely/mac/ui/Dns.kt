@@ -38,6 +38,7 @@ import app.tunely.data.Profile
 import app.tunely.data.Store
 import app.tunely.data.Vault
 import app.tunely.mac.MacHost
+import app.tunely.mac.Os
 import app.tunely.ui.ALONE_TITLE
 import app.tunely.ui.DnsKind
 import app.tunely.ui.DnsPart

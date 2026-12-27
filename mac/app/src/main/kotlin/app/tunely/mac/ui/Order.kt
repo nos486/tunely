@@ -32,6 +32,7 @@ import app.tunely.data.ChainEntry
 import app.tunely.data.Store
 import app.tunely.data.Vault
 import app.tunely.mac.MacHost
+import app.tunely.mac.Os
 import app.tunely.service.Phase
 import app.tunely.service.TunnelHub
 import app.tunely.ui.Badge
@@ -67,7 +68,7 @@ internal fun OrderCard(host: MacHost, actions: Actions) {
             Row(Modifier.padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Column(Modifier.weight(1f)) {
                     Heading("Order")
-                    Note(if (draft == null) "This Mac's traffic goes through these from top to bottom" else "Not in use yet: they have to connect again")
+                    Note(if (draft == null) "This ${Os.DEVICE}'s traffic goes through these from top to bottom" else "Not in use yet: they have to connect again")
                 }
                 if (draft != null) {
                     Action("Undo") { draft = null }
@@ -81,7 +82,7 @@ internal fun OrderCard(host: MacHost, actions: Actions) {
                     more.map { p -> MenuChoice(p.displayName, kindName(p)) { change(entries.dropLast(1) + ChainEntry(p.id) + entries.takeLast(1)) } }
                 }) { open -> Action("Add", icon = TnIcons.Plus, onClick = open) }
             }
-            Stop(TnIcons.Laptop, "This Mac")
+            Stop(TnIcons.Laptop, "This ${Os.DEVICE}")
             Reorderable(entries, { it.id }, { e -> profile(e.id)?.displayName.orEmpty() }, { change(it) }, 30.dp) { i, e, handle ->
                 val p = profile(e.id) ?: return@Reorderable
                 Column(Modifier.background(MaterialTheme.colorScheme.surface)) {

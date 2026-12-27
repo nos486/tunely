@@ -13,7 +13,7 @@ import java.io.File
  * costs nearly nothing: only when a folder has changed is it read.
  */
 class NewApps(
-    private val folders: List<File> = listOf(File("/Applications"), File(System.getProperty("user.home"), "Applications")),
+    private val folders: List<File> = MacApps.folders(),
     private val installed: () -> List<String> = { MacApps.installed() },
     private val tell: (title: String, text: String) -> Unit,
 ) {

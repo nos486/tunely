@@ -1,8 +1,9 @@
 name: Android CI
 
-# Makes the releases, for Android and the Mac. The APK is published first; the Mac app is added to the
-# same release when GitHub has a Mac free (mac-retry.yml queues it again while there is none).
-# Both are built only for versions, so pushes to main cost nothing. Two ways to make one:
+# Makes the releases, for Android, Windows, Linux and the Mac. The APK is published first; the apps for
+# Windows and Linux (desktop.yml) and the Mac (mac.yml) are added to the same release when they are built.
+# For the Mac that is when GitHub has one free (mac-retry.yml queues it again while there is none).
+# All are built only for versions, so pushes to main cost nothing. Two ways to make one:
 #  - push a tag like v1.2.3, or create a release with that tag on GitHub
 #  - Actions > Android CI > Run workflow, and type the version (1.2.3); the tag is made for you
 # Run workflow without a version makes a test APK of the chosen branch instead, on the run's page.
@@ -134,20 +135,26 @@ jobs:
           fi
 
           # The fixed "debug" release: its link never changes and the app checks it for updates.
-          # The last Mac app stays in it until the new one is built.
-          mkdir -p mac-last
-          gh release download debug --pattern tunely-mac.dmg --pattern mac.json --dir mac-last || true
+          # The last apps for computers stay in it until the new ones are built.
+          mkdir -p last
+          for f in tunely-mac.dmg mac.json tunely-windows-x64.msi windows.json tunely-linux-x64.deb linux-deb.json tunely-linux-x64.tar.gz linux.json; do
+            gh release download debug --pattern "$f" --dir last || true
+          done
           gh release delete debug --yes --cleanup-tag || true
-          gh release create debug out/tunely-debug.apk out/version.json $(find mac-last -type f) \
+          gh release create debug out/tunely-debug.apk out/version.json $(find last -type f) \
             --target "$GITHUB_SHA" \
             --prerelease \
             --latest=false \
             --title "Latest build (${TUNELY_TAG})" \
-            --notes "Same files as [${TUNELY_TAG}](https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TUNELY_TAG}). These links always point to the newest version. The Mac app follows some minutes after the APK.
+            --notes "Same files as [${TUNELY_TAG}](https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TUNELY_TAG}). These links always point to the newest version. The apps for Windows, Linux and the Mac follow some minutes after the APK.
 
           **Android:** download **tunely-debug.apk** below and open it on your phone (allow installing from unknown sources).
 
           **Mac with Apple silicon, macOS 13 or newer:** download **tunely-mac.dmg**, drag Tunely to Applications, and run this once in Terminal: \`xattr -cr /Applications/Tunely.app\`
+
+          **Windows 10 or 11, 64-bit (x64):** download **tunely-windows-x64.msi** and open it. Windows may warn that it doesn't know the publisher: choose **More info**, then **Run anyway**.
+
+          **Linux, 64-bit (x64):** on Debian, Ubuntu and Mint, download **tunely-linux-x64.deb** and install it with \`sudo apt install ./tunely-linux-x64.deb\`. On others, unpack **tunely-linux-x64.tar.gz** and open \`tunely/bin/tunely\`.
 
           Installed copies update themselves from Settings > Updates."
 
@@ -221,3 +228,46 @@ jobs:
           # mac.json is last: installed copies look at it, and download from the versioned release.
           gh release upload debug tunely-mac.dmg --clobber
           gh release upload debug mac.json --clobber
+
+  desktop:
+    needs: build
+    if: needs.build.outputs.version != ''
+    permissions:
+      contents: read
+    uses: ./.github/workflows/desktop.yml
+    with:
+      version: ${{ needs.build.outputs.version }}
+
+  publish-desktop:
+    needs: [build, desktop]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: tunely-{windows,linux}-${{ needs.build.outputs.version }}
+          merge-multiple: true
+          path: apps
+      - name: Add the apps for Windows and Linux to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          cd apps
+          newest=$(gh release download debug --pattern version.json --output - | jq -re .versionName)
+          for app in windows-x64.msi:windows linux-x64.deb:linux-deb linux-x64.tar.gz:linux; do
+            file="tunely-v$VERSION-${app%%:*}"
+            json="${app##*:}.json"
+            # The installed app reads this to know whether a newer version is out, and checks its download with it.
+            printf '{"version":"%s","sha256":"%s","size":%s}\n' \
+              "$VERSION" "$(sha256sum "$file" | cut -d ' ' -f 1)" "$(stat -c %s "$file")" > "$json"
+            cat "$json"
+            gh release upload "v$VERSION" "$file" "$json" --clobber
+            # A newer version may have been released meanwhile. Then the fixed links stay with it.
+            if [ "$newest" = "$VERSION" ]; then
+              cp "$file" "tunely-${app%%:*}"
+              # The .json is last: installed copies look at it.
+              gh release upload debug "tunely-${app%%:*}" --clobber
+              gh release upload debug "$json" --clobber
+            fi
+          done

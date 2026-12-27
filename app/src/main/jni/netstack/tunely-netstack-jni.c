@@ -1,15 +1,19 @@
 /* The natives of app.tunely.tunnel.Netstack. */
 #define _GNU_SOURCE
-#include <arpa/inet.h>
 #include <errno.h>
 #include <jni.h>
-#include <poll.h>
-#include <sys/socket.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#ifndef _WIN32
+#include <arpa/inet.h>
+#include <poll.h>
+#include <sys/socket.h>
+#endif
 
 #include "tunely-netstack.h"
-#ifdef TUNELY_KQUEUE
+#if defined(_WIN32)
+#include "winsock.h"
+#elif defined(TUNELY_KQUEUE)
 #include "kqueue.h"
 #endif
 
@@ -28,7 +32,16 @@ EXPORT (jlongArray, pair) (JNIEnv *env, jclass cls)
 
     (void)cls;
     int size = 1 << 20;
-#ifdef TUNELY_KQUEUE
+#if defined(_WIN32)
+    WSADATA data;
+
+    /* Counted by Windows. Java's own sockets have started it long before. */
+    if (WSAStartup (MAKEWORD (2, 2), &data) || ws_pair (fds))
+        return NULL;
+    /* As on a Mac, packets wait at the receiving end. */
+    for (int i = 0; i < 2; i++)
+        setsockopt (fds[i], SOL_SOCKET, SO_RCVBUF, &size, sizeof (size));
+#elif defined(TUNELY_KQUEUE)
     if (socketpair (AF_UNIX, SOCK_DGRAM, 0, fds))
         return NULL;
     /* On a Mac packets wait at the receiving end, which has room for two or three by itself. */
@@ -41,7 +54,12 @@ EXPORT (jlongArray, pair) (JNIEnv *env, jclass cls)
     for (int i = 0; i < 2; i++)
         setsockopt (fds[i], SOL_SOCKET, SO_SNDBUF, &size, sizeof (size));
 
+#ifdef _WIN32
+    st.st_ino = 0; /* no library is given a socket there */
+    jlongArray out = (*env)->NewLongArray (env, 3);
+#else
     jlongArray out = fstat (fds[0], &st) ? NULL : (*env)->NewLongArray (env, 3);
+#endif
     if (!out) {
         close (fds[0]);
         close (fds[1]);
@@ -58,15 +76,21 @@ EXPORT (jlongArray, pair) (JNIEnv *env, jclass cls)
  */
 EXPORT (void, release) (JNIEnv *env, jclass cls, jint fd, jlong inode)
 {
-    struct stat st;
-
     (void)env;
     (void)cls;
+#ifdef _WIN32
+    (void)inode;
+    close (fd);
+#else
+    struct stat st;
+
     if (inode == 0 || (fstat (fd, &st) == 0 && S_ISSOCK (st.st_mode) && (jlong)st.st_ino == inode))
         close (fd);
+#endif
 }
 
 #define MAX_PACKET 2048
+#define LOOK_MS 250
 
 /*
  * Waits up to timeout ms for one packet and puts it at buf[offset]. Returns its length, 0 if none
@@ -81,7 +105,19 @@ EXPORT (jint, read) (JNIEnv *env, jclass cls, jint fd, jbyteArray buf, jint offs
     (void)cls;
     n = recv (fd, packet, sizeof (packet), MSG_DONTWAIT);
     if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+#ifdef _WIN32
+        /* Shutting a UDP socket down wakes nobody there, so this looks now and then. */
+        int ready = 0;
+        for (; ready == 0 && timeout > 0; timeout -= LOOK_MS) {
+            ready = WSAPoll (&p, 1, timeout < LOOK_MS ? timeout : LOOK_MS);
+            /* A packet that has come meanwhile is an error here too, as it doesn't fit in nothing. */
+            if (ready == 0 && recv (fd, packet, 0, MSG_PEEK) < 0 && WSAGetLastError () == WSAESHUTDOWN)
+                return -1;
+        }
+        if (ready <= 0)
+#else
         if (poll (&p, 1, timeout) <= 0)
+#endif
             return 0;
         n = recv (fd, packet, sizeof (packet), MSG_DONTWAIT);
         if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR))
@@ -114,7 +150,12 @@ EXPORT (void, shutdown) (JNIEnv *env, jclass cls, jint fd)
 {
     (void)env;
     (void)cls;
+#ifdef _WIN32
+    /* A thread that waits in read finds out at its next look. */
+    shutdown (fd, SD_BOTH);
+#else
     shutdown (fd, SHUT_RDWR);
+#endif
 }
 
 static int

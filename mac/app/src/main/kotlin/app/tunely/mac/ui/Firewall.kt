@@ -43,6 +43,7 @@ import app.tunely.data.Used
 import app.tunely.data.Vault
 import app.tunely.mac.MacApps
 import app.tunely.mac.MacHost
+import app.tunely.mac.Os
 import app.tunely.ui.SPLIT_TITLE
 import app.tunely.ui.TnIcons
 
@@ -60,12 +61,12 @@ fun wallState(vault: Vault, host: MacHost): WallView {
     val problem = wall.problem
     return when {
         !vault.on -> WallView(Mood.OFF, "Off", "Apps, rules and filters block nothing", Status.Off)
-        !whole -> WallView(Mood.BAD, "Not working", "It needs all traffic of this Mac", Status.Warn)
+        !whole -> WallView(Mood.BAD, "Not working", "It needs all traffic of this ${Os.DEVICE}", Status.Warn)
         problem != null -> WallView(Mood.BAD, "Not working", problem, Status.Bad, problem)
         route.ownerId != null || wall.up -> WallView(Mood.ON, "On", "Checks what apps send to the internet", Status.Good)
         !MacHost.needsWall(vault) -> WallView(Mood.ON, "On", "Nothing to stop yet", Status.Good)
         vault.vpnEntry != null -> WallView(Mood.BUSY, "Waiting", "Starts together with the VPN", Status.Warn)
-        else -> WallView(Mood.BUSY, "Starting", "macOS may ask for your password", Status.Warn)
+        else -> WallView(Mood.BUSY, "Starting", "${Os.NAME} may ask for your permission", Status.Warn)
     }
 }
 
@@ -112,7 +113,7 @@ internal fun NewAppsNote(host: MacHost) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 AppIcon(app, 32.dp)
                 Column(Modifier.weight(1f)) {
-                    Text("${MacApps.name(app)} is new on this Mac", fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("${MacApps.name(app)} is new on this ${Os.DEVICE}", fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Note(if (blocked) "The firewall blocks it" else "It may use the internet")
                 }
                 Action(if (blocked) "Keep blocked" else "Block") { host.newApps.answer(app, allow = false) }
@@ -163,7 +164,7 @@ private fun Overview(vault: Vault, host: MacHost, actions: Actions) {
         Row {
             Tile(TnIcons.Pulse, if (looks) number(seen.requests.all) else "Off", "Live requests", if (looks) "${number(seen.requests.blocked)} blocked today" else "See where apps connect to") { actions.part = FirewallPart.LIVE }
         }
-        Note("The firewall works while Tunely is open, and macOS asks for your password once each time Tunely starts. It sees what apps send to the internet. Your local network, and what comes in from outside, are not its business.")
+        Note("The firewall works while Tunely is open, and ${Os.ASKS} once each time Tunely starts. It sees what apps send to the internet. Your local network, and what comes in from outside, are not its business.")
         Note("Battery: while only some apps are blocked, all others go straight out and cost nothing. Live requests, filters for all apps, blocked sites, and \"$SPLIT_TITLE\" under DNS need all traffic to pass through Tunely, which takes some.")
     }
 }

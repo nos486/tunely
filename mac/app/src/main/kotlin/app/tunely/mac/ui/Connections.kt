@@ -31,6 +31,7 @@ import app.tunely.data.ShareLinks
 import app.tunely.data.Store
 import app.tunely.data.newId
 import app.tunely.mac.MacHost
+import app.tunely.mac.Os
 import app.tunely.mac.Tunnels
 import app.tunely.service.ConnectionTests
 import app.tunely.service.IpChecks
@@ -185,7 +186,7 @@ private fun ConnectionRow(p: Profile, host: MacHost, actions: Actions) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(p.displayName, Modifier.weight(1f, fill = false), fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (vault.vpnEntry?.id == p.id) Tag("This Mac", accent) else if (runs) Tag("Proxy", accent)
+                    if (vault.vpnEntry?.id == p.id) Tag("This ${Os.DEVICE}", accent) else if (runs) Tag("Proxy", accent)
                 }
                 if (state.mood == Mood.OFF) Note(listOfNotNull(p.address, exit?.ip).joinToString("  ·  "), lines = 1)
                 else {
@@ -221,8 +222,8 @@ fun choices(p: Profile, host: MacHost, actions: Actions, runs: Boolean, details:
     val can = runnable(p, host)
     val hasMac = Store.vault.value.vpnEntry?.id == p.id
     return listOfNotNull(
-        if (can && !runs) MenuChoice("Start as a proxy only", "Nothing changes on this Mac", TnIcons.Servers) { actions.start(p, system = false) } else null,
-        if (can && runs && !hasMac) MenuChoice("Use for this Mac", "All traffic goes through it", TnIcons.Laptop) { actions.start(p, system = true) } else null,
+        if (can && !runs) MenuChoice("Start as a proxy only", "Nothing changes on this ${Os.DEVICE}", TnIcons.Servers) { actions.start(p, system = false) } else null,
+        if (can && runs && !hasMac) MenuChoice("Use for this ${Os.DEVICE}", "All traffic goes through it", TnIcons.Laptop) { actions.start(p, system = true) } else null,
         MenuChoice("Choose apps for it", "They always use it while the VPN is on", TnIcons.Apps) { actions.picking = p.id }.takeIf { can && host.wholeMac.value },
         if (runs) MenuChoice("Reconnect", icon = TnIcons.Refresh) { actions.tunnels.kick(p.id) } else null,
         if (can && !p.isKeyhan) MenuChoice("Test", icon = TnIcons.Pulse) { ConnectionTests.runFor(listOf(p)) } else null,

@@ -85,7 +85,7 @@ class Tunnels(private val host: MacHost, private val scope: CoroutineScope = Cor
                 // It runs as something else already: as a proxy, or for a rule.
                 runners.remove(p.id)?.stop()
             }
-            else -> LogBus.w(p, if (system) "Not started: another connection has this Mac's traffic. Stop it first" else "Not started: it runs already, or what it should go through does not")
+            else -> LogBus.w(p, if (system) "Not started: another connection has this ${Os.DEVICE}'s traffic. Stop it first" else "Not started: it runs already, or what it should go through does not")
         }
         sync()
     }
@@ -237,7 +237,7 @@ class Tunnels(private val host: MacHost, private val scope: CoroutineScope = Cor
             host.checkWayOut()
             runCatching { host.newApps.look() }
             if (now.isNotEmpty() && (now != before || slept) && (runners.isNotEmpty() || host.wall.value.up)) {
-                if (runners.isNotEmpty()) LogBus.i(null, if (slept) "This Mac was asleep, reconnecting" else "Network changed, reconnecting")
+                if (runners.isNotEmpty()) LogBus.i(null, if (slept) "This ${Os.DEVICE} was asleep, reconnecting" else "Network changed, reconnecting")
                 host.openWayOut()
                 // It may lead out over another network card now.
                 host.refreshVpn()

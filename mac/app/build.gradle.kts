@@ -76,6 +76,9 @@ val netstack by tasks.registering {
 }
 
 sourceSets.main {
+    // What only a Mac needs. The rest, in src/main, is the app for Windows and Linux too (desktop/app).
+    kotlin.srcDir("src/macos/kotlin")
+    resources.srcDir("src/macos/resources")
     // The Iran lists are the ones in the Android app.
     resources.srcDir("../../app/src/main/assets")
     // So is what reads Keyhan's licence files.
@@ -83,6 +86,9 @@ sourceSets.main {
     // And the icons.
     kotlin.srcDir("../../app/shared/java")
 }
+
+// The tests of what all of the desktop apps have.
+sourceSets.test { kotlin.srcDir("src/sharedTest/kotlin") }
 
 java {
     sourceCompatibility = JavaVersion.VERSION_17

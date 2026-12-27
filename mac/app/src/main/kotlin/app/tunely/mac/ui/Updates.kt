@@ -16,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import app.tunely.mac.Os
 import app.tunely.mac.UpdateState
 import app.tunely.mac.Updates
 
@@ -24,7 +25,7 @@ import app.tunely.mac.Updates
 fun UpdatePanel(updates: Updates) {
     val state by updates.state.collectAsState()
     LaunchedEffect(Unit) { if (updates.supported && updates.state.value == UpdateState.Idle) updates.check() }
-    Panel { State(updates, state, "Tunely for the Mac") }
+    Panel { State(updates, state, "Tunely for ${Os.THE_DEVICE}") }
 }
 
 /** On the other pages: only when there is something to do, or being done. */
@@ -45,7 +46,7 @@ fun UpdateNote(updates: Updates) {
 private fun State(updates: Updates, s: UpdateState, title: String) {
     val mine = "You have ${updates.version.ifEmpty { "a build by hand" }}."
     when (s) {
-        UpdateState.Idle -> Line(title, if (updates.supported) mine else "Only the installed Tunely.app can update itself.") {
+        UpdateState.Idle -> Line(title, if (updates.supported) mine else "Only the installed Tunely can update itself.") {
             if (updates.supported) Action("Check") { updates.check() }
         }
         UpdateState.Checking -> Line(title, "Asking GitHub…") {}

@@ -14,6 +14,7 @@ import app.tunely.anyconnect.AnyConnectServer
 import app.tunely.data.Kind
 import app.tunely.data.Profile
 import app.tunely.data.Store
+import app.tunely.mac.Os
 import app.tunely.openvpn.OvpnConfig
 import app.tunely.service.VpnTestResult
 import app.tunely.service.testVpn
@@ -134,7 +135,7 @@ fun VpnEditor(saved: Profile, actions: Actions, onClose: () -> Unit) {
         Caption("More")
         Panel {
             Field("Name", p.name, { p = p.copy(name = it) }, Modifier.fillMaxWidth(), hint = "Optional")
-            Field("Port of its proxy on this Mac", proxyPort, { proxyPort = it }, Modifier.fillMaxWidth(), hint = "Any free one")
+            Field("Port of its proxy on this ${Os.DEVICE}", proxyPort, { proxyPort = it }, Modifier.fillMaxWidth(), hint = "Any free one")
         }
         OwnDnsPanel(ownDns)
     }
@@ -281,7 +282,7 @@ private fun ServerForm(p: Profile, address: String, onAddress: (String) -> Unit,
             }
             Kind.IKEV2 -> {
                 Field("Pre-shared key", p.psk, { onChange(p.copy(psk = it)) }, Modifier.fillMaxWidth(), hint = "Optional", secret = true)
-                Note("Only for a server that uses a key instead of the password. The username is then the name the server knows this Mac by, and may be empty.")
+                Note("Only for a server that uses a key instead of the password. The username is then the name the server knows this ${Os.DEVICE} by, and may be empty.")
                 Field("Server ID", p.serverId, { onChange(p.copy(serverId = it)) }, Modifier.fillMaxWidth(), hint = "Optional")
                 Note("Also called the remote ID. Fill it in if your provider gave you one that differs from the address.")
             }

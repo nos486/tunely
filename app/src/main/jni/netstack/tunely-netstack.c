@@ -13,23 +13,28 @@
 
 #include "tunely-netstack.h"
 
-#include <arpa/inet.h>
 #include <errno.h>
 #include <fcntl.h>
-#include <netinet/in.h>
-#include <netinet/tcp.h>
 #include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
-#include <sys/socket.h>
 #include <time.h>
 #include <unistd.h>
 
+#ifdef _WIN32
+#include "winsock.h"
+#else
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <netinet/tcp.h>
+#include <sys/socket.h>
 #ifdef TUNELY_KQUEUE
 #include "kqueue.h"
 #else
 #include <sys/epoll.h>
+#endif
+#define epoll_close close
 #endif
 
 #include <lwip/init.h>
@@ -195,6 +200,9 @@ sys_now (void)
 unsigned int
 lwip_port_rand (void)
 {
+#ifdef _WIN32
+    return ws_random ();
+#else
     static int fd = -1;
     unsigned int v;
 
@@ -203,13 +211,23 @@ lwip_port_rand (void)
     if (fd < 0 || read (fd, &v, sizeof (v)) != sizeof (v))
         v = (unsigned int)now_ms () * 2654435761u;
     return v;
+#endif
 }
+
+#ifdef _WIN32
+/* lwIP's complaints: nobody would see them. */
+void
+lwip_win32_platform_diag (const char *format, ...)
+{
+    (void)format;
+}
+#endif
 
 /* An IPv4 socket that never blocks. */
 static int
 open_socket (int type)
 {
-#ifdef TUNELY_KQUEUE
+#if defined(TUNELY_KQUEUE) || defined(_WIN32)
     return quiet_socket (socket (AF_INET, type, 0));
 #else
     return socket (AF_INET, type | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
@@ -1063,8 +1081,10 @@ client_accept (Tunnel *t)
 {
     for (;;) {
         int one = 1;
-#ifdef TUNELY_KQUEUE
+#if defined(TUNELY_KQUEUE)
         int fd = quiet_socket (accept (t->listen_fd, NULL, NULL));
+#elif defined(_WIN32)
+        int fd = ws_accept (t->listen_fd);
 #else
         int fd = accept4 (t->listen_fd, NULL, NULL, SOCK_NONBLOCK | SOCK_CLOEXEC);
 #endif
@@ -1373,10 +1393,12 @@ start_loop (void)
     if (epoll_fd < 0 || pipe (wake_fds)) {
         err = errno;
     } else {
+#ifndef _WIN32
         for (int i = 0; i < 2; i++) {
             fcntl (wake_fds[i], F_SETFL, O_NONBLOCK);
             fcntl (wake_fds[i], F_SETFD, FD_CLOEXEC);
         }
+#endif
         lwip_init ();
         watch (wake_fds[0], &wake_source, EPOLLIN, EPOLL_CTL_ADD);
         err = pthread_create (&thread, NULL, run, NULL);
@@ -1386,7 +1408,7 @@ start_loop (void)
         return 0;
     }
     if (epoll_fd >= 0)
-        close (epoll_fd);
+        epoll_close (epoll_fd);
     for (int i = 0; i < 2; i++) {
         if (wake_fds[i] >= 0)
             close (wake_fds[i]);
@@ -1438,14 +1460,24 @@ tunely_netstack_start (const NetstackConfig *config, int *id)
         free (t);
         return err;
     }
+#ifdef _WIN32
+    /* The other option would let two programs have the same port there. */
+    setsockopt (t->listen_fd, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, &one, sizeof (one));
+#else
     setsockopt (t->listen_fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof (one));
+#endif
     if (bind (t->listen_fd, (struct sockaddr *)&local, sizeof (local)) || listen (t->listen_fd, 128)) {
+#ifdef _WIN32
+        ws_result (SOCKET_ERROR);
+#endif
         err = errno;
         close (t->listen_fd);
         free (t);
         return err;
     }
+#ifndef _WIN32
     fcntl (t->cfg.tun_fd, F_SETFL, fcntl (t->cfg.tun_fd, F_GETFL) | O_NONBLOCK);
+#endif
 
     pthread_mutex_lock (&control);
     err = start_loop ();

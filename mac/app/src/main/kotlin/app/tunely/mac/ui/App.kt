@@ -46,6 +46,7 @@ import app.tunely.data.Store
 import app.tunely.data.Usage
 import app.tunely.mac.LoginItem
 import app.tunely.mac.MacHost
+import app.tunely.mac.Os
 import app.tunely.mac.Tunnels
 import app.tunely.mac.Updates
 import app.tunely.service.TunnelHub
@@ -190,7 +191,7 @@ class Actions(val tunnels: Tunnels, first: Over? = null, page: Page = Page.HOME,
 
     fun delete(p: Profile) = confirm(
         "Delete ${p.displayName}?",
-        "It stops, and its settings, password and keys are removed from this Mac." +
+        "It stops, and its settings, password and keys are removed from this ${Os.DEVICE}." +
             if (p.id in Store.vault.value.ruleConnections) " Rules for sites that use it are removed, and lists of your own that use it are switched off." else "",
         "Delete",
     ) {
@@ -290,8 +291,8 @@ private fun Sidebar(page: Page, host: MacHost, actions: Actions, onGo: (Page) ->
     val statuses by TunnelHub.status.collectAsState()
     val route by host.route.collectAsState()
     Column(Modifier.width(208.dp).fillMaxHeight().background(MaterialTheme.colorScheme.surfaceVariant).padding(horizontal = 12.dp)) {
-        // The window's own buttons are at the top.
-        Row(Modifier.padding(start = 8.dp, top = 48.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        // On a Mac the window's own buttons are at the top.
+        Row(Modifier.padding(start = 8.dp, top = if (Os.BUTTONS_INSIDE) 48.dp else 30.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Image(TunnelIcon.painter(accent), null, Modifier.size(22.dp))
             Text("Tunely", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
         }

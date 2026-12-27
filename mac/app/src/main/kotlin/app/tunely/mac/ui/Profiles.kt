@@ -32,6 +32,7 @@ import app.tunely.data.SiteRules
 import app.tunely.data.Store
 import app.tunely.geo.GeoRules
 import app.tunely.mac.MacHost
+import app.tunely.mac.Os
 import app.tunely.ui.TnIcons
 
 /** Does [change], which puts another routing profile to use, and gets the lists that its rules need. */
@@ -131,7 +132,7 @@ internal fun NewProfile(host: MacHost, actions: Actions) {
             Option("Only some apps use the VPN", "All others go direct", start == Start.VPN) { start = Start.VPN }
             Option("Copy of ${current.name}", current.summary, start == Start.COPY) { start = Start.COPY }
         }
-        if (some && !whole) Note("This only works while all of this Mac's traffic goes through the VPN. Choose that in Settings.", Status.Warn)
+        if (some && !whole) Note("This only works while all of this ${Os.DEVICE}'s traffic goes through the VPN. Choose that in Settings.", Status.Warn)
         Note("It is used at once. Then choose more for it under Apps and Rules on the firewall's page.")
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {

@@ -15,54 +15,14 @@ import app.tunely.geo.GeoRules
 import app.tunely.vpn.Requests
 import java.io.DataInputStream
 import java.io.File
-import java.io.RandomAccessFile
 import java.net.Socket
 import java.nio.file.Files
-import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-
-/** Answers like vpn.sh, but makes no tunnel. */
-class FakeHelper(dir: File) {
-    private val folder = File(dir, "helper")
-    /** What it was told, such as "up servers 1". */
-    val said = CopyOnWriteArrayList<String>()
-    @Volatile var asked = 0
-    /** The user gives no password. */
-    @Volatile var cancel = false
-
-    val vpn = Vpn(dir, File(dir, "program").apply { writeText("") }, folder) {
-        asked++
-        if (cancel) Finished(1, "execution error: User canceled. (-128)") else start(File(dir, "vpn-${ProcessHandle.current().pid()}"))
-    }
-
-    private fun start(pipe: File): Finished {
-        val from = RandomAccessFile(pipe, "rw")
-        say("0 down")
-        Thread {
-            from.use {
-                while (true) {
-                    val words = from.readLine().split(' ')
-                    if (words[0] == "quit") break
-                    said += (words.take(1) + words.drop(2)).joinToString(" ")
-                    say("${words[1]} ${words[0]}")
-                }
-            }
-            folder.deleteRecursively()
-        }.apply { isDaemon = true }.start()
-        return Finished(0, "")
-    }
-
-    private fun say(text: String) {
-        folder.mkdirs()
-        val new = File(folder, "new").apply { writeText(text) }
-        new.renameTo(File(folder, "status"))
-    }
-}
 
 /** The firewall without a VPN connection: when its tunnel is there, and what comes of what comes through it. */
 class WallTest {
@@ -73,7 +33,7 @@ class WallTest {
         outside = Outside(File(dir, "xray")) { MacNetwork("en0", listOf("192.0.2.1")) },
         meter = AppMeter(emptyList(), { ProcessBuilder("sleep", "100").start() }),
     )
-    private val mail = "/Applications/Mail.app"
+    private val mail = Here.MAIL
 
     init {
         Host.current = host
@@ -124,7 +84,7 @@ class WallTest {
         Store.setApp(mail, AppRoutes.BLOCK)
         waitFor("the firewall is up") { host.wall.value.up }
         val up = helper.said.last()
-        assertTrue(up, up.startsWith("up servers 1 ") && " app=1:$mail/" in up && up.endsWith(" card=en0"))
+        assertTrue(up, up.startsWith("up servers ") && " app=1:${mail.replace(" ", "%20")}" in up && up.endsWith(" card=en0"))
         assertFalse(ask("example.com", "1"))
 
         // To see all requests, all traffic has to come.
@@ -168,7 +128,7 @@ class WallTest {
         Store.setApp(mail, AppRoutes.BLOCK)
         tunnels.setFirewall(true)
         waitFor("it says why") { host.wall.value.problem != null }
-        Store.setApp("/Applications/Chess.app", AppRoutes.BLOCK)
+        Store.setApp(Here.SLACK, AppRoutes.BLOCK)
         tunnels.guard()
         Thread.sleep(500)
         assertEquals(1, helper.asked)

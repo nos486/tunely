@@ -46,6 +46,7 @@ import app.tunely.data.Vault
 import app.tunely.mac.AppMeter
 import app.tunely.mac.MacApps
 import app.tunely.mac.MacHost
+import app.tunely.mac.Os
 import app.tunely.ssh.formatBytes
 import app.tunely.ui.TnIcons
 import app.tunely.vpn.Destination
@@ -58,7 +59,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.awt.Desktop
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -83,7 +83,7 @@ private enum class Show(val title: String, val fits: (Request) -> Boolean) {
 }
 
 /** Whether something can be chosen for [app]: not for programs that nobody knows. */
-private fun known(app: String) = app.startsWith("/")
+private fun known(app: String) = Os.isApp(app)
 
 /** Which way a request went, in a word or two. */
 private fun wayName(way: String, vault: Vault): String = if (way == SiteRules.VPN) "VPN" else targetName(way, vault)
@@ -145,7 +145,7 @@ internal fun RequestsList(app: String?, actions: Actions) {
         if (part != Part.FILTERS && part != Part.FILE) {
             Action(if (paused) "Go on" else "Pause") { paused = !paused }
             if (app == null) IconAction(TnIcons.Trash, "Clear requests") {
-                actions.confirm("Clear the requests?", "The list, and how many requests there were on each day, are deleted from this Mac. Filters stay.", "Clear") { Requests.clear() }
+                actions.confirm("Clear the requests?", "The list, and how many requests there were on each day, are deleted from this ${Os.DEVICE}. Filters stay.", "Clear") { Requests.clear() }
             }
         }
     }
@@ -404,7 +404,7 @@ internal fun RequestSheetContent(r: Request, ips: List<String>, app: String, act
 private fun whatItDoes(target: String, vault: Vault): String = when (target) {
     AppRoutes.BLOCK -> "Nothing gets there, with the VPN and without it."
     Filter.ALLOW -> "Goes its usual way: an exception from a wider filter that blocks it."
-    AppRoutes.DIRECT -> "Uses this Mac's own internet while the VPN is on."
+    AppRoutes.DIRECT -> "Uses this ${Os.DEVICE}'s own internet while the VPN is on."
     SiteRules.VPN -> "Goes through the VPN connection while the VPN is on, also from an app that goes direct."
     else -> "Goes through ${targetName(target, vault)} while the VPN is on. If that is down, it is blocked rather than sent another way."
 }
@@ -556,7 +556,7 @@ private fun DumpPanel(app: String?, seen: Seen?, vault: Vault, actions: Actions)
         done?.takeIf { running == null || running === it }?.let { d ->
             Line()
             Setting(d.file.name, "${number(d.packets.toLong())} packets · ${formatBytes(d.bytes)}") {
-                Action("Show in Finder") { runCatching { Desktop.getDesktop().browseFileDirectory(d.file) } }
+                Action("Show in ${Os.FILES}") { runCatching { Os.showFile(d.file) } }
             }
         }
     }

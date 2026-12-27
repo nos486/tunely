@@ -20,5 +20,6 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "Tunely"
-include(":app", ":core", ":mac")
+include(":app", ":core", ":mac", ":desktop")
 project(":mac").projectDir = file("mac/app")
+project(":desktop").projectDir = file("desktop/app")
