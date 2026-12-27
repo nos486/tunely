@@ -9,6 +9,7 @@ import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import java.io.File
 import java.net.InetAddress
+import java.net.NetworkInterface
 import java.net.Socket
 import java.nio.file.Files
 import java.util.concurrent.LinkedBlockingQueue
@@ -81,8 +82,14 @@ class Helper(private val proxy: Int, private val parts: File, private val say: (
     fun look() {
         if (wanted == null) return
         if (xray?.isAlive == true) {
-            dns?.check()
-            return
+            // Windows takes the interface of an Xray that was ended away a moment later, and once took the next one's with it.
+            val gone = checks > 0 && !isThere()
+            if (checks > 0) checks--
+            if (!gone) {
+                dns?.check()
+                return
+            }
+            say("log The VPN's interface was gone, so it is made again")
         }
         stop()
         if (System.nanoTime() - startedAt > 60_000_000_000) starts = 0
@@ -99,6 +106,13 @@ class Helper(private val proxy: Int, private val parts: File, private val say: (
         floor.take()
         folder.deleteRecursively()
     }
+
+    /** How often it is still looked at whether the new interface stays. */
+    private var checks = 0
+
+    private fun isThere() = runCatching {
+        NetworkInterface.networkInterfaces().anyMatch { i -> i.interfaceAddresses.any { it.address.hostAddress == ADDRESS } }
+    }.getOrDefault(true)
 
     private fun why() = synchronized(said) { said.lastOrNull { it.isNotBlank() }.orEmpty() }.take(300)
 
@@ -136,6 +150,7 @@ class Helper(private val proxy: Int, private val parts: File, private val say: (
                 return
             }
             if (w.range != Vpn.Range.NOTHING) dns?.lead()
+            checks = CHECKS
             say("status $number up")
         } catch (e: Exception) {
             stop()
@@ -157,6 +172,9 @@ class Helper(private val proxy: Int, private val parts: File, private val say: (
         p.destroy()
         // One that hangs does not listen.
         if (!p.waitFor(3, TimeUnit.SECONDS)) p.destroyForcibly().waitFor(3, TimeUnit.SECONDS)
+        // The next one has the same name and address, so this one has to be gone first.
+        val end = System.nanoTime() + 3_000_000_000
+        while (Os.windows && isThere() && System.nanoTime() < end) Thread.sleep(50)
     }
 
     /** What the programs next to this one count, line by line. */
@@ -190,6 +208,7 @@ class Helper(private val proxy: Int, private val parts: File, private val say: (
         /** Of the tunnel, whose DNS server is [VpnConfig.DNS_V4]. */
         const val ADDRESS = "198.18.0.5"
         private const val START_SEC = 30L
+        private const val CHECKS = 10
         private val STARTED = Regex("""Xray \S+ started""")
         private const val LOOK_MS = 2_000L
 
