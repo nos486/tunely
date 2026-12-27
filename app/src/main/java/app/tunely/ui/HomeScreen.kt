@@ -152,7 +152,7 @@ fun HomeScreen(
                 val used = remember(history, today) { history.apps(RECENT_DAYS, today).map { it.first }.filterNot(::isNoApp) }
                 val routes = vault.appRoutes
                 // The rules of the firewall hold already, so the graph shows what is, not what would be.
-                val holds = vpn.walled && !otherVpn && !vault.leads && (routes.vpnOnly.isNotEmpty() || routes.kept.isNotEmpty())
+                val holds = vault.on && vpn.walled && !otherVpn && !vault.leads && (routes.vpnOnly.isNotEmpty() || routes.kept.isNotEmpty())
                 val lanes = remember(vault, used, last, opened, holds) {
                     if (holds) lanesOfWall(vault, used, last, opened) else lanesOf(vault, used, last, opened, split = true, gates = true)
                 }
