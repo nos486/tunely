@@ -6,7 +6,7 @@ Each change adds its lines under "## Next". To release, rename "## Next" to the 
 Without a section for its version, a release stops before it builds anything.
 -->
 
-## Next
+## 0.41.0
 
 ### New
 - **Tunely for Windows and Linux**, for 64-bit PCs. It has what the Mac app has: every kind of connection but Keyhan, chains, a VPN for the whole PC, the firewall, rules for apps and sites, reports, DNS and the ad blocker. Windows 10 or newer, or Linux such as Ubuntu 22.04 or newer.
