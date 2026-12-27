@@ -137,7 +137,8 @@ class AppMeter(
             }
             val m = parts.firstNotNullOfOrNull { process.matchEntire(it.trim()) } ?: return
             fun of(column: String) = parts.getOrNull(columns.indexOf(column))?.trim()?.toLongOrNull() ?: 0
-            sample[m.groupValues[2].toInt()] = Count(m.groupValues[1], Used(up = of("bytes_out"), down = of("bytes_in")))
+            // A line that can't be read must not end the counting.
+            sample[m.groupValues[2].toIntOrNull() ?: return] = Count(m.groupValues[1], Used(up = of("bytes_out"), down = of("bytes_in")))
         }
 
         fun end() {
