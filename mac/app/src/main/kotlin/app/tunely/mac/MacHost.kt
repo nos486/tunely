@@ -449,6 +449,9 @@ class MacHost(
 
     private val looks = Looks()
 
+    /** Whether a look has ever got through the tunnel that is there. Until then, one that hangs isn't seen. */
+    val looksWork: Boolean get() = looks.worked
+
     /**
      * Sends something through the tunnel, as a program would, and makes the tunnel again when it stops
      * arriving. The connection's own checks don't use the tunnel, so they see nothing of that.
@@ -458,8 +461,9 @@ class MacHost(
         if (before == null || !wholeMac.value) return
         val arrives = arrives()
         synchronized(this) {
-            // Something else may have made it again while this was waiting.
-            if (front !== before || !looks.stuck(arrives)) return
+            // Something else may have made it again while this was waiting. A look that got through counts all the
+            // same: without one, a tunnel that hangs is never made again.
+            if (front == null || front !== before && !arrives || !looks.stuck(arrives)) return
             val p = routed?.let { Store.profile(it.id) ?: return }
             LogBus.w(p, "No traffic gets through the firewall's tunnel any more, making it again")
             before.close()
@@ -557,7 +561,8 @@ class MacHost(
 
 /** What to think of a series of looks at whether traffic gets through the tunnel. */
 class Looks {
-    private var worked = false
+    @Volatile var worked = false
+        private set
     private var missed = 0
     private var again = 0
 

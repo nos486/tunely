@@ -50,7 +50,7 @@ class Tunnels(private val host: MacHost, private val scope: CoroutineScope = Cor
         // Not on [one]: a look waits a while when nothing gets through.
         scope.launch(Dispatchers.IO) {
             while (true) {
-                delay(TRAFFIC_MS)
+                delay(if (host.looksWork) TRAFFIC_MS else FIRST_TRAFFIC_MS)
                 runCatching { host.checkTraffic() }
             }
         }
@@ -272,6 +272,8 @@ class Tunnels(private val host: MacHost, private val scope: CoroutineScope = Cor
     companion object {
         private const val LOOK_MS = 4_000L
         private const val TRAFFIC_MS = 15_000L
+        /** Until one got through, so that a tunnel that hangs soon after its start is seen too. */
+        private const val FIRST_TRAFFIC_MS = 5_000L
         const val UNSUPPORTED = "This build of Tunely runs only V2Ray, SSH and Keyhan connections"
 
         /** The others carry IP packets, which need a part of Tunely that is not built for the Mac yet. */

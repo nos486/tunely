@@ -187,7 +187,7 @@ class VpnTest {
 
             // Its interface is there but lets nothing through: Tunely sees that by itself.
             waitFor("a look gets through") { host.arrives() }
-            Thread.sleep(16_000) // for Tunely's own look
+            waitFor("Tunely's own look got through") { host.looksWork }
             run("/usr/bin/sudo", "-n", "/usr/bin/pkill", "-STOP", "-f", "^/var/run/tunely.*/xray ")
             assertFalse(host.arrives())
             seen.writeText("")
