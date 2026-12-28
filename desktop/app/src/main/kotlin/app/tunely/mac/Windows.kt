@@ -17,13 +17,13 @@ import java.io.IOException
 
 /** What Tunely asks Windows itself. The places in its structures are those of 64-bit Windows. */
 internal object Windows {
-    class Adapter(val index: Int, val name: String, val about: String, val type: Int, val up: Boolean, val dns: List<String>) {
+    class Adapter(val index: Int, val name: String, val about: String, val type: Int, val up: Boolean, val dns: List<String>, val address: String? = null, val prefix: Int = 0) {
         /** Made by a program and not a card in this PC: of a VPN, or of virtual machines. */
         val isTunnel get() = type == PPP || type == VIRTUAL || type == TUNNEL
         val isWindowsOwnVpn get() = type == PPP
     }
 
-    class Route(val isDefault: Boolean, val card: Int, val metric: Int)
+    class Route(val isDefault: Boolean, val card: Int, val metric: Int, val gateway: String = "")
 
     private interface IpHelper : StdCallLibrary {
         fun GetAdaptersAddresses(family: Int, flags: Int, reserved: Pointer?, out: Pointer, size: IntByReference): Int
@@ -58,17 +58,21 @@ internal object Windows {
         var a: Pointer? = memory
         while (a != null) {
             val dns = ArrayList<String>()
+            var own = a.getPointer(24)
+            while (own != null && own.getPointer(16).getShort(0).toInt() != 2) own = own.getPointer(8)
             var server = a.getPointer(48)
             while (server != null) {
                 val at = server.getPointer(16)
-                if (at.getShort(0).toInt() == 2) dns += at.getByteArray(4, 4).joinToString(".") { "${it.toInt() and 0xFF}" }
+                if (at.getShort(0).toInt() == 2) dns += ipv4(at, 4)
                 server = server.getPointer(8)
             }
-            all += Adapter(a.getInt(4), a.getPointer(72).getWideString(0), a.getPointer(64).getWideString(0), a.getInt(100), a.getInt(104) == 1, dns)
+            all += Adapter(a.getInt(4), a.getPointer(72).getWideString(0), a.getPointer(64).getWideString(0), a.getInt(100), a.getInt(104) == 1, dns, own?.getPointer(16)?.let { ipv4(it, 4) }, own?.getByte(56)?.toInt() ?: 0)
             a = a.getPointer(8)
         }
         return all
     }
+
+    private fun ipv4(at: Pointer, offset: Long) = at.getByteArray(offset, 4).joinToString(".") { "${it.toInt() and 0xFF}" }
 
     /** All that went over the card with the number [index] so far. */
     fun bytes(index: Int): Used {
@@ -87,7 +91,7 @@ internal object Windows {
             when (val e = ip.GetIpForwardTable(m, size, false)) {
                 0 -> return List(m.getInt(0)) { i ->
                     val r = 4L + i * 56
-                    Route(m.getInt(r) == 0 && m.getInt(r + 4) == 0, m.getInt(r + 16), m.getInt(r + 36))
+                    Route(m.getInt(r) == 0 && m.getInt(r + 4) == 0, m.getInt(r + 16), m.getInt(r + 36), ipv4(m.share(r + 12), 0))
                 }
                 WinError.ERROR_INSUFFICIENT_BUFFER -> continue
                 WinError.ERROR_NO_DATA -> return emptyList()

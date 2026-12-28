@@ -16,16 +16,29 @@ fun targetOf(net: NetPin): String = "net:$net"
 
 fun netOfTarget(target: String): NetPin? = NetPin.entries.firstOrNull { it != NetPin.ANY && targetOf(it) == target }
 
-private val NetPin.words: String get() = if (this == NetPin.WIFI) "Wi-Fi" else "mobile data"
+internal val NetPin.words: String get() = when (this) {
+    NetPin.WIFI -> "Wi-Fi"
+    NetPin.LAN -> "a wired network"
+    else -> "mobile data"
+}
+
+internal val NetPin.title: String get() = when (this) {
+    NetPin.WIFI -> "Wi-Fi only"
+    NetPin.LAN -> "Wired only"
+    else -> "Mobile data only"
+}
 
 @Composable
-private fun NetSwitch(net: NetPin, onChange: (NetPin) -> Unit) =
-    Segmented(listOf("Default", "Wi-Fi only", "Mobile data only"), net.ordinal, { onChange(NetPin.entries[it]) })
+private fun NetSwitch(net: NetPin, onChange: (NetPin) -> Unit) {
+    // Few phones ever have a cable, so it is only offered once one is in.
+    val wired = net == NetPin.LAN || NetPin.LAN in rememberNetworks()
+    Segmented(if (wired) listOf("Default", "Wi-Fi", "Mobile", "Wired") else listOf("Default", "Wi-Fi only", "Mobile data only"), net.ordinal, { onChange(NetPin.entries[it]) })
+}
 
 /** Says that something is kept to one network; nothing when it isn't. */
 @Composable
 fun NetTag(net: NetPin) {
-    if (net != NetPin.ANY) Tag(if (net == NetPin.WIFI) "Wi-Fi only" else "Mobile only", Tone.Warn)
+    if (net != NetPin.ANY) Tag(if (net == NetPin.MOBILE) "Mobile only" else net.title, Tone.Warn)
 }
 
 /** In a connection's settings: which network it connects over. */
@@ -39,6 +52,7 @@ fun NetworkSection(net: NetPin, onChange: (NetPin) -> Unit) {
                 NetPin.ANY -> "Connects over whatever the phone is using."
                 NetPin.WIFI -> "Never uses mobile data. Without Wi-Fi it waits until there is one."
                 NetPin.MOBILE -> "Uses mobile data also while you are on Wi-Fi. Both stay on then, which takes some more battery."
+                NetPin.LAN -> "Only uses a network cable or a USB modem. Without one it waits until it is plugged in."
             } + if (net == NetPin.ANY) "" else " On top of another connection, that one's choice counts instead.",
         )
     }

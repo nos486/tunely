@@ -33,6 +33,8 @@ object Os {
     const val BUTTONS_INSIDE = true
     const val NETSTACK = "libtunely-netstack.dylib"
     const val XRAY = "xray"
+    /** An app can be led to another gateway than its network's own. macOS keeps one for each network card. */
+    const val GATEWAYS = false
 
     /** Where the tunnel's own Xray is: a copy in /var/run (vpn.sh). */
     val ownFolders = listOf("/var/run/tunely.", "/private/var/run/tunely.")

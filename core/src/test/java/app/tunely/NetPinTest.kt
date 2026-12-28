@@ -4,6 +4,7 @@ import app.tunely.data.AppRoutes
 import app.tunely.data.ChainEntry
 import app.tunely.data.DnsRoute
 import app.tunely.data.DnsSettings
+import app.tunely.data.Exit as CardExit
 import app.tunely.data.Kind
 import app.tunely.data.Net
 import app.tunely.data.NetCopy
@@ -222,6 +223,91 @@ class NetPinTest {
             assertEquals("refused", ask(front.port, "7.7.7.7", port = 80))
         } finally {
             front.close(); vpn.close(); wifi.close()
+        }
+    }
+
+    @Test
+    fun anAppOnACableIsTakenInWhereverThePhoneIs() {
+        val r = AppRoutes().withNet("tv", NetPin.LAN)
+        for (net in listOf(NetPin.WIFI, NetPin.MOBILE)) assertEquals(Wall(setOf("tv"), allBut = false, mobile = setOf("tv")), r.wall(net))
+        assertEquals(null, r.wall(NetPin.LAN))
+        // Next to a cable, Wi-Fi may be there too.
+        assertEquals(Wall(setOf("tube"), allBut = false, mobile = setOf("tube")), AppRoutes().withNet("tube", NetPin.WIFI).wall(NetPin.LAN))
+        assertEquals("1 app only on a wired network", r.firewallSummary)
+    }
+
+    @Test
+    fun anAppHasOneCardOrAnotherWay() {
+        val modem = CardExit("usb0", "USB network")
+        val second = modem.copy(gateway = "192.168.8.2")
+        val r = AppRoutes(mapOf("game" to AppRoutes.BLOCK), vpnOnly = setOf("bank")).settled().withExit("game", modem).withExit("bank", second)
+        assertEquals(mapOf("game" to modem, "bank" to second), r.routed)
+        assertEquals(emptySet<String>(), r.vpnOnly)
+        assertTrue(r.guards)
+        assertEquals("2 apps on a network of their own", r.firewallSummary)
+        assertEquals("USB network via 192.168.8.2", second.title)
+        // By another gateway is another way, by another name is not.
+        assertEquals(mapOf("mail" to modem, "bank" to second), r.withExits(modem.copy(name = "Modem"), listOf("mail")).routed.mapValues { it.value.copy(name = "USB network") })
+        assertFalse("game" in r.withExits(modem, listOf("mail")).apps)
+        // What is sent another way has left it, also when it comes back to going direct.
+        val left = r.assign("a", listOf("game"))
+        assertEquals(setOf("bank"), left.routed.keys)
+        assertFalse("game" in left.assign(AppRoutes.DIRECT, listOf("game")).routed)
+    }
+
+    @Test
+    fun whatGoesDirectLeavesByTheCardOfTheApp() {
+        val vpn = says("vpn")
+        val modem = says("modem")
+        setVault(vault(AppRoutes()).copy(siteRules = null))
+        var way = DnsFront.Route(vpn.localPort, app = AppRoutes.DIRECT, exit = modem.localPort)
+        // With a VPN for the others, and without one.
+        for (usual in listOf(vpn.localPort, 0)) {
+            val front = DnsFront(usual) { way }.start()
+            try {
+                way = DnsFront.Route(usual, app = AppRoutes.DIRECT, exit = modem.localPort)
+                assertEquals("modem", ask(front.port, "7.7.7.7"))
+                assertEquals("modem", ask(front.port, "7.7.7.7", port = 443))
+                // It was unplugged.
+                way = DnsFront.Route(usual, app = AppRoutes.DIRECT, exit = -1)
+                assertEquals("refused", ask(front.port, "7.7.7.7"))
+            } finally {
+                front.close()
+            }
+        }
+        vpn.close(); modem.close()
+    }
+
+    @Test
+    fun datagramsLeaveByTheCardOfTheAppToo() {
+        val exit = Exit()
+        val proxy = NetProxy(exit).start()
+        val echo = DatagramSocket(0, loopback)
+        thread(isDaemon = true) {
+            runCatching {
+                val p = DatagramPacket(ByteArray(2_000), 2_000)
+                while (true) {
+                    echo.receive(p)
+                    echo.send(DatagramPacket("got it".toByteArray(), 6, p.socketAddress))
+                }
+            }
+        }
+        setVault(vault(AppRoutes()).copy(siteRules = null))
+        var way = DnsFront.Route(0, app = AppRoutes.DIRECT, exit = proxy.port)
+        val front = DnsFront(0) { way }.start()
+        fun send(): String? = Dialer(front.port).udp("here.example", echo.localPort, 5_000).use { d ->
+            d.timeoutMs = 1_000
+            d.send(ByteArray(d.headroom) + "hi".toByteArray(), d.headroom, 2)
+            val buf = ByteArray(2_000)
+            runCatching { d.receive(buf) }.getOrNull()?.let { String(buf, it.first, it.last - it.first + 1) }
+        }
+        try {
+            assertEquals("got it", send())
+            way = DnsFront.Route(0, app = AppRoutes.DIRECT, exit = -1)
+            assertEquals(null, runCatching { send() }.getOrNull())
+            assertEquals(1, exit.bound.get())
+        } finally {
+            front.close(); proxy.close(); echo.close()
         }
     }
 

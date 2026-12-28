@@ -201,11 +201,12 @@ fun HomeScreen(
                             GateRule.VPN_ONLY -> AppRoutes.VPN_ONLY
                             GateRule.WIFI -> targetOf(NetPin.WIFI)
                             GateRule.MOBILE -> targetOf(NetPin.MOBILE)
+                            GateRule.WIRED -> targetOf(NetPin.LAN)
                         },
                     )
                     RouteGraph(
                         lanes, statuses, on = on && vpn.up, TnIcons.Phone, "This phone", rate = ::rate, moves = seen,
-                        gateOpen = { g -> (GateRule.WIFI !in g.rules || NetPin.WIFI in nets) && (GateRule.MOBILE !in g.rules || NetPin.MOBILE in nets) },
+                        gateOpen = { g -> (GateRule.WIFI !in g.rules || NetPin.WIFI in nets) && (GateRule.MOBILE !in g.rules || NetPin.MOBILE in nets) && (GateRule.WIRED !in g.rules || NetPin.LAN in nets) },
                         gateRate = { g -> speeds.filter { it.first in g.apps }.sumOf { it.second.total } }, onGate = ::openGate,
                     ) { lane, look, place ->
                         LaneCard(lane, look, statuses[lane.profile?.id], vault.exitIps[lane.profile?.id], place, ::openGate) { open(lane) }

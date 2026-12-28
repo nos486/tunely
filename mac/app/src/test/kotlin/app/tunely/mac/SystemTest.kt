@@ -117,6 +117,24 @@ class SystemTest {
         assertEquals(null, MacNetwork.read(show))
     }
 
+    @Test fun findsTheCardsThatAreOnANetwork() {
+        val titles = Cards.titles("\nHardware Port: Wi-Fi\nDevice: en0\nEthernet Address: 00:00\n\nHardware Port: USB 10/100/1000 LAN\nDevice: en7\nEthernet Address: 00:01\n\nVLAN Configurations\n===\n")
+        assertEquals(mapOf("en0" to "Wi-Fi", "en7" to "USB 10/100/1000 LAN"), titles)
+        fun service(card: String, router: String) = "<dictionary> {\n  Addresses : <array> {\n    0 : 1.2.3.4\n  }\n  InterfaceName : $card\n  Router : $router\n}"
+        val answers = mapOf(
+            "State:/Network/Service/AB-1/IPv4" to service("en0", "192.168.1.1"), "State:/Network/Service/AB-2/IPv4" to service("en7", "192.168.8.1"),
+            "State:/Network/Service/VPN/IPv4" to service("utun4", "10.0.0.1"),
+            "State:/Network/Service/AB-2/DNS" to "<dictionary> {\n  ServerAddresses : <array> {\n    0 : 192.168.8.1\n  }\n}",
+        )
+        val services = answers.keys.filter { it.endsWith("IPv4") }.mapIndexed { i, k -> "  subKey [$i] = $k" }.joinToString("\n")
+        val at = mapOf("en0" to ("192.168.1.20" to 24), "en7" to ("192.168.8.100" to 24), "utun4" to ("10.0.0.2" to 32))
+        val all = Cards.read({ answers[it] ?: "  No such key" }, titles, services, at::get)
+        assertEquals(listOf("en0" to CardKind.WIFI, "en7" to CardKind.USB), all.map { it.name to it.kind })
+        assertEquals(Card("en7", "USB 10/100/1000 LAN", CardKind.USB, "192.168.8.100", 24, "192.168.8.1", listOf("192.168.8.1")), all[1])
+        // One that has lost its address.
+        assertEquals(listOf("en0"), Cards.read({ answers[it] ?: "" }, titles, services, (at - "en7")::get).map { it.name })
+    }
+
     @Test fun wayOutCarriesConnections() {
         val program = File(System.getProperty("tunely.xray").orEmpty())
         assumeTrue("no Xray", program.isFile)

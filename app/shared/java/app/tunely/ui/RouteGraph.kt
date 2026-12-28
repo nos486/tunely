@@ -185,12 +185,14 @@ val GateRule.icon: ImageVector get() = when (this) {
     GateRule.VPN_ONLY -> TnIcons.Lock
     GateRule.WIFI -> TnIcons.Wifi
     GateRule.MOBILE -> TnIcons.Signal
+    GateRule.WIRED -> TnIcons.Cable
 }
 
 val GateRule.title: String get() = when (this) {
     GateRule.VPN_ONLY -> "VPN only"
     GateRule.WIFI -> "Wi-Fi only"
     GateRule.MOBILE -> "Mobile data only"
+    GateRule.WIRED -> "Wired only"
 }
 
 /** The rows of a card that the lines of its gates lead to. [icons] shows some apps. A tap opens the first rule's list, as its station does. */

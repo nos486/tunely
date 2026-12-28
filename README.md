@@ -56,7 +56,7 @@ These links always have the newest version, and Tunely tells you when a newer on
 ## Features
 
 - **Simple or Advanced.** Simple is one button: add a VPN and connect, with ads blocked, secure DNS and Iranian sites direct. Advanced has everything below. Switch at any time in Settings.
-- **Firewall.** Block an app, keep it to the VPN, or on Android to Wi-Fi or mobile data only. It works with a VPN or without one, and can stop newly installed apps until you decide.
+- **Firewall.** Block an app, keep it to the VPN, or to one network: Wi-Fi, mobile data, a cable or a USB modem. It works with a VPN or without one, and can stop newly installed apps until you decide.
 - **Live requests.** See where every app connects, as it happens. Turn any request into a filter that blocks it, allows it or sends it another way.
 - **VPN.** V2Ray, WireGuard, OpenVPN, SSH, SOCKS5, AnyConnect, IKEv2, L2TP and SSTP in one app. Stack them, so that one tunnel runs inside another.
 - **Proxy.** Share the VPN with devices on your hotspot or local network, and keep reverse SSH tunnels up, even without the VPN and after the phone restarts.
