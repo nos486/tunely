@@ -43,11 +43,11 @@ These links always have the newest version, and Tunely tells you when a newer on
 
 **Android**
 
-<img src="docs/screens/android-home.png" width="24%" alt="Home on Android: the switches of the firewall and the VPN, and a graph of the ways that traffic takes."> <img src="docs/screens/android-firewall.png" width="24%" alt="The apps of the firewall: blocked, Wi-Fi only, mobile data only, VPN only, and what new apps may do."> <img src="docs/screens/android-live.png" width="24%" alt="Live requests: each with its app, port, way and whether it was blocked."> <img src="docs/screens/android-dns.png" width="24%" alt="The ad blocker on the DNS page, with how many requests it blocked.">
+<img src="docs/screens/android-home.png" width="24%" alt="Home on Android: the switches of the firewall and the VPN, small buttons for the ad blocker, the hotspot, tunnels and rules, and a graph of the ways that traffic takes."> <img src="docs/screens/android-apps.png" width="24%" alt="The list of apps, with the way that each one goes: the VPN, direct, blocked or a connection of its own."> <img src="docs/screens/android-live.png" width="24%" alt="Live requests: each with its app, port, way and whether it was blocked."> <img src="docs/screens/android-dns.png" width="24%" alt="The ad blocker on the DNS page, with how many requests it blocked.">
 
 **Mac, Windows and Linux**
 
-<img src="docs/screens/mac-home.png" width="49%" alt="Home on the Mac: the switches of the firewall and the VPN, the graph of where traffic goes, and the apps that use the internet now."> <img src="docs/screens/mac-live.png" width="49%" alt="Live requests on the Mac: each with its app, way and size.">
+<img src="docs/screens/mac-home.png" width="49%" alt="Home on the Mac: the switches of the firewall and the VPN, small buttons for the ad blocker, sharing, tunnels and rules, the graph of where traffic goes, and the apps that use the internet now."> <img src="docs/screens/mac-live.png" width="49%" alt="Live requests on the Mac: each with its app, way and size.">
 
 <img src="docs/screens/mac-proxy.png" width="49%" alt="The Proxy page on the Mac: the proxy of the VPN, sharing it on the local network, and reverse tunnels."> <img src="docs/screens/mac-vpn.png" width="49%" alt="The VPN page on the Mac, with the order of connections and the saved ones.">
 
@@ -60,6 +60,7 @@ These links always have the newest version, and Tunely tells you when a newer on
 - **VPN.** V2Ray, WireGuard, OpenVPN, SSH, SOCKS5, AnyConnect, IKEv2, L2TP and SSTP in one app. Stack them, so that one tunnel runs inside another.
 - **Proxy.** Share the VPN with devices on your hotspot or local network, and keep reverse SSH tunnels up, even without the VPN and after the phone restarts.
 - **A way for each app and site.** One app through one server, another through a second, a banking app straight out. Iranian sites skip the VPN from the start, and other countries and services can too.
+- **One tap from Home.** Small buttons turn the ad blocker, sharing, tunnels and your rules on or off, and light up while they work.
 - **DNS.** Your own servers over DoH, DoT or plain DNS, a list of the names that were looked up, and a way to open sites that a network blocks by name.
 - **Ad blocker.** Stops ads and trackers in all apps, with a VPN or without one.
 - **Reports.** What each app uses now, today and over the last 30 days, and the internet speed at a glance.

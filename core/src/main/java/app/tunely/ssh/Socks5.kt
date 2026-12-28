@@ -90,6 +90,8 @@ class LocalSocksServer(
     private val bindHost: String,
     private val port: Int,
     private val profile: Profile?,
+    /** Counts what passes, if given. */
+    private val counter: TrafficCounter? = null,
     private val sessionFor: () -> Session?,
 ) {
     private var server: ServerSocket? = null
@@ -134,8 +136,8 @@ class LocalSocksServer(
             // reaches it as a SOCKS error (and in the log) instead of a connection that just dies.
             // Until then, anything the target sends first (a banner) waits behind the gate.
             val gate = CountDownLatch(1)
-            ch.setInputStream(input)
-            ch.setOutputStream(GatedOutputStream(out, gate))
+            ch.setInputStream(counter?.sentFrom(input) ?: input)
+            ch.setOutputStream(GatedOutputStream(counter?.receivedBy(out) ?: out, gate))
             try {
                 ch.connect(15_000)
             } catch (e: Exception) {
@@ -214,6 +216,7 @@ class ReverseSocksDaemon : ForwardedTCPIPDaemon {
     private var output: OutputStream? = null
     private var profileId: String? = null
     private var viaVpn = false
+    private var counter: TrafficCounter? = null
 
     override fun setChannel(channel: ChannelForwardedTCPIP?, `in`: InputStream?, out: OutputStream?) {
         this.channel = channel
@@ -224,6 +227,7 @@ class ReverseSocksDaemon : ForwardedTCPIPDaemon {
     override fun setArg(arg: Array<out Any>?) {
         profileId = arg?.firstOrNull() as? String
         viaVpn = arg?.getOrNull(1) == true
+        counter = arg?.getOrNull(2) as? TrafficCounter
     }
 
     /** Never around it. */
@@ -248,11 +252,11 @@ class ReverseSocksDaemon : ForwardedTCPIPDaemon {
             }
             Socks5.replySuccess(out)
             val back = thread(isDaemon = true) {
-                Socks5.pump(s.getInputStream(), out)
+                Socks5.pump(s.getInputStream(), out) { _, n -> counter?.addSent(n.toLong()) }
                 // Not the channel: what was just written still waits in it, and would be lost.
                 try { out.close() } catch (_: IOException) {}
             }
-            Socks5.pump(ins, s.getOutputStream())
+            Socks5.pump(ins, s.getOutputStream()) { _, n -> counter?.addReceived(n.toLong()) }
             try { s.shutdownOutput() } catch (_: IOException) {}
             back.join(60_000)
             // Both sides are done, so the server closes it by itself once it has everything.

@@ -29,6 +29,7 @@ import app.tunely.service.Phase
 import app.tunely.service.TunnelHub
 import app.tunely.ui.tunnelsLine
 import app.tunely.ssh.JschSetup
+import app.tunely.vpn.ProxyUse
 import java.awt.Dimension
 import java.io.File
 import java.io.RandomAccessFile
@@ -63,6 +64,7 @@ fun main(args: Array<String>) {
     app.tunely.geo.GeoRules.init()
     app.tunely.geo.AdBlock.init()
     Usage.init()
+    ProxyUse.init()
 
     Store.bootTunnels()
     val tunnels = Tunnels(host)

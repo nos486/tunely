@@ -71,7 +71,7 @@ internal fun AddRule(actions: Actions) {
             MenuChoice("A filter", "One site, address or port, for one app or for all", TnIcons.Shield) { filtering = true },
             MenuChoice("IP addresses or sites", "Ranges and names that you type in", TnIcons.Edit) { actions.open(Over.OwnList(null)) },
             MenuChoice("A service or a country", "Such as YouTube, or sites in Iran", TnIcons.Globe) { adding = true },
-            MenuChoice("An app", "Such as Telegram, under Apps", TnIcons.Apps) { actions.firewall(FirewallPart.APPS) },
+            MenuChoice("An app", "Such as Telegram, under Apps", TnIcons.Apps) { actions.go(Page.APPS) },
         )
     }) { open -> Action("Add a rule", strong = true, icon = TnIcons.Plus, onClick = open) }
     if (adding) AddSheet(vault, { adding = false }) { key, target ->

@@ -76,13 +76,11 @@ fun FirewallHint(vault: Vault) {
 }
 
 /** What the Firewall tab is made of. */
-enum class FirewallPart(val title: String) { OVERVIEW("Overview"), APPS("Apps"), RULES("Rules"), LIVE("Live") }
+enum class FirewallPart(val title: String) { OVERVIEW("Overview"), RULES("Rules"), LIVE("Live") }
 
 /** Where the parts of the Firewall tab lead. */
 class FirewallLinks(
-    /** Opens what can be chosen for an app. */
-    val onApp: (String) -> Unit,
-    /** Opens the list of apps that have one limit, or go one way. */
+    /** Opens the list of apps that have one limit. */
     val onPickApps: (String) -> Unit,
     val onAddRule: () -> Unit,
     val onRule: (String) -> Unit,
@@ -93,7 +91,7 @@ class FirewallLinks(
     val onProfile: (String?) -> Unit,
 )
 
-/** The firewall: its switch, what it does now, the apps, the rules for sites and addresses, and the requests as they happen. */
+/** The firewall: its switch, what it does now, the limits for apps, the rules for sites and addresses, and the requests as they happen. */
 @Composable
 fun FirewallScreen(part: FirewallPart, onPart: (FirewallPart) -> Unit, links: FirewallLinks) {
     val vault by Store.vault.collectAsState()
@@ -116,7 +114,6 @@ fun FirewallScreen(part: FirewallPart, onPart: (FirewallPart) -> Unit, links: Fi
         kept.SaveableStateProvider(part) {
             when (part) {
                 FirewallPart.OVERVIEW -> FirewallOverview(vault, padding, onPart, links)
-                FirewallPart.APPS -> FirewallApps(padding, links.onApp, links.onPickApps)
                 FirewallPart.RULES -> RulesList(padding, links.onAddRule, links.onRule, links.onOwnRule)
                 FirewallPart.LIVE -> RequestsList(null, links.onRequests, links.onPickRequests, padding = padding)
             }
@@ -124,7 +121,7 @@ fun FirewallScreen(part: FirewallPart, onPart: (FirewallPart) -> Unit, links: Fi
     }
 }
 
-/** What the firewall does now, in numbers that lead to the other parts, and what holds for all of it. */
+/** What the firewall does now, in numbers that lead to the other parts, and the apps that it stops. */
 @Composable
 private fun FirewallOverview(vault: Vault, padding: PaddingValues, onPart: (FirewallPart) -> Unit, links: FirewallLinks) {
     val routes = vault.appRoutes
@@ -132,16 +129,17 @@ private fun FirewallOverview(vault: Vault, padding: PaddingValues, onPart: (Fire
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding), verticalArrangement = Arrangement.spacedBy(Ds.gapXl)) {
         FirewallHint(vault)
         FirewallProblem(vault)
-        val limited = routes.blocked + routes.pinned.keys + routes.vpnOnly
         val rules = vault.rules.size + vault.ownRules.count { it.on } + routes.filters.values.sumOf { l -> l.count { it.on } }
         Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(Ds.gapM)) {
-            Tile(TnIcons.Apps, "${limited.size}", if (limited.size == 1) "App with a limit" else "Apps with a limit", if (routes.othersBlocked) "All others are blocked" else "${routes.blocked.size} blocked", Modifier.weight(1f).fillMaxHeight()) { onPart(FirewallPart.APPS) }
             Tile(TnIcons.Route, "$rules", if (rules == 1) "Rule" else "Rules", "For sites, addresses and ports", Modifier.weight(1f).fillMaxHeight()) { onPart(FirewallPart.RULES) }
+            Tile(
+                TnIcons.Pulse, if (vault.looks || seen.requests.all > 0) count(seen.requests.all) else "Off", "Live requests",
+                if (vault.looks || seen.requests.all > 0) "${count(seen.requests.blocked)} blocked today" else "See where apps connect to", Modifier.weight(1f).fillMaxHeight(),
+            ) { onPart(FirewallPart.LIVE) }
         }
-        Tile(
-            TnIcons.Pulse, if (vault.looks || seen.requests.all > 0) count(seen.requests.all) else "Off", "Live requests",
-            if (vault.looks || seen.requests.all > 0) "${count(seen.requests.blocked)} blocked today" else "See where apps connect to", Modifier,
-        ) { onPart(FirewallPart.LIVE) }
+        FirewallLimits(vault, links.onPickApps)
+        VpnOnlyProblem(vault)
+        NewAppsPanel(vault)
         Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Muted("Battery: the firewall alone, blocking and \"Wi-Fi only\" cost practically nothing. On Wi-Fi, mobile data is switched on while a \"Mobile data only\" app uses the internet, and that takes some.")
             Muted("For \"VPN only\" apps, their connection stays on while the VPN is off, which takes about as much battery as the VPN does when only those apps use it.")
@@ -170,12 +168,12 @@ private fun Tile(icon: ImageVector, value: String, title: String, text: String, 
 
 /** The apps with each kind of limit. A tap opens the list. */
 @Composable
-internal fun FirewallLimits(vault: Vault, onPickApps: (String) -> Unit) {
+private fun FirewallLimits(vault: Vault, onPickApps: (String) -> Unit) {
     val routes = vault.appRoutes
     fun pinned(net: NetPin) = routes.pinned.filterValues { it == net }.keys
     Rows(
         listOf<@Composable () -> Unit>(
-            { Limit("Blocked", "No internet at all", routes.blocked) { onPickApps(AppRoutes.BLOCK) } },
+            { Limit("Blocked", if (routes.othersBlocked) "All other apps are blocked too" else "No internet at all", routes.blocked) { onPickApps(AppRoutes.BLOCK) } },
             { Limit("Wi-Fi only", "Never uses your mobile data", pinned(NetPin.WIFI)) { onPickApps(targetOf(NetPin.WIFI)) } },
             { Limit("Mobile data only", "Also while the phone is on Wi-Fi", pinned(NetPin.MOBILE)) { onPickApps(targetOf(NetPin.MOBILE)) } },
             { Limit(VPN_ONLY_TITLE, "No internet without the VPN, even while it is off for all others", routes.vpnOnly) { onPickApps(AppRoutes.VPN_ONLY) } },
@@ -184,7 +182,7 @@ internal fun FirewallLimits(vault: Vault, onPickApps: (String) -> Unit) {
 }
 
 @Composable
-internal fun NewAppsPanel(vault: Vault) = Panel {
+private fun NewAppsPanel(vault: Vault) = Panel {
     ListRow(
         "Newly installed apps",
         when (vault.onNewApp) {

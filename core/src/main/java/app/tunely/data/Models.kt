@@ -346,6 +346,12 @@ data class Vault(
     val tunnels: List<PortTunnel> = emptyList(),
     /** Devices on this one's hotspot, or on a computer's local network, may use [proxyPorts]; see [app.tunely.vpn.SharedProxy]. */
     val shareProxy: Boolean = false,
+    /** The small buttons on the home page, by what [Shortcuts] calls them. */
+    val shortcuts: List<String> = Shortcuts.DEFAULT,
+    /** Rules that were turned off → where their sites went, for when they come back. */
+    val lastRules: Map<String, String> = emptyMap(),
+    /** The reverse tunnels that were on when all were turned off together. */
+    val lastTunnels: Set<String> = emptySet(),
 ) {
     /** The [tunnels] that should be up now. */
     val wantedTunnels: List<PortTunnel> get() = tunnels.filter { t -> t.on && profiles.any { it.id == t.server && it.isSsh } }
@@ -531,7 +537,8 @@ data class Vault(
         copy(ownRules = if (ownRules.any { it.id == rule.id }) ownRules.map { if (it.id == rule.id) rule else it } else ownRules + rule)
 
     /** [key]'s traffic goes to [target] from now on; null removes the rule. */
-    fun withRule(key: String, target: String?): Vault = copy(siteRules = if (target == null) rules - key else rules + (key to target))
+    fun withRule(key: String, target: String?): Vault =
+        if (target != null) copy(siteRules = rules + (key to target)) else copy(siteRules = rules - key, lastRules = lastRules + rules.filterKeys { it == key })
 
     /**
      * What "Connect" starts: the chain as it runs or last ran, or before there was one, the first

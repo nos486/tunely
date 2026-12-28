@@ -1,7 +1,9 @@
 package app.tunely.geo
 
+import app.tunely.Pulse
 import app.tunely.data.IpRange
 import app.tunely.data.OwnRule
+import app.tunely.data.Shortcuts
 import app.tunely.data.SiteText
 import app.tunely.data.Store
 import app.tunely.vpn.DnsWire
@@ -11,13 +13,13 @@ import java.util.concurrent.ConcurrentHashMap
 
 /** The user's own rules ([OwnRule]) made ready for looking things up. */
 class OwnRules(rules: List<OwnRule>) {
-    private val ranges = ArrayList<Pair<IpRange, String>>()
-    private val names = HashMap<String, String>()
+    private val ranges = ArrayList<Pair<IpRange, OwnRule>>()
+    private val names = HashMap<String, OwnRule>()
 
     init {
         for (r in rules) if (r.on) for (s in r.sites) {
             val range = SiteText.range(s)
-            if (range != null) ranges += range to r.target else names.putIfAbsent(s, r.target)
+            if (range != null) ranges += range to r else names.putIfAbsent(s, r)
         }
         // The narrowest is found first. The sort keeps the user's order among equals.
         ranges.sortBy { it.first.size }
@@ -29,7 +31,11 @@ class OwnRules(rules: List<OwnRule>) {
     val hasRanges: Boolean get() = ranges.isNotEmpty()
 
     /** Where the site [name] goes, or null. */
-    fun ofName(name: String): String? {
+    fun ofName(name: String): String? = find(name)?.decides()
+
+    private fun OwnRule.decides(): String = target.also { Pulse.hit(Shortcuts.own(id)) }
+
+    private fun find(name: String): OwnRule? {
         if (names.isEmpty()) return null
         var d = name.lowercase().trimEnd('.')
         while (true) {
@@ -44,7 +50,7 @@ class OwnRules(rules: List<OwnRule>) {
         learned[ByteBuffer.wrap(address)]?.let { (name, until) -> if (until > System.currentTimeMillis()) ofName(name)?.let { return it } }
         if (ranges.isEmpty() || address.size != 4) return null
         val ip = ByteBuffer.wrap(address).int.toLong() and 0xFFFFFFFFL
-        return ranges.firstOrNull { ip in it.first }?.second
+        return ranges.firstOrNull { ip in it.first }?.second?.decides()
     }
 
     companion object {
@@ -67,7 +73,7 @@ class OwnRules(rules: List<OwnRule>) {
         /** Notes what the DNS [answer] says about a site with a rule, for the connections to it that follow. */
         fun learn(query: ByteArray, answer: ByteArray) {
             val name = DnsWire.questionName(query) ?: return
-            if (now.ofName(name) == null) return
+            if (now.find(name) == null) return
             val t = System.currentTimeMillis()
             if (learned.size > MAX_LEARNED) learned.values.removeIf { it.second < t }
             DnsWire.addresses(answer).forEach { a ->
