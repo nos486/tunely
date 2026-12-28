@@ -1,0 +1,31 @@
+name: Pictures (temporary)
+
+# Draws the Proxy page for the README and leaves it as one file in git. Removed before the merge.
+on:
+  push:
+    branches: [ 'claude/project-thread-ho5ymg' ]
+
+permissions:
+  contents: write
+
+jobs:
+  draw:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - run: sed -i 's/ImageComposeScene(width, height, Density(1f))/ImageComposeScene(width * 2, height * 2, Density(2f))/' mac/app/src/sharedTest/kotlin/app/tunely/mac/ScreensTest.kt
+      - run: env -u ANDROID_HOME -u ANDROID_SDK_ROOT ./gradlew --configure-on-demand :mac:test --tests '*ScreensTest*'
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          jq -Rs '{content: ., encoding: "base64"}' <(base64 -w0 mac/app/build/screens/proxy-readme.png) > blob.json
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/git/blobs" --input blob.json --jq .sha)
+          echo "::notice title=Picture::$sha"
