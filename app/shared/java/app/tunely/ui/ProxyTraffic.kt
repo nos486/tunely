@@ -19,7 +19,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.tunely.data.UsageHistory
 import app.tunely.data.Used
+import app.tunely.data.ForwardType
 import app.tunely.data.Vault
+import app.tunely.service.Phase
+import app.tunely.service.TunnelStatus
 import app.tunely.ssh.formatBytes
 import app.tunely.vpn.ProxyUse
 import kotlin.math.roundToInt
@@ -45,7 +48,7 @@ fun proxyUsers(users: List<ProxyUse.User>, history: UsageHistory, today: Long, d
 }
 
 /** The proxy while something uses it: programs on this device ([here]), and so many others. [rate] is in bytes a second. */
-data class ProxyLive(val here: Boolean, val devices: Int, val open: Int, val rate: Long)
+data class ProxyLive(val here: Boolean, val devices: Int, val open: Int, val rate: Long, /** What the other devices seem to be, for those that told. */ val names: List<String> = emptyList())
 
 /**
  * What uses the proxy now, or only what goes through the connection [way], or null if nothing does. Programs close and
@@ -58,11 +61,38 @@ fun proxyLive(users: List<ProxyUse.User>, way: String? = null): ProxyLive? {
     val lately = moved(key)
     val now = users.filter { u -> open(u) > 0 || lately && (way == null || way in u.ways) && moved(Traffic.user(u.id)) }
     if (now.isEmpty()) return null
-    return ProxyLive(now.any { it.id == ProxyUse.HERE }, now.count { it.id != ProxyUse.HERE }, now.sumOf(::open), Traffic.lately(key))
+    val others = now.filter { it.id != ProxyUse.HERE }
+    return ProxyLive(now.size > others.size, others.size, now.sumOf(::open), Traffic.lately(key), others.map { ProxyUse.kindOf(it.id) }.filter { it.isNotEmpty() })
 }
 
 /** In seconds. */
 private const val LINGER = 20
+
+/**
+ * Who sends through the proxy, a line for each kind in the graph: the programs on this device, and the other devices
+ * of its network or hotspot, by what they seem to be if all of them told.
+ */
+fun ProxyLive.senders(device: String): List<Pair<String, String>> = listOfNotNull(
+    if (here) "Programs" to "on this $device" else null,
+    if (devices > 0) "Devices on the network" to (if (names.size == devices) names.distinct().joinToString(", ") else devices(devices)) else null,
+)
+
+/** A tunnel that is up, as a line under the graph. [rate] is in bytes a second. */
+data class TunnelLine(val id: String, val title: String, val detail: String, val rate: Long)
+
+/** The tunnels that are up now. They have a login of their own, so they are beside the ways of the graph, and not on one. */
+fun tunnelLines(vault: Vault, statuses: Map<String, TunnelStatus>, device: String): List<TunnelLine> =
+    vault.tunnels.filter { it.on && statuses[it.key]?.phase == Phase.CONNECTED }.map { t ->
+        val f = t.forward
+        val server = vault.profiles.firstOrNull { it.id == t.server }?.displayName ?: "the server"
+        val (title, detail) = when (f.type) {
+            ForwardType.REMOTE -> "Port tunnel" to "$server:${f.bindPort} comes in to this $device:${f.targetPort}"
+            ForwardType.LOCAL -> "Port tunnel" to "this $device:${f.bindPort} reaches ${f.targetHost}:${f.targetPort} from $server"
+            ForwardType.DYNAMIC -> "Proxy tunnel" to "programs at 127.0.0.1:${f.bindPort} go out from $server"
+            ForwardType.REMOTE_SOCKS -> "Reverse tunnel" to "programs on $server go out from this $device"
+        }
+        TunnelLine(t.id, title, detail, Traffic.lately(Traffic.tunnel(t.id)))
+    }
 
 /** "This phone and 2 devices, 17 connections". */
 fun ProxyLive.line(device: String): String =

@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -213,6 +214,7 @@ fun HomeScreen(
                     ) { lane, look, place ->
                         LaneCard(lane, look, statuses[lane.profile?.id], vault.exitIps[lane.profile?.id], place, ::openGate, live(lane), onProxy, ::gateOpen, ::gateRate) { open(lane) }
                     }
+                    tunnelLines(vault, statuses, "phone").forEach { line -> key(line.id) { TunnelRow(line, onProxy) } }
                 }
             }
             item(key = "speed") {

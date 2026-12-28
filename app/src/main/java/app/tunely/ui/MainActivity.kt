@@ -351,7 +351,7 @@ private fun Page(s: Screen, stack: MutableList<Screen>, go: (Screen) -> Unit, ba
         is Screen.Group -> GroupScreen(id = s.id, onBack = back)
         Screen.NewProfile -> NewProfileScreen(onBack = back, onPick = { go(Screen.PickApps(SiteRules.VPN, it)) }, onMade = { stack[stack.lastIndex] = Screen.EditProfile(it) })
         // Its place is taken by the rule's own page, so "back" from there leads to the list.
-        Screen.AddRule -> AddRuleScreen(onBack = back, onPick = { stack[stack.lastIndex] = Screen.Rule(it) }, onOwn = { stack[stack.lastIndex] = Screen.OwnRule(null) })
+        Screen.AddRule -> AddRuleScreen(onBack = back, onPick = { stack[stack.lastIndex] = Screen.Rule(it) }, onOwn = { stack[stack.lastIndex] = Screen.OwnRule(null) }, onGroup = { stack[stack.lastIndex] = Screen.Group(it) })
         is Screen.OwnRule -> OwnRuleScreen(id = s.id, onBack = back)
         is Screen.Rule -> RuleScreen(key = s.key, onBack = back, onDns = { go(Screen.Dns) })
         is Screen.Subscription -> SubscriptionScreen(id = s.id, onBack = back)

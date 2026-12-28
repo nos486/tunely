@@ -40,6 +40,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -94,6 +95,9 @@ import app.tunely.ui.Gate
 import app.tunely.ui.GateRows
 import app.tunely.ui.detail
 import app.tunely.ui.title
+import app.tunely.ui.TunnelLine
+import app.tunely.ui.senders
+import app.tunely.ui.tunnelLines
 import app.tunely.ui.Lane
 import app.tunely.ui.LaneKind
 import app.tunely.vpn.ProxyUse
@@ -461,6 +465,22 @@ private fun GraphCard(order: List<ChainEntry>, host: MacHost, actions: Actions, 
                 LaneCard(lane, look, statuses[lane.profile?.id].takeIf { lane.profile?.id in vault.running || on || holds }, vault.exitIps[lane.profile?.id], place, ::openGate, live(lane), ::openProxy, ::gateOpen, ::gateRate) { open(lane) }
             }
         }
+        tunnelLines(vault, statuses, Os.DEVICE).forEach { line -> key(line.id) { TunnelRow(line) { actions.proxy(ProxyPart.TUNNELS) } } }
+    }
+}
+
+/** A tunnel that is up, under the graph: it is beside the ways there, with a login of its own. */
+@Composable
+private fun TunnelRow(line: TunnelLine, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(12.dp)
+    Row(
+        Modifier.fillMaxWidth().clip(shape).border(1.dp, muted.copy(alpha = 0.25f), shape).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 11.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(TnIcons.Proxy, null, Modifier.size(15.dp), tint = muted)
+        Text(line.title, fontWeight = FontWeight.Medium, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1)
+        Box(Modifier.weight(1f)) { Note(line.detail, lines = 1) }
+        if (line.rate >= 1024) Text(formatBytes(line.rate) + "/s", fontFamily = Mono, fontSize = 11.5.sp, color = accent, maxLines = 1)
     }
 }
 
@@ -502,9 +522,10 @@ private fun LaneCard(lane: Lane, look: LaneLook, st: TunnelStatus?, exit: ExitIp
             if (speed != null) Text(formatBytes(speed) + "/s", fontFamily = Mono, fontSize = 11.5.sp, color = look.color, maxLines = 1)
         }
         if (lane.apps.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AppIconStack(lane.apps, max = 16, size = 24.dp)
             // Beside the rows of single networks, this one says what the rest takes.
-            if (lane.kind == LaneKind.DIRECT && lane.gates.isNotEmpty()) Text(ANY_NETWORK, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1)
+            val named = lane.kind == LaneKind.DIRECT && lane.gates.isNotEmpty()
+            Box(if (named) Modifier.width((28 * minOf(lane.apps.size, 6) + if (lane.apps.size > 6) 22 else 0).dp) else Modifier) { AppIconStack(lane.apps, max = if (named) 6 else 16, size = 24.dp) }
+            if (named) Text(ANY_NETWORK, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1)
         }
         if (lane.sites.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Icon(TnIcons.Route, "Sites", Modifier.size(13.dp), tint = muted)
@@ -513,7 +534,7 @@ private fun LaneCard(lane: Lane, look: LaneLook, st: TunnelStatus?, exit: ExitIp
         GateRows(lane, place, onGate) { gate ->
             val open = gateOpen(gate)
             val rate = gateRate(gate)
-            AppIconStack(gate.apps, max = 6, size = 24.dp)
+            Box(Modifier.width((28 * minOf(gate.apps.size, 6) + if (gate.apps.size > 6) 22 else 0).dp)) { AppIconStack(gate.apps, max = 6, size = 24.dp) }
             Text(gate.title, Modifier.padding(start = 8.dp), fontWeight = FontWeight.Medium, fontSize = 12.sp, lineHeight = 16.sp, color = if (open) Color.Unspecified else Status.Bad, maxLines = 1)
             Box(Modifier.weight(1f).padding(start = 6.dp)) {
                 Note(if (open) gate.detail else "not connected, no internet", if (open) muted else Status.Bad, lines = 1)
@@ -522,8 +543,8 @@ private fun LaneCard(lane: Lane, look: LaneLook, st: TunnelStatus?, exit: ExitIp
         }
         ProxyRow(proxy, place, onProxy) { live ->
             Column(Modifier.weight(1f)) {
-                Text("Proxy", fontWeight = FontWeight.Medium, fontSize = 12.sp, lineHeight = 16.sp)
-                Note(live.line(Os.DEVICE), lines = 2)
+                live.senders(Os.DEVICE).forEach { (who, what) -> Text("$who · $what", fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                Note("By the proxy, " + live.line(Os.DEVICE).substringAfterLast(", "), lines = 1)
             }
             if (live.rate > 0) Text(formatBytes(live.rate) + "/s", Modifier.padding(start = 8.dp), fontFamily = Mono, fontSize = 11.5.sp, color = look.color, maxLines = 1)
         }
