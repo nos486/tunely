@@ -38,13 +38,7 @@ object Cards {
             val at = ipv4(i) ?: return@mapNotNull null
             val folder = File("/sys/class/net/${i.name}")
             val kind = linuxKind(i.name, File(folder, "wireless").exists() || File(folder, "phy80211").exists(), folder.canonicalPath) ?: return@mapNotNull null
-            val title = when (kind) {
-                CardKind.WIFI -> "Wi-Fi"
-                CardKind.CABLE -> "Cable"
-                CardKind.USB -> "USB network"
-                CardKind.MOBILE -> "Mobile modem"
-            }
-            Card(i.name, title, kind, at.address.hostAddress, at.networkPrefixLength.toInt(), out[i.name], MacNetwork.dnsOf(i.name).ifEmpty { MacNetwork.FALLBACK })
+            Card(i.name, kind.words, kind, at.address.hostAddress, at.networkPrefixLength.toInt(), out[i.name], MacNetwork.dnsOf(i.name).ifEmpty { MacNetwork.FALLBACK })
         }
     }
 

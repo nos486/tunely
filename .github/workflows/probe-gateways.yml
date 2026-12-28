@@ -8,96 +8,37 @@ permissions:
 jobs:
   mac:
     runs-on: macos-15
-    timeout-minutes: 8
+    timeout-minutes: 20
+    env: { TUNELY_VPN_TEST: 1 }
     steps:
-      - run: |
-          set +e
-          card=$(route -n get default | awk '/interface:/{print $2}'); gw=$(route -n get default | awk '/gateway:/{print $2}')
-          ip=$(ipconfig getifaddr $card); mac=$(arp -n $gw | awk '{print $4}'); echo "$card $ip $gw $mac"; ifconfig $card | grep inet
-          alt=${gw%.*}.77
-          sudo pfctl -sr -sA; sudo pfctl -s info | head -3
-          echo "pass out quick on $card route-to ($card $alt) inet proto { tcp udp } all group 21700" | sudo pfctl -a com.apple/tunely -f -
-          sudo pfctl -E; sudo pfctl -a com.apple/tunely -vsr
-          sudo mkdir /var/run/probe; for p in curl dig tcpdump; do sudo cp $(which $p) /var/run/probe/; done; sudo chgrp 21700 /var/run/probe/*; sudo chmod 2755 /var/run/probe/*
-          as() { local p=$1; shift; sudo /var/run/probe/$p "$@"; }
-          site=1.1.1.1
-          for m in 02:00:00:00:00:99 $mac; do
-            sudo arp -d $alt; sudo arp -s $alt $m; arp -n $alt
-            sudo tcpdump -i $card -enl -c 40 "host $site or host 9.9.9.9" > /tmp/d 2>/dev/null & sleep 2
-            echo "--- $m: marked, plain"
-            as curl -s -m 6 -o /dev/null -w '%{http_code} %{local_ip}\n' --interface $card http://$site/ || echo failed
-            curl -s -m 6 -o /dev/null -w '%{http_code}\n' http://$site/ || echo failed
-            as dig +time=3 +tries=1 +short @9.9.9.9 example.com
-            sleep 1; sudo pkill tcpdump; sleep 1; cut -c1-150 /tmp/d | head -30
-          done
-          sudo pfctl -a com.apple/tunely -vsr
+      - uses: actions/checkout@v5
+        with: { submodules: recursive }
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: '21' }
+      - uses: gradle/actions/setup-gradle@v4
+      - shell: bash
+        run: env -u ANDROID_HOME -u ANDROID_SDK_ROOT ./gradlew --configure-on-demand :mac:test --tests '*GatewayTest' --tests '*ExitsTest' --tests '*mac.SystemTest' -i 2>&1 | grep -vE "^(Skipping|Caching|Build cache|file or dir|Resolve|Task |:|Watch|Selected|Custom)" | tail -150; exit ${PIPESTATUS[0]}
   windows:
     runs-on: windows-2022
-    timeout-minutes: 8
+    timeout-minutes: 20
+    env: { TUNELY_VPN_TEST: 1 }
     steps:
-      - shell: pwsh
-        run: |
-          $r = Get-NetRoute -DestinationPrefix 0.0.0.0/0 | Sort-Object { $_.RouteMetric + $_.InterfaceMetric } | Select-Object -First 1
-          $i = $r.InterfaceIndex; $gw = $r.NextHop
-          $ip = (Get-NetIPAddress -InterfaceIndex $i -AddressFamily IPv4)[0]
-          $mac = (Get-NetNeighbor -InterfaceIndex $i -IPAddress $gw).LinkLayerAddress
-          "$i $($ip.IPAddress)/$($ip.PrefixLength) $gw $mac"
-          $alt = ($gw -replace '\.\d+$', '.177')
-          New-NetNeighbor -InterfaceIndex $i -IPAddress $alt -LinkLayerAddress '02-00-00-00-00-99' -State Permanent | Out-Null
-          route add 1.1.1.1 mask 255.255.255.255 $alt metric 1 if $i
-          pktmon start --capture --pkt-size 0 --comp nics -f $env:TEMP\p.etl | Out-Null
-          curl.exe -s -m 6 -o NUL -w '%{http_code}\n' --interface $ip.IPAddress http://1.1.1.1/
-          curl.exe -s -m 6 -o NUL -w '%{http_code}\n' http://1.0.0.1/
-          pktmon stop | Out-Null; pktmon etl2txt $env:TEMP\p.etl -o $env:TEMP\p.txt | Out-Null
-          Select-String -Path $env:TEMP\p.txt -Pattern '> 1\.[01]\.[01]\.1\.80' | Select-Object -First 12 | ForEach-Object { $_.Line }
-          exit 0
-  android:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+      - uses: actions/checkout@v5
+        with: { submodules: recursive }
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: '21' }
+      - uses: gradle/actions/setup-gradle@v4
+      - shell: bash
+        run: env -u ANDROID_HOME -u ANDROID_SDK_ROOT ./gradlew --configure-on-demand :desktop:test --tests '*GatewayTest' --tests '*ExitsTest' --tests '*mac.SystemTest' -i 2>&1 | grep -vE "^(Skipping|Caching|Build cache|file or dir|Resolve|Task |:|Watch|Selected|Custom)" | tail -150; exit ${PIPESTATUS[0]}
+  linux:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    env: { TUNELY_VPN_TEST: 1 }
     steps:
-      - run: |
-          cat > p.c <<'C'
-          #include <stdio.h>
-          #include <string.h>
-          #include <errno.h>
-          #include <unistd.h>
-          #include <arpa/inet.h>
-          #include <sys/socket.h>
-          #include <netinet/in.h>
-          #include <linux/if_packet.h>
-          #include <linux/netlink.h>
-          #include <linux/rtnetlink.h>
-          static void say(const char *w, int r){ printf("%-34s %s\n", w, r<0?strerror(errno):"allowed"); }
-          static int nl(int type, int rule){
-            int s=socket(AF_NETLINK,SOCK_RAW,NETLINK_ROUTE); if(s<0) return -1;
-            struct { struct nlmsghdr h; union { struct rtmsg r; } u; char b[64]; } q; memset(&q,0,sizeof q);
-            q.h.nlmsg_type=type; q.h.nlmsg_flags=NLM_F_REQUEST|NLM_F_CREATE|NLM_F_ACK; q.h.nlmsg_len=NLMSG_LENGTH(sizeof(struct rtmsg));
-            q.u.r.rtm_family=AF_INET; q.u.r.rtm_table=100; q.u.r.rtm_type=rule?RTN_UNICAST:RTN_UNREACHABLE; q.u.r.rtm_protocol=RTPROT_STATIC;
-            struct sockaddr_nl k={.nl_family=AF_NETLINK}; if(sendto(s,&q,q.h.nlmsg_len,0,(void*)&k,sizeof k)<0) return -1;
-            char b[4096]; int n=recv(s,b,sizeof b,0); struct nlmsghdr*h=(void*)b; if(n<0) return -1;
-            int e=((struct nlmsgerr*)NLMSG_DATA(h))->error; errno=-e; return e?-1:0; }
-          int main(){ int x=100; printf("uid %d\n",getuid());
-            say("raw frames (AF_PACKET)", socket(AF_PACKET,SOCK_RAW,htons(3)));
-            say("raw IP", socket(AF_INET,SOCK_RAW,255));
-            int s=socket(AF_INET,SOCK_STREAM,0); say("plain socket", s);
-            say("SO_MARK", setsockopt(s,SOL_SOCKET,SO_MARK,&x,4));
-            unsigned char o[8]={131,7,4,10,0,2,3,0}; say("source route option", setsockopt(s,0,IP_OPTIONS,o,8));
-            struct sockaddr_in6 h={.sin6_family=AF_INET6}; h.sin6_addr.s6_addr[15]=1; int s6=socket(AF_INET6,SOCK_DGRAM,0);
-            say("IPv6 next hop", setsockopt(s6,IPPROTO_IPV6,9,&h,sizeof h));
-            say("add a route", nl(RTM_NEWROUTE,0)); say("add a rule", nl(RTM_NEWRULE,1)); return 0; }
-          C
-          mkdir -p a && cat > a/AndroidManifest.xml <<'X'
-          <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="p.probe"><uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/><uses-permission android:name="android.permission.INTERNET"/><uses-permission android:name="android.permission.CHANGE_NETWORK_STATE"/><application android:debuggable="true" android:hasCode="false" android:extractNativeLibs="true"/></manifest>
-          X
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules; sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
-          S=$ANDROID_HOME; export PATH=$S/cmdline-tools/latest/bin:$S/platform-tools:$S/emulator:$PATH
-          NDK=$(ls -d $S/ndk/* | tail -1); mkdir -p lib/x86_64; $NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android26-clang -o lib/x86_64/libp.so p.c
-          B=$(ls -d $S/build-tools/* | tail -1); J=$(ls -d $S/platforms/android-3* | tail -1)/android.jar
-          $B/aapt package -f -M a/AndroidManifest.xml -I $J -F u.apk; zip -q u.apk lib/x86_64/libp.so
-          keytool -genkeypair -keystore k -storepass 123456 -alias a -keyalg RSA -dname CN=a 2>/dev/null; $B/zipalign -f 4 u.apk p.apk; $B/apksigner sign --ks k --ks-pass pass:123456 p.apk
-          yes | sdkmanager "system-images;android-34;google_apis;x86_64" emulator > /dev/null
-          echo no | avdmanager create avd -n t -k "system-images;android-34;google_apis;x86_64" > /dev/null
-          (emulator -avd t -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect > e.log 2>&1 &)
-          timeout 400 bash -c 'adb wait-for-device; until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 3; done'
-          adb install p.apk; L=$(adb shell pm path p.probe | sed 's/package://;s/base.apk//' | tr -d '\r')
-          adb shell uname -r; adb shell run-as p.probe id; adb shell run-as p.probe ${L}lib/x86_64/libp.so
+      - uses: actions/checkout@v5
+        with: { submodules: recursive }
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: '21' }
+      - uses: gradle/actions/setup-gradle@v4
+      - shell: bash
+        run: env -u ANDROID_HOME -u ANDROID_SDK_ROOT ./gradlew --configure-on-demand :desktop:test --tests '*GatewayTest' --tests '*ExitsTest' --tests '*mac.SystemTest' -i 2>&1 | grep -vE "^(Skipping|Caching|Build cache|file or dir|Resolve|Task |:|Watch|Selected|Custom)" | tail -150; exit ${PIPESTATUS[0]}

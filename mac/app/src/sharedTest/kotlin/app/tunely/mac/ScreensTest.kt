@@ -265,7 +265,7 @@ class ScreensTest {
         )
         Store.setExits(modem, listOf(Here.STEAM, Here.GIT))
         Store.setExit(Here.WEATHER, other)
-        Store.setExit(Here.SLACK, Exit("wwan0", "Mobile modem"))
+        Store.setExit(Here.SLACK, Exit("wwan0", "Mobile data"))
         for (mode in 1..2) {
             Store.setTheme(mode)
             draw(File(out, "networks-$mode.png"), 1250) { App(host, tunnels, first = Page.FIREWALL) }

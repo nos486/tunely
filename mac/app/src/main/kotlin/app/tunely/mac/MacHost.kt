@@ -82,7 +82,7 @@ class MacHost(
     private val vpn: Vpn = Vpn(files, xrayProgram),
     private val outside: Outside = Outside(xrayProgram),
     private val meter: AppMeter = AppMeter(listOfNotNull(Updates.runningApp()?.path?.plus("/"), xrayProgram.parent) + Os.ownFolders),
-    private val exits: Exits = Exits(xrayProgram, gates = vpn::gates),
+    private val exits: Exits = Exits(xrayProgram, gates = vpn::gates, relay = vpn.relay),
 ) : Host, KeyhanHelp {
     private val box = SecretBox(key)
     private val settings = File(files, "settings.properties")

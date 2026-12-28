@@ -173,17 +173,15 @@ private fun Tile(icon: ImageVector, value: String, title: String, text: String, 
 private fun FirewallLimits(vault: Vault, onPickApps: (String) -> Unit) {
     val routes = vault.appRoutes
     fun pinned(net: NetPin) = routes.pinned.filterValues { it == net }.keys
-    val wired = pinned(NetPin.LAN)
-    val offered = wired.isNotEmpty() || NetPin.LAN in rememberNetworks()
     Rows(
-        listOfNotNull<@Composable () -> Unit>(
+        listOf<@Composable () -> Unit>(
             { Limit("Blocked", if (routes.othersBlocked) "All other apps are blocked too" else "No internet at all", routes.blocked) { onPickApps(AppRoutes.BLOCK) } },
-            { Limit("Wi-Fi only", "Never uses your mobile data", pinned(NetPin.WIFI)) { onPickApps(targetOf(NetPin.WIFI)) } },
-            { Limit("Mobile data only", "Also while the phone is on Wi-Fi", pinned(NetPin.MOBILE)) { onPickApps(targetOf(NetPin.MOBILE)) } },
-            if (offered) ({ Limit("Wired only", "A network cable or a USB modem", wired) { onPickApps(targetOf(NetPin.LAN)) } }) else null,
             { Limit(VPN_ONLY_TITLE, "No internet without the VPN, even while it is off for all others", routes.vpnOnly) { onPickApps(AppRoutes.VPN_ONLY) } },
         ),
     )
+    Caption(NETWORKS_TITLE, Modifier.padding(start = 2.dp, top = 6.dp))
+    Rows(NetPin.entries.filter { it != NetPin.ANY }.map<NetPin, @Composable () -> Unit> { net -> { Limit(net.title, net.line, pinned(net)) { onPickApps(targetOf(net)) } } })
+    Muted(networksNote(around = false), Modifier.padding(horizontal = 2.dp))
 }
 
 @Composable

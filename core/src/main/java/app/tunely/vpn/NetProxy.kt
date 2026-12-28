@@ -32,6 +32,17 @@ interface NetExit {
     /** Ties a new socket to the network. Throws if there is none, so nothing ever leaves over another. */
     fun bind(socket: Socket)
     fun bind(socket: DatagramSocket)
+    fun datagrams(): DatagramSocket = DatagramSocket().also { s ->
+        try {
+            bind(s)
+        } catch (e: Exception) {
+            s.close()
+            throw e
+        }
+    }
+
+    /** Before anything goes to [to]: makes the way there, or throws. It is needed until what this gives is closed. */
+    fun reach(to: InetAddress): Closeable = Closeable {}
 
     /** The addresses of a name, asked over this network. */
     fun lookup(host: String): Array<InetAddress>
@@ -112,11 +123,14 @@ class NetProxy(private val exit: NetExit) {
     private fun tcp(client: Socket, input: DataInputStream, out: OutputStream, host: String, port: Int) {
         val s = Socket()
         open += s
+        var way: Closeable? = null
         try {
             try {
                 exit.bind(s)
                 s.tcpNoDelay = true
-                s.connect(InetSocketAddress(resolve(host), port), CONNECT_MS)
+                val to = resolve(host)
+                way = exit.reach(to)
+                s.connect(InetSocketAddress(to, port), CONNECT_MS)
             } catch (_: Exception) {
                 return Socks5.reply(out, 5)
             }
@@ -147,17 +161,23 @@ class NetProxy(private val exit: NetExit) {
         } finally {
             open -= s
             runCatching { s.close() }
+            way?.close()
         }
     }
 
     /** One UDP ASSOCIATE, which lasts as long as its TCP connection. */
     private fun udp(control: Socket, input: DataInputStream, out: OutputStream) {
         val local = DatagramSocket(InetSocketAddress(loopback, 0))
-        val outer = DatagramSocket()
+        val outer = try {
+            exit.datagrams()
+        } catch (e: IOException) {
+            local.close()
+            throw e
+        }
+        val ways = ConcurrentHashMap.newKeySet<Closeable>()
         open += local
         open += outer
         try {
-            exit.bind(outer)
             listOf(local, outer).forEach { runCatching { it.receiveBufferSize = 1 shl 20 } }
             val app = AtomicReference<SocketAddress>()
             Background.start("net-proxy-udp") {
@@ -175,7 +195,7 @@ class NetProxy(private val exit: NetExit) {
                         runCatching {
                             val host = readHost(head, head.readUnsignedByte())!!
                             val port = head.readUnsignedShort()
-                            val to = names.getOrPut(host) { runCatching { resolve(host) }.getOrNull() } ?: return@runCatching
+                            val to = names.getOrPut(host) { runCatching { resolve(host).also { ways += exit.reach(it) } }.getOrNull() } ?: return@runCatching
                             val left = head.available()
                             outer.send(DatagramPacket(buf, n - left, left, to, port))
                         }
@@ -217,6 +237,7 @@ class NetProxy(private val exit: NetExit) {
             open -= outer
             local.close()
             outer.close()
+            ways.forEach { it.close() }
         }
     }
 

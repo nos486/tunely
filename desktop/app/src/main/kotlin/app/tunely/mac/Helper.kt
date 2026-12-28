@@ -33,10 +33,13 @@ import kotlin.concurrent.thread
  *     down <number>
  *     count <seconds, or 0 for no more>
  *     gates [gate=<port>:<address>/<bits>:<gateway>:<DNS server>[,...]:<card>]...
+ *     hop <number> <add|del> <address> <gateway> <card>
  *     quit
  *
  * Each gate, on Linux only, is a proxy on 127.0.0.1 that leads out over that card by a gateway other than the
  * network's own. These are all that there should be: the others end.
+ *
+ * A hop, on Windows only, is a route to one address by such a gateway. It answers with "hop <number> <yes|no>".
  *
  * It answers with "status <number> <up|down|failed> [why]", and with "count <line>" for what it counts.
  */
@@ -53,6 +56,7 @@ class Helper(private val proxy: Int, private val parts: File, private val say: (
     private var startedAt = 0L
     private val dns: Dns? = if (Os.windows) null else Dns(folder)
     private val gates: Gates? = if (Os.windows) null else Gates(parts) { say("log $it") }
+    private val hops: HopRoutes? = if (Os.windows) HopRoutes() else null
     private val floor = Floor(folder) { say("log $it") }
     private val said = ArrayDeque<String>()
     private var counter: Process? = null
@@ -64,6 +68,10 @@ class Helper(private val proxy: Int, private val parts: File, private val say: (
             "quit" -> return false
             "count" -> count(words.getOrNull(1)?.toIntOrNull()?.takeIf { it in 0..3600 } ?: return true)
             "gates" -> gates?.want(words.drop(1).mapNotNull(::gate))
+            "hop" -> {
+                val (n, what, ip, gateway, card) = hop.matchEntire(line)?.destructured ?: return true
+                say("hop $n " + if (hops?.change(what == "add", ip, gateway, Vpn.decode(card)) == true) "yes" else "no")
+            }
             "up" -> {
                 val n = words.getOrNull(1)?.toIntOrNull() ?: return true
                 val w = parse(words.drop(2)) ?: return true
@@ -87,6 +95,7 @@ class Helper(private val proxy: Int, private val parts: File, private val say: (
     /** Now and then: starts Xray again if it ended by itself, but not forever if it never stays. */
     fun look() {
         gates?.look()
+        hops?.look()
         if (wanted == null) return
         if (xray?.isAlive == true) {
             // Windows takes the interface of an Xray that was ended away a moment later, and once took the next one's with it.
@@ -112,6 +121,7 @@ class Helper(private val proxy: Int, private val parts: File, private val say: (
     fun close() {
         count(0)
         gates?.want(emptyList())
+        hops?.close()
         stop()
         floor.take()
         folder.deleteRecursively()
@@ -270,6 +280,8 @@ class Helper(private val proxy: Int, private val parts: File, private val say: (
 
         private const val IP = """\d{1,3}(?:\.\d{1,3}){3}"""
         private val gate = Regex("""gate=(\d{4,5}):($IP)/(\d{1,2}):($IP):($IP(?:,$IP)*):([^/\s:]{1,15})""")
+
+        private val hop = Regex("""hop (\d{1,9}) (add|del) ($IP) ($IP) (\S+)""")
 
         internal fun gate(word: String): Gate? {
             val (port, address, bits, gateway, dns, card) = gate.matchEntire(word)?.destructured ?: return null
@@ -533,6 +545,38 @@ class Helper(private val proxy: Int, private val parts: File, private val say: (
                 return listOf(24, 16, 8, 0).joinToString(".") { "${net shr it and 0xFF}" } + "/${card.prefix}"
             }
         }
+    }
+
+    /** The routes to single addresses by other gateways than their network's own; see [Hops]. */
+    private class HopRoutes {
+        private data class Hop(val gateway: String, val card: String)
+
+        private val all = HashMap<String, Hop>()
+
+        init {
+            // Left by one that was killed.
+            runCatching { Windows.dropHops() }
+        }
+
+        fun change(add: Boolean, ip: String, gateway: String, card: String): Boolean {
+            val h = Hop(gateway, card)
+            // One address can't have two gateways at once.
+            if (all[ip]?.equals(h) == false) return false
+            if (!add && all.remove(ip) == null) return true
+            return set(add, ip, h).also { if (it && add) all[ip] = h }
+        }
+
+        /** Windows forgets them when a card was away for a moment. */
+        fun look() = all.forEach { (ip, h) -> set(true, ip, h) }
+
+        fun close() {
+            all.forEach { (ip, h) -> set(false, ip, h) }
+            all.clear()
+        }
+
+        private fun set(add: Boolean, ip: String, h: Hop) = runCatching {
+            Windows.hop(add, ip, h.gateway, Windows.adapters().first { it.name == h.card && it.up }.index)
+        }.getOrDefault(false)
     }
 
     /**
