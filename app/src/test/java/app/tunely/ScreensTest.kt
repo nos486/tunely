@@ -820,9 +820,12 @@ class ScreensTest {
         fun ads() = Store.vault.value.ads.on
         tap("Ad block")
         assertEquals(true, ads())
-        tap("Hotspot")
-        assertEquals(true, Store.vault.value.shareProxy)
-        compose.onAllNodesWithText("Hotspot off").onFirst().assertExists()
+        // The hotspot is a part of the proxy, and has no button of its own.
+        compose.onAllNodes(hasText("Hotspot") and hasClickAction()).assertCountEquals(0)
+        compose.onAllNodesWithText("Edit").assertCountEquals(0)
+        Store.setShareProxy(true)
+        settle()
+        compose.onAllNodesWithText("1 reverse tunnel up, hotspot off").onFirst().assertExists()
         shoot("home-buttons")
         // It lights up for an ad.
         repeat(8) { i ->
@@ -836,16 +839,23 @@ class ScreensTest {
         assertNull(Store.vault.value.rules[SiteRules.IRAN])
         tap("Iran direct")
         assertEquals(AppRoutes.DIRECT, Store.vault.value.rules[SiteRules.IRAN])
-        // Another one takes the place of the last.
-        tap("Edit")
+        // They are chosen in the settings, up to six.
+        tap("Settings")
+        tap("Choose")
         shoot("home-buttons-edit")
-        tap("Every name under .ir", sheet = true)
-        assertEquals(Shortcuts.DEFAULT, Store.vault.value.shortcuts)
-        tap("All reverse tunnels together", sheet = true)
+        compose.onAllNodesWithText("Devices on the local network may use the VPN of this phone").assertCountEquals(0)
         tap("Sites of a service", sheet = true)
-        assertEquals(listOf(Shortcuts.ADS, Shortcuts.SHARE, Shortcuts.rule(SiteRules.IRAN), Shortcuts.rule("s-youtube")), Store.vault.value.shortcuts)
+        tap("Your own list", sheet = true)
+        val six = Store.vault.value.shortcuts
+        assertEquals(listOf(Shortcuts.ADS, Shortcuts.TUNNELS, Shortcuts.rule(SiteRules.IRAN), Shortcuts.rule(SiteRules.IR_SITES), Shortcuts.rule("s-youtube")), six.take(5))
+        assertEquals(Shortcuts.MAX, six.size)
         ShadowDialog.getLatestDialog().dismiss()
         settle()
+        tap("Back")
+        shoot("home-buttons-six")
+        tap("Tunnels")
+        assertEquals(true, Store.vault.value.tunnels.single().on)
+        Store.setShortcuts(listOf(Shortcuts.ADS, Shortcuts.rule(SiteRules.IRAN), Shortcuts.rule("s-youtube")))
         // Nothing says "On" while it does nothing.
         Store.setFirewall(false)
         settle()
@@ -910,7 +920,7 @@ class ScreensTest {
         useProxy()
         open()
         compose.onAllNodesWithText("2 up").onFirst().assertExists()
-        compose.onAllNodesWithText("2 devices").onFirst().assertExists()
+        compose.onAllNodesWithText("2 reverse tunnels up, 2 devices on the hotspot").onFirst().assertExists()
         compose.onAllNodesWithText("Hotspot").onFirst().assertExists()
         shoot("home-proxy")
         tap("Proxy")

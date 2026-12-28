@@ -60,7 +60,7 @@ They are on the **Proxy** page, which a row on **Home** opens on Android, each w
 - A port that everyone can reach on the server needs a small change there: see [Server setup](#server-setup).
 
 ### Share the VPN with devices nearby
-**Share with the hotspot** on the **Proxy** page (on a computer, **Share on the local network**) lets phones, TVs and consoles use the VPN through your device's proxy. The page shows the address to enter in the other device's Wi-Fi settings, and how many devices use it now. It has no password, so everyone on that network can use it. On a phone it is open to the hotspot only, not to the Wi-Fi that the phone is on.
+Phones, TVs and consoles near you can use the VPN through your device's proxy. A phone shares it with its hotspot from the start: turn that off with **Devices on the hotspot** on the **Proxy** page. A computer shares nothing until you turn on **Devices on the local network** there. The page shows the address to enter in the other device's Wi-Fi settings, and how many devices use it now. It has no password, so everyone on that network can use it. On a phone it is open to the hotspot only, not to the Wi-Fi that the phone is on.
 
 While the VPN is connected, the same page shows the proxy's own traffic: a graph of the last minute, and what this device and each other device use now and used today. Open one to see its last 7 days and the sites it connects to. A device goes by its address, with what it seems to be, such as iPhone or TV, if it says so. Sites are kept until Tunely closes and are never saved. UDP from apps on this device isn't counted.
 
@@ -101,14 +101,14 @@ A profile holds the way of each app, what all other apps do, and the rules for s
 - Connections, the chain, DNS and the other settings are the same in all profiles.
 
 ### The buttons on Home
-Under the firewall and the VPN on **Home** are small buttons. A tap turns one on or off. Hold it, or right-click it on a computer, to open its settings. **Edit** chooses which ones there are, up to four:
+Under the firewall and the VPN on **Home** are small buttons. A tap turns one on or off. Hold it, or right-click it on a computer, to open its settings. **Settings → Buttons on Home** chooses which ones there are, up to six:
 
 - **Ad block** is the ad blocker.
-- **Hotspot**, or **Share** on a computer, lets devices on the phone's hotspot or the computer's local network use the VPN. Android doesn't let apps turn on the hotspot itself.
+- **Share**, on a computer, lets devices on the local network use the VPN. On a phone, the hotspot belongs to the proxy, in the **Proxy** row below.
 - **Tunnels** turns off all reverse tunnels, and turns those back on that were on before.
 - **Iran direct**, **.ir sites**, and any other rule for a service or a country that you added, and your own lists. A rule that comes back sends its sites where it did before.
 
-A filled button works now. One with only an edge is on, but waits for what it says: the firewall, the VPN or the hotspot. While you look, **Ad block** lights up in red each time something is blocked, **Hotspot** and **Tunnels** light up while something is sent through them, and a rule does each time it decides about a site.
+A filled button works now. One with only an edge is on, but waits for what it says: the firewall, the VPN or a network. While you look, **Ad block** lights up in red each time something is blocked, **Share** and **Tunnels** light up while something is sent through them, and a rule does each time it decides about a site.
 
 ### The firewall
 The **Firewall** button at the top of **Home**, and the switch in the **Firewall** tab, turn it on or off. It works with the VPN and without one. To connect or disconnect leaves it as it is, and to turn it off leaves the VPN connected, as a proxy.

@@ -104,11 +104,13 @@ fun ProxyPage(actions: Actions) {
     }) {
         ProxyTraffic(vault.proxyOn, now, actions)
 
-        Caption("On this ${Os.DEVICE}")
-        Rows({ MainRow(vault, statuses, actions) }, *here.map { t -> @Composable { TunnelRow(t, vault, statuses, now, actions) } }.toTypedArray())
+        Caption("On this ${Os.DEVICE} and its local network")
+        Rows({ MainRow(vault, statuses, actions) }, *shareRows(vault, shared, actions).toTypedArray())
 
-        Caption("For other devices")
-        ShareCard(vault, shared, actions)
+        if (here.isNotEmpty()) {
+            Caption("Other ports on this ${Os.DEVICE}")
+            Rows(*here.map { t -> @Composable { TunnelRow(t, vault, statuses, now, actions) } }.toTypedArray())
+        }
 
         Caption("On your servers (reverse tunnels)")
         if (there.isEmpty()) Panel {
@@ -276,45 +278,42 @@ private fun TunnelRow(t: PortTunnel, vault: Vault, statuses: Map<String, TunnelS
     ) { Switch(t.on) { on -> actions.save { Store.setTunnelOn(t.id, on) } } }
 }
 
-@Composable
-private fun ShareCard(vault: Vault, shared: SharedProxy.State, actions: Actions) {
+/** The main proxy for devices on the local network: whether they may use it, and where they find it. */
+private fun shareRows(vault: Vault, shared: SharedProxy.State, actions: Actions): List<@Composable () -> Unit> {
     val on = vault.shareProxy
     val at = shared.addresses.firstOrNull()
-    Panel(active = on, padding = PaddingValues(0.dp)) {
-        Column {
-            Box(Modifier.padding(horizontal = 16.dp, vertical = 11.dp)) {
-                PortRow(TnIcons.Wifi, on, "Share on the local network", "", AnnotatedString("Phones, TVs and consoles near this ${Os.DEVICE} can use the VPN through its proxy"), null, null) {
-                    Switch(on) { actions.save { Store.setShareProxy(it) } }
-                }
+    val ready = vault.vpnEntry != null && at != null
+    return listOfNotNull<@Composable () -> Unit>(
+        {
+            PortRow(TnIcons.Wifi, on, "Devices on the local network", "", AnnotatedString("Phones, TVs and consoles near this ${Os.DEVICE} can use the VPN through this proxy"), null, null) {
+                Switch(on) { actions.save { Store.setShareProxy(it) } }
             }
-            if (!on) return@Column
-            Line()
-            Box(Modifier.padding(horizontal = 16.dp, vertical = 11.dp)) {
-                when {
-                    vault.vpnEntry == null -> Note("They get through once the VPN is connected.")
-                    at == null -> Note("This ${Os.DEVICE} is on no local network now.")
-                    else -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Note("Enter this in the device's Wi-Fi settings, as proxy")
-                            SelectionContainer { Text("$at : ${vault.proxyPorts.http}", fontFamily = Mono, fontSize = 16.sp, fontWeight = FontWeight.Medium) }
-                            Note("Programs that ask for SOCKS5: port ${vault.proxyPorts.socks}" + if (shared.addresses.size > 1) "  ·  On other networks: ${shared.addresses.drop(1).joinToString(", ")}" else "")
-                            if (shared.taken.isNotEmpty()) Note("Port ${shared.taken.sorted().joinToString(" and ")} is in use there. Choose others for the main proxy.", Status.Bad)
-                        }
-                        IconAction(TnIcons.Copy, "Copy the address", accent) { actions.copy("$at:${vault.proxyPorts.http}") }
+        },
+        if (on) ({
+            when {
+                vault.vpnEntry == null -> Note("They get through once the VPN is connected.")
+                at == null -> Note("This ${Os.DEVICE} is on no local network now.")
+                else -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Note("Enter this in the device's Wi-Fi settings, as proxy")
+                        SelectionContainer { Text("$at : ${vault.proxyPorts.http}", fontFamily = Mono, fontSize = 16.sp, fontWeight = FontWeight.Medium) }
+                        Note("Programs that ask for SOCKS5: port ${vault.proxyPorts.socks}" + if (shared.addresses.size > 1) "  ·  On other networks: ${shared.addresses.drop(1).joinToString(", ")}" else "")
+                        if (shared.taken.isNotEmpty()) Note("Port ${shared.taken.sorted().joinToString(" and ")} is in use there. Choose others for the main proxy.", Status.Bad)
                     }
+                    IconAction(TnIcons.Copy, "Copy the address", accent) { actions.copy("$at:${vault.proxyPorts.http}") }
                 }
             }
-            if (vault.vpnEntry == null || at == null) return@Column
-            Line()
-            Row(Modifier.padding(horizontal = 16.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+        }) else null,
+        if (on && ready) ({
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 Dot(if (shared.devices > 0) Status.Good else Status.Off, 7.dp)
                 Note(
                     (if (shared.devices == 0) "No device uses it yet. If they can't reach it, allow Tunely in the firewall of ${Os.THE_DEVICE}." else if (shared.devices == 1) "1 device uses it." else "${devices(shared.devices)} use it.") +
                         " Everyone on this network can, without a password.",
                 )
             }
-        }
-    }
+        }) else null,
+    )
 }
 
 /** The ports that lead to the VPN's connection, whichever that is; see [ProxyDoors]. */

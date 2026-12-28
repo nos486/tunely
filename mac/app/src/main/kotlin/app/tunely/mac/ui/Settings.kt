@@ -33,11 +33,13 @@ fun SettingsPage(host: MacHost, actions: Actions, updates: Updates?, login: Logi
     val whole by host.wholeMac.collectAsState()
     val speed by SpeedBar.on.collectAsState()
     var atLogin by remember { mutableStateOf(login?.on == true) }
+    var choosingButtons by remember { mutableStateOf(false) }
     PageFrame("Settings") {
         Caption("General")
         Rows(
             *listOfNotNull<@Composable () -> Unit>(
                 { Setting("Appearance") { Choice(listOf(0 to "Like ${Os.THE_DEVICE}", 1 to "Light", 2 to "Dark"), theme) { Store.setTheme(it) } } },
+                { Setting("Buttons on Home", "Which small buttons are under the firewall and the VPN") { Action("Choose") { choosingButtons = true } } },
                 if (SpeedBar.possible) ({ Toggle("Show internet speed", "What this ${Os.DEVICE} sends and receives now, in the ${Os.TRAY}, also without a connection. It is read every two seconds, which costs next to no battery.", speed) { SpeedBar.turn(it) } }) else null,
                 if (login?.supported == true) ({
                     Toggle("Open at login", "Tunely opens in the ${Os.TRAY} with ${Os.THE_DEVICE}, and connects what ran before. ${Os.ASKS} once for the VPN.", atLogin) { on ->
@@ -79,6 +81,7 @@ fun SettingsPage(host: MacHost, actions: Actions, updates: Updates?, login: Logi
             UpdatePanel(updates)
         }
     }
+    if (choosingButtons) ShortcutsSheet(actions) { choosingButtons = false }
 }
 
 /** Keyhan is for the few who have a company licence, so it is off, and out of sight, until turned on here. */

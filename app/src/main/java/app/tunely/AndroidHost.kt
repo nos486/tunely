@@ -85,6 +85,8 @@ class AndroidHost(private val ctx: Context) : Host {
         return apps.all { vault.mayUseProxy(it, Net.current) }
     }
 
+    override val sharesOwnNetwork get() = true
+
     /** Only the networks that this phone makes for others. The Wi-Fi it is a guest in is not one: strangers may be on that. */
     @Suppress("DEPRECATION")
     override fun sharedAddresses(): List<InterfaceAddress> {

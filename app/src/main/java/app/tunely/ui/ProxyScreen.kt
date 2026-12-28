@@ -99,11 +99,13 @@ fun ProxyScreen(onBack: () -> Unit, onMain: () -> Unit, onUser: (String) -> Unit
         ) {
             ProxyTraffic(vault.proxyOn, now, onUser)
 
-            Caption("On this phone", Modifier.padding(start = 4.dp))
-            Rows(listOf<@Composable () -> Unit>({ MainRow(vault, statuses, onMain) }) + here.map { t -> @Composable { TunnelRow(t, vault, statuses, now) { onOpen(t) } } })
+            Caption("On this phone and its hotspot", Modifier.padding(start = 4.dp))
+            Rows(listOf<@Composable () -> Unit>({ MainRow(vault, statuses, onMain) }, { ShareRow(vault, shared) }))
 
-            Caption("For other devices", Modifier.padding(start = 4.dp, top = 8.dp))
-            ShareCard(vault, shared)
+            if (here.isNotEmpty()) {
+                Caption("Other ports on this phone", Modifier.padding(start = 4.dp, top = 8.dp))
+                Rows(here.map { t -> @Composable { TunnelRow(t, vault, statuses, now) { onOpen(t) } } })
+            }
 
             Caption("On your servers (reverse tunnels)", Modifier.padding(start = 4.dp, top = 8.dp))
             if (there.isEmpty()) Panel {
@@ -299,14 +301,15 @@ private fun TunnelRow(t: PortTunnel, vault: Vault, statuses: Map<String, TunnelS
     ) { Toggle(t.on, { Store.setTunnelOn(t.id, it) }) }
 }
 
+/** The main proxy for devices on the hotspot: whether they may use it, and where they find it. */
 @Composable
-private fun ShareCard(vault: Vault, shared: SharedProxy.State) {
+private fun ShareRow(vault: Vault, shared: SharedProxy.State) {
     val clipboard = LocalClipboardManager.current
     val on = vault.shareProxy
     val at = shared.addresses.firstOrNull()
-    Panel(color = if (on) Fill.active else Fill.panel, padding = PaddingValues(0.dp), spacing = 0.dp) {
-        PortRow(TnIcons.Wifi, on, "Share with the hotspot", "", AnnotatedString("Devices on it can use the VPN through this proxy"), null, null) { Toggle(on, Store::setShareProxy) }
-        if (!on) return@Panel
+    Column {
+        PortRow(TnIcons.Wifi, on, "Devices on the hotspot", "", AnnotatedString("They can use the VPN through this proxy"), null, null) { Toggle(on, Store::setShareProxy) }
+        if (!on) return@Column
         Line()
         when {
             vault.chain.isEmpty() -> Muted("They get through once the VPN is connected.", Modifier.padding(14.dp))
