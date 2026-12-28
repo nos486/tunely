@@ -215,6 +215,8 @@ class ScreensTest {
             draw(File(out, "proxy-user-$mode.png"), 900) { App(host, tunnels, first = Page.PROXY, over = Over.ProxyUser("192.168.1.20")) }
             draw(File(out, "proxy-new-$mode.png"), 1100) { App(host, tunnels, first = Page.PROXY, over = Over.Port(PortForm.new(Store.vault.value, true))) }
         }
+        // The size of the pictures in the README.
+        draw(File(out, "proxy-readme.png")) { App(host, tunnels, first = Page.PROXY) }
         draw(File(out, "proxy-main.png")) { App(host, tunnels, first = Page.PROXY, over = Over.MainProxy) }
         draw(File(out, "proxy-local.png"), 1000) { App(host, tunnels, first = Page.PROXY, over = Over.Port(ports[2])) }
         draw(File(out, "home-shared.png"), 1000, 1240) { App(host, tunnels) }
