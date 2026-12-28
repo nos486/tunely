@@ -16,6 +16,7 @@ Without a section for its version, a release stops before it builds anything.
 - **A new install blocks ads from the start**, in both modes.
 - **Keep an app to one network.** On the Mac, Windows and Linux, choose the Wi-Fi, cable or USB modem that an app goes out by, under Firewall or in the app's sheet. It goes around the VPN over that network only. While the network is unplugged, the app is blocked and never sent another way.
 - **Linux: send an app out by another gateway**, such as a second router in the same network.
+- **Android: turn on a hotspot from the Proxy page.** One tap, and the page shows its name and password, and the IP address and port of the proxy on it. This is a hotspot of Tunely's own, because Android lets no app turn on the phone's regular one: its devices have internet only through the proxy. Another tap opens the settings of the regular hotspot.
 - **Android: Wired only**, next to Wi-Fi only and Mobile data only, for a network cable or a USB modem.
 
 ### Better

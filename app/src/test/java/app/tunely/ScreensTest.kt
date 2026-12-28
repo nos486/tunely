@@ -71,6 +71,7 @@ import app.tunely.geo.GeoRules
 import app.tunely.geo.NameSet
 import app.tunely.service.DayUse
 import app.tunely.service.ForwardStatus
+import app.tunely.service.Hotspot
 import app.tunely.service.NewApps
 import app.tunely.service.Phase
 import app.tunely.service.SpeedMeter
@@ -984,6 +985,74 @@ class ScreensTest {
         compose.onAllNodesWithText("Off until the VPN is connected").onFirst().assertExists()
         listOf(port, proxy, database, made).forEach { t -> TunnelHub.update(t.key) { TunnelStatus() } }
         (field(SharedProxy, "_state") as MutableStateFlow<SharedProxy.State>).value = SharedProxy.State()
+    }
+
+    @Test fun theProxyPageTurnsAHotspotOn() {
+        val android = Hotspot.maker
+        val host = Host.current
+        var started: ((String, String, () -> Unit) -> Unit)? = null
+        var stopped = {}
+        var failed: (String) -> Unit = {}
+        var asked = 0
+        var closed = 0
+        Hotspot.maker = object : Hotspot.Maker {
+            override fun start(ctx: Context, onStarted: (String, String, () -> Unit) -> Unit, onStopped: () -> Unit, onFailed: (String) -> Unit) {
+                asked++
+                started = onStarted
+                stopped = onStopped
+                failed = onFailed
+            }
+        }
+        // Whatever has an address will do.
+        Host.current = object : Host by host {
+            override fun sharedAddresses() = java.net.NetworkInterface.getByInetAddress(java.net.InetAddress.getByName("127.0.0.1")).interfaceAddresses.filter { it.address is java.net.Inet4Address }
+        }
+        try {
+            shadowOf(ctx as Application).grantPermissions(Manifest.permission.NEARBY_WIFI_DEVICES)
+            fill()
+            open()
+            tap("Proxy")
+            shoot("proxy-hotspot-off")
+            tap("Turn the hotspot on")
+            assertEquals(1, asked)
+            // The hotspot is of no use without it.
+            assertTrue(Store.vault.value.shareProxy)
+            compose.onAllNodesWithText("Turning on").onFirst().assertExists()
+            // Off and on again while Android is still at it asks only once.
+            tap("Turn the hotspot off")
+            tap("Turn the hotspot on")
+            assertEquals(1, asked)
+            compose.runOnIdle { started!!("AndroidShare_4821", "k7m2p9xw4t") { closed++ } }
+            settle()
+            compose.onAllNodesWithText("AndroidShare_4821").onFirst().assertExists()
+            compose.onAllNodesWithText("k7m2p9xw4t").onFirst().assertExists()
+            // The address is there before the VPN is.
+            compose.onAllNodesWithText("127.0.0.1 : 8080").onFirst().assertExists()
+            compose.onAllNodesWithText("Works once the VPN is connected").onFirst().assertExists()
+            shoot("proxy-hotspot")
+            tap("Turn the hotspot off")
+            assertEquals(1, closed)
+            compose.onAllNodesWithText("AndroidShare_4821").assertCountEquals(0)
+            // Turned off before it was there: it goes as soon as it comes.
+            tap("Turn the hotspot on")
+            tap("Turn the hotspot off")
+            compose.runOnIdle { started!!("AndroidShare_1", "x") { closed++ } }
+            assertEquals(2, closed)
+            assertFalse(Hotspot.state.value.on)
+            tap("Turn the hotspot on")
+            compose.runOnIdle { failed("No free channel.") }
+            settle()
+            compose.onAllNodesWithText("No free channel.").onFirst().assertExists()
+            tap("Turn the hotspot on")
+            compose.runOnIdle { started!!("AndroidShare_2", "x") { closed++ } }
+            compose.runOnIdle { stopped() }
+            settle()
+            assertEquals(3, closed)
+            compose.onAllNodesWithText("Android turned the hotspot off.").onFirst().assertExists()
+        } finally {
+            Hotspot.stop()
+            Hotspot.maker = android
+        }
     }
 
     @Test fun oneTapTurnsTheFirewallOnForWhatIsConnected() {
