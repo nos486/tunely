@@ -236,7 +236,7 @@ class ScreensTest {
         val now = System.currentTimeMillis()
         Traffic.restart(now)
         for (i in 0..59) Traffic.sample(
-            TunnelHub.status.value.mapValues { (_, s) -> s.copy(sent = s.sent + i * i * 900L, received = s.received + i * 80_000L + (i % 9) * (i % 7) * 60_000L) },
+            TunnelHub.status.value.mapValues { (_, s) -> s.copy(sent = s.sent + i * i * 900L, received = s.received + i * 80_000L + (i % 9) * (i % 7) * 60_000L + if (Store.vault.value.shareProxy) i * 2_000_000L else 0) },
             now = now - (59 - i) * 1000,
         )
         if (Store.vault.value.shareProxy) proxyTraffic(now)
@@ -998,7 +998,9 @@ class ScreensTest {
         settle()
         // The page is still at the part that the new one was made from.
         compose.onAllNodesWithText("Add").onFirst().assertExists()
-        tap("Proxy")
+        // A tunnel that is a proxy says "Proxy" too.
+        compose.onNode(hasText("Proxy") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)).performSemanticsAction(SemanticsActions.OnClick)
+        settle()
         compose.onAllNodesWithText("Off until the VPN is connected").onFirst().assertExists()
         listOf(port, proxy, database, made).forEach { t -> TunnelHub.update(t.key) { TunnelStatus() } }
         (field(SharedProxy, "_state") as MutableStateFlow<SharedProxy.State>).value = SharedProxy.State()
