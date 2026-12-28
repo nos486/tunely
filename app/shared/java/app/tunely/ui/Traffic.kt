@@ -76,7 +76,8 @@ object Traffic {
     ) {
         val ms = now - countedAt
         val first = countedAt == 0L
-        if (!first && ms <= 0) return
+        // Two close together say nothing about a second.
+        if (!first && ms < 500) return
         countedAt = now
         fun next(key: String, u: Used): Speed? {
             // One that wasn't there a second ago began from nothing.

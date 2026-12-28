@@ -165,7 +165,7 @@ private fun SpeedFigure(label: String, value: String, color: Color?, modifier: M
 
 @Composable
 private fun UserRow(u: ProxyUser, now: Long, onClick: () -> Unit) {
-    val speed = Traffic.of(Traffic.user(u.id)).lastOrNull()?.let { it.up + it.down } ?: 0
+    val speed = Traffic.lately(Traffic.user(u.id))
     PortRow(if (u.here) TnIcons.Laptop else TnIcons.Wifi, u.open > 0, u.name, "", AnnotatedString(u.line(ago(now - u.last))), null, onClick) {
         Column(horizontalAlignment = Alignment.End) {
             Text(if (speed > 0) "${formatBytes(speed)}/s" else "Idle", fontWeight = FontWeight.Medium, color = if (speed > 0) MaterialTheme.colorScheme.onSurface else muted)
