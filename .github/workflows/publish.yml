@@ -1,0 +1,35 @@
+name: Publish
+
+# Puts the apps of one or more systems into the release of a version, and behind the fixed links. Called by
+# android.yml as soon as they are built and tested; no system waits for another.
+on:
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
+      systems:
+        description: 'Some of android, windows, linux and mac, with spaces between'
+        type: string
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VERSION: ${{ inputs.version }}
+      SYSTEMS: ${{ inputs.systems }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: tunely-{android,mac,windows,linux}-${{ inputs.version }}
+          merge-multiple: true
+          path: out
+      - run: for system in $SYSTEMS; do .github/scripts/publish-system.sh "$VERSION" "$system" out; done
