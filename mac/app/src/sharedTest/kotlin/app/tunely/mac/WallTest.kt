@@ -37,7 +37,7 @@ class WallTest {
 
     init {
         Host.current = host
-        Store.init()
+        freshStore()
         // Another test may have been here before.
         val f = Store::class.java.getDeclaredField("_vault").apply { isAccessible = true }
         @Suppress("UNCHECKED_CAST")

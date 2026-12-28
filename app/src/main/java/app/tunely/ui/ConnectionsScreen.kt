@@ -30,10 +30,12 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -77,7 +79,12 @@ fun ConnectionsScreen(
     /** With the link of the subscription, if it is known already. */
     onAddSubscription: (String?) -> Unit,
     onKeyhan: () -> Unit,
+    /** Simple's: a page over its first one, without the order of connections and what else only Advanced has. */
+    onBack: (() -> Unit)? = null,
+    /** Asks at once what to add. */
+    add: Boolean = false,
 ) {
+    val simple = onBack != null
     val ctx = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val vault by Store.vault.collectAsState()
@@ -87,14 +94,17 @@ fun ConnectionsScreen(
     val updating by SubscriptionUpdater.updating.collectAsState()
     val now = rememberNow()
     val run = rememberRun()
-    var adding by remember { mutableStateOf(false) }
+    var adding by rememberSaveable { mutableStateOf(add) }
     var scanning by remember { mutableStateOf(false) }
     var testMenu by remember { mutableStateOf(false) }
     var sorting by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     // Keyhan has a section of its own; here it only gets a line that leads there.
     val profiles = vault.profiles.filterNot { it.isKeyhan }
-    val keyhan = vault.shownProfiles.firstOrNull { it.isKeyhan }
+    val keyhan = vault.shownProfiles.firstOrNull { it.isKeyhan && !simple }
+    // With the first one there, all that is left is to connect it.
+    val none = remember { profiles.isEmpty() }
+    LaunchedEffect(profiles.isEmpty()) { if (none && profiles.isNotEmpty()) onBack?.invoke() }
     val shown = profiles.filter { p -> query.isBlank() || listOf(p.displayName, p.address, p.kindLabel()).any { it.contains(query.trim(), ignoreCase = true) } }
     val beside = AppRouter.beside(vault)
     val running = vault.chain.size + beside.size
@@ -102,7 +112,8 @@ fun ConnectionsScreen(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TabTopBar("VPN", if (vault.profiles.isEmpty()) "" else "${vault.shownProfiles.size} saved" + if (running > 0) ", $running running" else "") {
+            if (onBack != null) BackTopBar("Your VPNs", onBack) { IconAction(TnIcons.Plus, "Add", { adding = true }, filled = true) }
+            else TabTopBar("VPN", if (vault.profiles.isEmpty()) "" else "${vault.shownProfiles.size} saved" + if (running > 0) ", $running running" else "") {
                 if (profiles.isNotEmpty()) IconAction(TnIcons.Pulse, "Test", { testMenu = true })
                 IconAction(TnIcons.Plus, "Add", { adding = true }, filled = true)
                 if (vault.plan.isNotEmpty()) {
@@ -128,7 +139,7 @@ fun ConnectionsScreen(
                     PrimaryButton(onClick = { adding = true }, modifier = Modifier.padding(top = 8.dp)) { Text("Add a connection") }
                 }
             } else {
-                item(key = "route") { RouteCard(vault, statuses) { run(it) } }
+                if (!simple) item(key = "route") { RouteCard(vault, statuses) { run(it) } }
                 item(key = "saved") {
                     Row(Modifier.fillMaxWidth().padding(start = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Caption("Saved", Modifier.weight(1f))
@@ -159,6 +170,7 @@ fun ConnectionsScreen(
             }
             if (keyhan != null) item(key = "keyhan") { KeyhanPanel(keyhan, statuses[keyhan.id], onKeyhan) }
 
+            if (simple && vault.subscriptions.isEmpty()) return@LazyColumn
             item(key = "subs") {
                 Row(Modifier.fillMaxWidth().padding(start = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Caption("Subscriptions", Modifier.weight(1f))
@@ -198,7 +210,8 @@ fun ConnectionsScreen(
         Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show()
     }
     if (adding) AddSheet(
-        keyhan = KeyhanSupport.built && vault.keyhanOn,
+        keyhan = KeyhanSupport.built && vault.keyhanOn && !simple,
+        simple = simple,
         onDismiss = { adding = false },
         onSubscription = {
             adding = false
@@ -455,12 +468,17 @@ private class KindRow(val like: Profile, val title: String, val text: String, va
 
 /** Asks what to add: a link (most people), a file, or a server to sign in to. */
 @Composable
-private fun AddSheet(keyhan: Boolean, onDismiss: () -> Unit, onSubscription: () -> Unit, onPick: (Kind) -> Unit, onSocks: () -> Unit, onFile: () -> Unit, onScan: () -> Unit, onImport: () -> Unit) {
+private fun AddSheet(keyhan: Boolean, simple: Boolean, onDismiss: () -> Unit, onSubscription: () -> Unit, onPick: (Kind) -> Unit, onSocks: () -> Unit, onFile: () -> Unit, onScan: () -> Unit, onImport: () -> Unit) {
     MenuSheet("Add a connection", onDismiss) {
         MenuOption(TnIcons.Paste, "Import from clipboard", "Links of any kind, one or many, or the text of an .ovpn or .conf file") { onImport() }
         MenuOption(TnIcons.Qr, "Scan a QR code", "Of a connection or a subscription, with the camera") { onScan() }
         MenuOption(TnIcons.Export, "Open a file", "An .ovpn or .conf file, or an export from Tunely") { onFile() }
         MenuOption(TnIcons.Stack, "V2Ray subscription", "A link from your provider with all of its servers") { onSubscription() }
+        var all by remember { mutableStateOf(!simple) }
+        if (!all) {
+            MenuOption(TnIcons.Edit, "Type it in", "A server with a username and password, and other kinds") { all = true }
+            return@MenuSheet
+        }
         Caption("One connection", Modifier.padding(start = 2.dp, top = 4.dp))
         val kinds = listOf(
             Triple(Kind.XRAY, "V2Ray", "A vless://, vmess://, trojan:// or ss:// link"),

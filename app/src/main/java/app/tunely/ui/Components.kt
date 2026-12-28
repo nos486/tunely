@@ -154,6 +154,7 @@ fun SectionCard(
 /**
  * A panel that starts folded. Holds settings most people never need, so the screen stays short
  * while every feature is still one tap away. [summary] says what is set inside while it is folded.
+ * Simple leaves it out.
  */
 @Composable
 fun AdvancedSection(
@@ -163,6 +164,7 @@ fun AdvancedSection(
     onExpandedChange: (Boolean) -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    if (simpleNow) return
     Panel(
         onClick = { onExpandedChange(!expanded) },
         color = if (expanded) Fill.panel else Fill.inset,

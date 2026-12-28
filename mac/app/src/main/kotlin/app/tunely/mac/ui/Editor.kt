@@ -20,6 +20,7 @@ import app.tunely.data.Store
 import app.tunely.mac.Os
 import app.tunely.ssh.KeyTools
 import app.tunely.ui.TnIcons
+import app.tunely.ui.simpleNow
 import app.tunely.xray.BadLinkException
 import app.tunely.xray.SocksForm
 import app.tunely.xray.XrayLinks
@@ -95,6 +96,7 @@ fun Editor(saved: Profile, actions: Actions, onClose: () -> Unit) {
         if (socks) SocksPanels(p, form, { form = it }) { p = it }
         else if (p.isXray) XrayForm(p) { p = it } else SshForm(p, port, { port = it }, actions) { p = it }
 
+        if (simpleNow) return@PageFrame
         Caption("More")
         if (p.isSsh) {
             JumpHosts(p) { p = it }

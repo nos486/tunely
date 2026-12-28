@@ -32,7 +32,7 @@ class NetstackTest {
         assumeTrue("jni/netstack is not built", File(System.getProperty("tunely.netstack").orEmpty()).isFile)
         val dir = Files.createTempDirectory("tunely").toFile()
         Host.current = MacHost(dir, File(dir, "xray"), { ByteArray(32) }, fakeProxy(dir))
-        Store.init()
+        freshStore()
     }
 
     private fun link(network: Network, port: Int = ServerSocket(0).use { it.localPort }) =

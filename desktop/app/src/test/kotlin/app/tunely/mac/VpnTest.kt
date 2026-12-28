@@ -131,7 +131,7 @@ class VpnTest {
         val vpn = if (Os.windows) Vpn(dir, program) else Vpn(dir, program, ::sudo)
         val host = MacHost(dir, program, { ByteArray(32) }, vpn = vpn)
         Host.current = host
-        Store.init()
+        freshStore()
         Usage.init()
         val p = Profile(
             kind = Kind.XRAY, name = "A", host = "127.0.0.1", port = port,

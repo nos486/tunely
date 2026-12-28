@@ -352,7 +352,7 @@ internal fun ShortcutChoices(vault: Vault, statuses: Map<String, TunnelStatus>, 
 private fun RowScope.Half(title: String, text: String, color: Color, mood: Mood, icon: ImageVector, what: String, onClick: () -> Unit) = Column(
     Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(1.dp),
 ) {
-    PowerButton(mood, color, icon, what, onClick)
+    PowerButton(mood, color, icon, what, onClick = onClick)
     Text(title, Modifier.padding(top = 4.dp), fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     Text(text, fontSize = 12.sp, lineHeight = 16.sp, color = if (mood == Mood.OFF) muted else color, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
@@ -546,7 +546,7 @@ private fun Proxies(host: MacHost, actions: Actions) {
 }
 
 @Composable
-private fun PowerButton(mood: Mood, color: Color, icon: ImageVector, what: String, onClick: () -> Unit) {
+internal fun PowerButton(mood: Mood, color: Color, icon: ImageVector, what: String, large: Boolean = false, onClick: () -> Unit) {
     val touch = remember { MutableInteractionSource() }
     val over by touch.collectIsHoveredAsState()
     // Only while there is something to wait for: it draws the page again all the time.
@@ -556,11 +556,11 @@ private fun PowerButton(mood: Mood, color: Color, icon: ImageVector, what: Strin
     val track = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
     val face = MaterialTheme.colorScheme.surfaceContainerHigh
     Box(
-        Modifier.size(100.dp).clip(CircleShape).semantics { contentDescription = what }.clickable(touch, null, role = Role.Button, onClick = onClick),
+        Modifier.size(if (large) 160.dp else 100.dp).clip(CircleShape).semantics { contentDescription = what }.clickable(touch, null, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Canvas(Modifier.fillMaxSize()) {
-            val w = 5.dp.toPx()
+            val w = (if (large) 7.dp else 5.dp).toPx()
             val at = Offset(w * 2, w * 2)
             val box = Size(size.width - w * 4, size.height - w * 4)
             if (mood != Mood.OFF) drawCircle(Brush.radialGradient(0.72f to ink.copy(alpha = 0.28f), 1f to Color.Transparent), size.width / 2)
@@ -573,13 +573,13 @@ private fun PowerButton(mood: Mood, color: Color, icon: ImageVector, what: Strin
                 else -> drawArc(ink, 0f, 360f, false, at, box, style = Stroke(w))
             }
         }
-        Icon(icon, null, Modifier.size(34.dp), tint = ink)
+        Icon(icon, null, Modifier.size(if (large) 54.dp else 34.dp), tint = ink)
     }
 }
 
 /** The connection the button is about, and the others to choose from. */
 @Composable
-private fun Chooser(p: Profile, vault: Vault, host: MacHost, actions: Actions, on: Boolean) {
+internal fun Chooser(p: Profile, vault: Vault, host: MacHost, actions: Actions, on: Boolean) {
     val tests by ConnectionTests.results.collectAsState()
     MenuOf({
         vault.shownProfiles.filter { runnable(it, host) }.map { q ->
@@ -638,7 +638,7 @@ private fun Joint(good: Boolean) {
 
 /** Where the traffic comes out. A click copies the address. */
 @Composable
-private fun ExitLine(p: Profile, actions: Actions) {
+internal fun ExitLine(p: Profile, actions: Actions) {
     val vault by Store.vault.collectAsState()
     val checking by IpChecks.checking.collectAsState()
     val errors by IpChecks.errors.collectAsState()

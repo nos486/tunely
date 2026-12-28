@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.sp
 import app.tunely.data.ShareLinks
 import app.tunely.data.Store
 import app.tunely.data.Vault
+import app.tunely.data.simple
 import app.tunely.mac.LoginItem
 import app.tunely.mac.MacHost
 import app.tunely.mac.Os
@@ -34,13 +35,15 @@ fun SettingsPage(host: MacHost, actions: Actions, updates: Updates?, login: Logi
     val speed by SpeedBar.on.collectAsState()
     var atLogin by remember { mutableStateOf(login?.on == true) }
     var choosingButtons by remember { mutableStateOf(false) }
+    val simple = vault.simple
     PageFrame("Settings") {
+        ModeSetting(vault.mode, actions)
         Caption("General")
         Rows(
             *listOfNotNull<@Composable () -> Unit>(
                 { Setting("Appearance") { Choice(listOf(0 to "Like ${Os.THE_DEVICE}", 1 to "Light", 2 to "Dark"), theme) { Store.setTheme(it) } } },
-                { Setting("Buttons on Home", "Which small buttons are under the firewall and the VPN") { Action("Choose") { choosingButtons = true } } },
-                if (SpeedBar.possible) ({ Toggle("Show internet speed", "What this ${Os.DEVICE} sends and receives now, in the ${Os.TRAY}, also without a connection. It is read every two seconds, which costs next to no battery.", speed) { SpeedBar.turn(it) } }) else null,
+                if (!simple) ({ Setting("Buttons on Home", "Which small buttons are under the firewall and the VPN") { Action("Choose") { choosingButtons = true } } }) else null,
+                if (SpeedBar.possible && !simple) ({ Toggle("Show internet speed", "What this ${Os.DEVICE} sends and receives now, in the ${Os.TRAY}, also without a connection. It is read every two seconds, which costs next to no battery.", speed) { SpeedBar.turn(it) } }) else null,
                 if (login?.supported == true) ({
                     Toggle("Open at login", "Tunely opens in the ${Os.TRAY} with ${Os.THE_DEVICE}, and connects what ran before. ${Os.ASKS} once for the VPN.", atLogin) { on ->
                         actions.save {
@@ -51,8 +54,8 @@ fun SettingsPage(host: MacHost, actions: Actions, updates: Updates?, login: Logi
                 }) else null,
             ).toTypedArray(),
         )
-        Caption("Connecting this ${Os.DEVICE}")
-        Rows(
+        if (!simple) Caption("Connecting this ${Os.DEVICE}")
+        if (!simple) Rows(
             {
                 Setting(
                     "What it covers",
@@ -65,7 +68,7 @@ fun SettingsPage(host: MacHost, actions: Actions, updates: Updates?, login: Logi
             { Toggle("Local network goes direct", "Printers, routers and other devices near you", vault.bypassLan) { on -> actions.save { Store.setBypassLan(on) } } },
             { Toggle("IPv6", "Off, Tunely uses IPv4 only", vault.ipv6) { on -> actions.save { Store.setIpv6(on) } } },
         )
-        if (host.hasKeyhan) KeyhanSwitch(vault, actions)
+        if (host.hasKeyhan && !simple) KeyhanSwitch(vault, actions)
         Caption("Your connections")
         Rows({
             Setting("Move or back up", "One link for each connection, with its passwords and keys, for Tunely on any device. Keyhan's licence stays out.") {
@@ -75,7 +78,7 @@ fun SettingsPage(host: MacHost, actions: Actions, updates: Updates?, login: Logi
                 }
             }
         })
-        ServerHelp()
+        if (!simple) ServerHelp()
         if (updates != null) {
             Caption("Updates")
             UpdatePanel(updates)

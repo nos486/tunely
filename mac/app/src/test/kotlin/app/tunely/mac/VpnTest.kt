@@ -110,7 +110,7 @@ class VpnTest {
         val vpn = Vpn(dir, program, admin = { command -> run("/usr/bin/sudo", "-n", "/bin/sh", "-c", command) })
         val host = MacHost(dir, program, { ByteArray(32) }, vpn = vpn)
         Host.current = host
-        Store.init()
+        freshStore()
         Usage.init()
         val p = Profile(
             kind = Kind.XRAY, name = "A", host = "127.0.0.1", port = port,
