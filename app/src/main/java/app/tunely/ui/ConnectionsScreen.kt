@@ -52,6 +52,7 @@ import app.tunely.data.Kind
 import app.tunely.data.Profile
 import app.tunely.data.Store
 import app.tunely.data.Subscription
+import app.tunely.data.Subscriptions
 import app.tunely.data.Vault
 import app.tunely.keyhan.KeyhanSupport
 import app.tunely.service.ConnectionTests
@@ -73,7 +74,8 @@ fun ConnectionsScreen(
     onAdd: (Kind) -> Unit,
     onAddSocks: () -> Unit,
     onSubscription: (String) -> Unit,
-    onAddSubscription: () -> Unit,
+    /** With the link of the subscription, if it is known already. */
+    onAddSubscription: (String?) -> Unit,
     onKeyhan: () -> Unit,
 ) {
     val ctx = LocalContext.current
@@ -86,6 +88,7 @@ fun ConnectionsScreen(
     val now = rememberNow()
     val run = rememberRun()
     var adding by remember { mutableStateOf(false) }
+    var scanning by remember { mutableStateOf(false) }
     var testMenu by remember { mutableStateOf(false) }
     var sorting by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
@@ -162,7 +165,7 @@ fun ConnectionsScreen(
                     if (vault.subscriptions.isNotEmpty()) GhostButton(onClick = { SubscriptionUpdater.updateAll() }, enabled = updating.isEmpty()) {
                         Text(if (updating.isEmpty()) "Update all" else "Updating…")
                     }
-                    GhostButton(onClick = onAddSubscription) { Text("Add") }
+                    GhostButton(onClick = { onAddSubscription(null) }) { Text("Add") }
                 }
             }
             if (vault.subscriptions.isEmpty()) item(key = "nosubs") {
@@ -190,7 +193,7 @@ fun ConnectionsScreen(
             val text = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() }.orEmpty()
             val (added, bad) = Store.importText(text)
             if (added == 0) "There is no link or connection in it that Tunely knows"
-            else "Added $added connection" + (if (added == 1) "" else "s") + if (bad > 0) " ($bad line(s) skipped)" else ""
+            else addedText(added, bad)
         }.getOrElse { "The file could not be read" }
         Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show()
     }
@@ -199,7 +202,7 @@ fun ConnectionsScreen(
         onDismiss = { adding = false },
         onSubscription = {
             adding = false
-            onAddSubscription()
+            onAddSubscription(null)
         },
         onPick = { kind ->
             adding = false
@@ -214,6 +217,10 @@ fun ConnectionsScreen(
             adding = false
             onAddSocks()
         },
+        onScan = {
+            adding = false
+            scanning = true
+        },
         onImport = {
             adding = false
             val text = clipboard.getText()?.text.orEmpty()
@@ -221,12 +228,24 @@ fun ConnectionsScreen(
             val msg = when {
                 text.isBlank() -> "The clipboard is empty"
                 added == 0 -> "No links and no OpenVPN or WireGuard file on the clipboard"
-                else -> "Added $added connection" + (if (added == 1) "" else "s") + if (bad > 0) " ($bad line(s) skipped)" else ""
+                else -> addedText(added, bad)
             }
             Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
         },
     )
+    if (scanning) QrScanner("Point the camera at the code of a connection or a subscription.", { scanning = false }) { text ->
+        if (Subscriptions.isUrl(text)) {
+            onAddSubscription(text)
+            return@QrScanner null
+        }
+        val (added, bad) = runCatching { Store.importText(text) }.getOrDefault(0 to 1)
+        if (added == 0) return@QrScanner "There is no link or connection in this code that Tunely knows"
+        Toast.makeText(ctx, addedText(added, bad), Toast.LENGTH_SHORT).show()
+        null
+    }
 }
+
+private fun addedText(added: Int, bad: Int) = "Added $added connection" + (if (added == 1) "" else "s") + if (bad > 0) " ($bad line(s) skipped)" else ""
 
 /**
  * The connections that traffic goes through, in order, to move, add and remove. While nothing runs a
@@ -436,9 +455,10 @@ private class KindRow(val like: Profile, val title: String, val text: String, va
 
 /** Asks what to add: a link (most people), a file, or a server to sign in to. */
 @Composable
-private fun AddSheet(keyhan: Boolean, onDismiss: () -> Unit, onSubscription: () -> Unit, onPick: (Kind) -> Unit, onSocks: () -> Unit, onFile: () -> Unit, onImport: () -> Unit) {
+private fun AddSheet(keyhan: Boolean, onDismiss: () -> Unit, onSubscription: () -> Unit, onPick: (Kind) -> Unit, onSocks: () -> Unit, onFile: () -> Unit, onScan: () -> Unit, onImport: () -> Unit) {
     MenuSheet("Add a connection", onDismiss) {
         MenuOption(TnIcons.Paste, "Import from clipboard", "Links of any kind, one or many, or the text of an .ovpn or .conf file") { onImport() }
+        MenuOption(TnIcons.Qr, "Scan a QR code", "Of a connection or a subscription, with the camera") { onScan() }
         MenuOption(TnIcons.Export, "Open a file", "An .ovpn or .conf file, or an export from Tunely") { onFile() }
         MenuOption(TnIcons.Stack, "V2Ray subscription", "A link from your provider with all of its servers") { onSubscription() }
         Caption("One connection", Modifier.padding(start = 2.dp, top = 4.dp))

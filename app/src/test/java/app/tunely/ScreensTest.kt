@@ -18,6 +18,12 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.VpnService
 import android.os.PowerManager
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -69,8 +75,10 @@ import app.tunely.service.SpeedMeter
 import app.tunely.service.TunnelHub
 import app.tunely.service.TunnelStatus
 import app.tunely.service.TunnelService
+import app.tunely.ui.ConnectionsScreen
 import app.tunely.ui.MainActivity
 import app.tunely.ui.netProblem
+import app.tunely.ui.qrCamera
 import app.tunely.ui.Traffic
 import app.tunely.update.UpdateController
 import app.tunely.update.UpdateNotice
@@ -1124,6 +1132,71 @@ class ScreensTest {
         assertEquals(Store.vault.value.lastChain, Store.vault.value.chain)
         val started = generateSequence { shadowOf(ctx as Application).nextStartedService }.map { it.action }.toList()
         assertTrue("$started", TunnelService.ACTION_RESTART in started)
+    }
+
+    @Test fun connectionsAndSubscriptionsAreScanned() {
+        var see: (String) -> Unit = {}
+        val camera = qrCamera
+        qrCamera = { onText, _ ->
+            see = onText
+            Box(Modifier.fillMaxSize().background(Color.DarkGray))
+        }
+        try {
+            open()
+            tab("VPN")
+            fun scan() {
+                compose.onNode(hasContentDescription("Add") and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
+                settle()
+                tap("Scan a QR code", sheet = true)
+            }
+            fun show(code: String) = compose.runOnIdle { see(code) }.also { settle() }
+
+            // Android asks first. Until it is allowed there is no picture.
+            scan()
+            compose.onAllNodesWithText("Allow the camera").onFirst().assertExists()
+            shoot("scan-permission")
+            tap("Cancel", sheet = true)
+
+            shadowOf(ctx as Application).grantPermissions(Manifest.permission.CAMERA)
+            scan()
+            shoot("scan")
+            show("WIFI:S:Home;T:WPA;P:12345678;;")
+            compose.onAllNodesWithText("There is no link or connection in this code that Tunely knows").onFirst().assertExists()
+            shoot("scan-unknown")
+            assertTrue(Store.profiles.isEmpty())
+
+            // The camera sees a code more than once before the page closes.
+            compose.runOnIdle { repeat(3) { see(v2ray.xrayLink) } }
+            settle()
+            assertEquals(listOf("Frankfurt"), Store.profiles.map { it.name })
+            compose.onAllNodesWithText("Scan a QR code").assertCountEquals(0)
+
+            // Into the page of a new V2Ray connection.
+            compose.onNode(hasContentDescription("Add") and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
+            settle()
+            tap("V2Ray", sheet = true)
+            tap("Scan")
+            show("https://panel.example.com/sub/abc123")
+            compose.onAllNodesWithText("This is not the code of a V2Ray connection").onFirst().assertExists()
+            show("trojan://secret@nl.example.com:443#Amsterdam")
+            compose.onNode(hasText("trojan://secret@nl.example.com:443#Amsterdam") and hasSetTextAction()).assertExists()
+            shoot("scan-v2ray")
+
+            // The link of a subscription goes to its dialog. That is not opened here: under Robolectric,
+            // Compose never comes to rest while a dialog has a text field in it, not even a plain one.
+            val links = mutableListOf<String?>()
+            compose.runOnUiThread {
+                activity.setContent { ConnectionsScreen(onDetails = {}, onAdd = {}, onAddSocks = {}, onSubscription = {}, onAddSubscription = { links += it }, onKeyhan = {}) }
+            }
+            settle()
+            scan()
+            show("https://panel.example.com/sub/abc123")
+            assertEquals(listOf<String?>("https://panel.example.com/sub/abc123"), links)
+            compose.onAllNodesWithText("Scan a QR code").assertCountEquals(0)
+            assertEquals(1, Store.profiles.size)
+        } finally {
+            qrCamera = camera
+        }
     }
 
     @Test fun startsEmpty() {
