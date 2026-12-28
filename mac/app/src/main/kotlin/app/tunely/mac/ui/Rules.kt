@@ -14,6 +14,8 @@ import app.tunely.data.withGroup
 import app.tunely.data.withRest
 import app.tunely.mac.MacApps
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -75,25 +77,71 @@ private fun targetChoices(vault: Vault, own: Boolean, chosen: String?, onChoose:
 /** The button of the page of rules. */
 @Composable
 internal fun AddRule(actions: Actions) {
+    var open by remember { mutableStateOf(false) }
+    Action("Add a rule", strong = true, icon = TnIcons.Plus) { open = true }
+    if (open) NewRuleSheet(actions) { open = false }
+}
+
+/**
+ * A new rule, in the order that it is read: who it is from, where it goes to, and the way out. Each choice leads to
+ * the form that makes just that kind of rule.
+ */
+@Composable
+internal fun NewRuleSheet(actions: Actions, onClose: () -> Unit) {
     val vault by Store.vault.collectAsState()
+    val cards = rememberCards().orEmpty().sortedBy { it.kind }
+    var apps by remember { mutableStateOf(false) }
+    var anywhere by remember { mutableStateOf(false) }
     var adding by remember { mutableStateOf(false) }
     var filtering by remember { mutableStateOf(false) }
-    MenuOf({
-        listOf(
-            MenuChoice("One site, by port or by app", "Such as SSH to example.com through the VPN, and its web pages direct", TnIcons.Shield) { filtering = true },
-            MenuChoice("IP addresses or sites", "Ranges and names that you type in", TnIcons.Edit) { actions.open(Over.OwnList(null)) },
-            MenuChoice("A service or a country", "Such as YouTube, or sites in Iran", TnIcons.Globe) { adding = true },
-        ) + (if (SiteRules.IR_SITES in vault.rules) emptyList() else listOf(
-            MenuChoice("Every .ir site", "All names under .ir, also those hosted abroad", TnIcons.Globe) { actions.save { Store.setRule(SiteRules.IR_SITES, AppRoutes.DIRECT) } },
-        )) + listOf(
-            MenuChoice("An app", "Such as Telegram, under Apps", TnIcons.Apps) { actions.go(Page.APPS) },
-        )
-    }) { open -> Action("Add a rule", strong = true, icon = TnIcons.Plus, onClick = open) }
-    if (adding) AddSheet(vault, { adding = false }) { key, target ->
-        adding = false
+    /** Opens the list where the apps of this way are ticked. */
+    fun pick(target: String) {
+        onClose()
+        actions.picking = target
+    }
+    if (adding) return AddSheet(vault, onClose) { key, target ->
+        onClose()
         actions.save { Store.setRule(key, target) }
     }
-    if (filtering) FilterSheet(AppRoutes.EVERY, null, "", actions) { filtering = false }
+    if (filtering) return FilterSheet(AppRoutes.EVERY, null, "", actions, onClose)
+    Sheet("New rule", onClose, { Action("Cancel", onClick = onClose) }) {
+        Note("From")
+        Choice(listOf(false to "Everyone", true to "Apps"), apps) { apps = it }
+        Note("To")
+        Choice(listOf(false to "Sites and addresses", true to "Anywhere"), anywhere) { anywhere = it }
+        when {
+            !anywhere -> {
+                Option("One site, by port or by app", if (apps) "Choose \"One app\" at the end of its form" else "Such as SSH to example.com through the VPN, and its web pages direct", false, { WayIcon(TnIcons.Shield, accent, 26.dp) }) { filtering = true }
+                if (apps) Note("A list or a country is a rule for everyone. For one app, name the site or the port.")
+                else {
+                    Option("IP addresses or sites", "Ranges and names that you type in", false, { WayIcon(TnIcons.Edit, accent, 26.dp) }) {
+                        onClose()
+                        actions.open(Over.OwnList(null))
+                    }
+                    Option("A service or a country", "Such as YouTube, or sites in Iran", false, { WayIcon(TnIcons.Globe, accent, 26.dp) }) { adding = true }
+                    if (SiteRules.IR_SITES !in vault.rules) Option("Every .ir site", "All names under .ir, also those hosted abroad", false, { WayIcon(TnIcons.Globe, accent, 26.dp) }) {
+                        onClose()
+                        actions.save { Store.setRule(SiteRules.IR_SITES, AppRoutes.DIRECT) }
+                    }
+                }
+            }
+            !apps -> Note("What no other rule is about goes the way of \"Everything else\", at the end of the list of rules.")
+            else -> {
+                Note("Goes out by. Then tick the apps.")
+                Column(Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Option("The VPN", "The connection with this ${Os.DEVICE}'s traffic", false, { WayIcon(TnIcons.Lock, accent, 26.dp) }) { pick(SiteRules.VPN) }
+                    Option("VPN only", "Through the VPN or not at all, also while it is off for the rest", false, { WayIcon(TnIcons.Lock, accent, 26.dp) }) { pick(AppRoutes.VPN_ONLY) }
+                    targets(vault, own = false).forEach { p -> Option(p.displayName, "Runs next to the VPN for these apps", false, { WayIcon(TnIcons.Route, accent, 26.dp) }) { pick(p.id) } }
+                    Option("Direct", "Around the VPN, over any network", false, { WayIcon(TnIcons.Globe, Status.Good, 26.dp) }) { pick(AppRoutes.DIRECT) }
+                    // Each network is a way out of its own. Another gateway in it is chosen on the page of the app.
+                    cards.forEach { c ->
+                        Option("Direct, over ${c.title} only", listOf(c.name, c.address).joinToString(", ") + if (c.gateway == null) ", leads to no internet" else "", false, { WayIcon(TnIcons.Cable, Status.Good, 26.dp) }) { pick(targetOf(c.exit())) }
+                    }
+                    Option("Blocked", "No internet, with the VPN and without it", false, { WayIcon(TnIcons.Close, Status.Bad, 26.dp) }) { pick(AppRoutes.BLOCK) }
+                }
+            }
+        }
+    }
 }
 
 /** What a rule's way is called on its tag. */
