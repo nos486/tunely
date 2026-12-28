@@ -126,7 +126,7 @@ fun QrScanner(hint: String, onDismiss: () -> Unit, onCode: (String) -> String?) 
                 ) {
                     Icon(TnIcons.Qr, null, Modifier.size(40.dp), tint = MaterialTheme.colorScheme.primary)
                     Text(if (stop == null) "Tunely needs the camera to scan" else "No picture from the camera", fontWeight = FontWeight.SemiBold, fontSize = Ds.textTitle)
-                    Muted(stop ?: "It is used only while this page is open, and no picture is kept.")
+                    Muted(stop ?: "Only while this page is open. No picture is kept.")
                     if (stop == null) PrimaryButton(onClick = {
                         // After it was refused twice Android no longer asks, and only its settings are left.
                         if (asked && activity?.shouldShowRequestPermissionRationale(Manifest.permission.CAMERA) == false)
