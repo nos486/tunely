@@ -9,6 +9,7 @@ Without a section for its version, a release stops before it builds anything.
 ## Next
 
 ### New
+- **A new rule starts with who and where to (Android).** "Add a rule" asks **From** (everyone, apps, or a group) and **To** (sites and addresses, or anywhere). For apps, one form chooses the way out, the one network they are kept to, and the apps, and saves it as one rule.
 - **Home shows who sends through the proxy, and the tunnels.** In the graph, the proxy's row now tells programs on this device apart from other devices on the network or hotspot, by what they seem to be. Tunnels that are up have a line under the graph with what they connect and their speed.
 - **Home shows which network direct traffic leaves by.** On a computer, apps that you keep to one network or gateway now have a row and a line of their own in **Direct**, with the name of the network and their speed, and no longer sit among the other direct apps. On the phone, the rows for Wi-Fi only and mobile data only say so in words. A network that is gone turns its row red.
 - **Groups of apps.** Put apps in a group once, and each profile chooses where the whole group goes: direct, the VPN, one certain connection, or blocked. An app that you add to the group later goes the same way in every profile. Home still shows each app by its own icon.

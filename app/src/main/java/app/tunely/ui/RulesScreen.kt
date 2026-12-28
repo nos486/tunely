@@ -1,6 +1,14 @@
 package app.tunely.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.ui.draw.alpha
@@ -224,8 +232,12 @@ fun SitesScreen(target: String, onBack: () -> Unit, onOpen: (String) -> Unit, on
 
 /** Pick the service or country of a new rule, or go on to type addresses in. */
 @Composable
-fun AddRuleScreen(onBack: () -> Unit, onPick: (String) -> Unit, onOwn: () -> Unit) {
+fun AddRuleScreen(onBack: () -> Unit, onPick: (String) -> Unit, onOwn: () -> Unit, onGroup: (String?) -> Unit = {}) {
     val vault by Store.vault.collectAsState()
+    // Who it is about: everyone, some apps, or a group.
+    var from by remember { mutableIntStateOf(0) }
+    // Where to: certain sites and addresses, or anywhere.
+    var to by remember { mutableIntStateOf(0) }
     var tab by remember { mutableIntStateOf(0) }
     var filtering by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
@@ -240,17 +252,23 @@ fun AddRuleScreen(onBack: () -> Unit, onPick: (String) -> Unit, onOwn: () -> Uni
     ) { pad ->
         Column(Modifier.padding(top = pad.calculateTopPadding()).imePadding()) {
             Column(Modifier.padding(horizontal = Ds.screen, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(Ds.gapM)) {
-                Panel(onClick = onOwn, color = Fill.active) {
+                Caption("From", Modifier.padding(start = 2.dp))
+                Segmented(listOf("Everyone", "Apps", "A group"), from, { from = it })
+                Caption("To", Modifier.padding(start = 2.dp))
+                Segmented(listOf("Sites and addresses", "Anywhere"), to, { to = it })
+                if (to == 0 && from == 0) Panel(onClick = onOwn, color = Fill.active) {
                     ListRow("IP addresses or sites of your own", "Ranges like 10.20.0.0/16, addresses and names you type in")
                 }
-                Panel(onClick = { filtering = true }, color = Fill.active) {
+                if (to == 0 && from != 2) Panel(onClick = { filtering = true }, color = Fill.active) {
                     ListRow("One site, by port or by app", "Such as SSH to example.com through the VPN, and its web pages direct")
                 }
-                if (SiteRules.IR_SITES !in vault.rules) Panel(onClick = { onPick(SiteRules.IR_SITES) }) {
+                if (to == 0 && from == 1) Muted("A list or a country is a rule for everyone. For one app, name the site or the port, and choose \"One app\" at the end of that form.", Modifier.padding(horizontal = 2.dp))
+                if (to == 0 && from == 2) Muted("A group goes one way for everything that it sends. Choose \"Anywhere\".", Modifier.padding(horizontal = 2.dp))
+                if (to == 0 && from == 0 && SiteRules.IR_SITES !in vault.rules) Panel(onClick = { onPick(SiteRules.IR_SITES) }) {
                     ListRow("Every .ir site", "All names under .ir, also those hosted abroad")
                 }
-                Segmented(listOf("Services", "Countries"), tab, { tab = it })
-                Field(
+                if (to == 0 && from == 0) Segmented(listOf("Services", "Countries"), tab, { tab = it })
+                if (to == 0 && from == 0) Field(
                     value = query,
                     onValueChange = { query = it },
                     placeholder = { Text(if (tab == 0) "Search services" else "Search countries") },
@@ -262,7 +280,26 @@ fun AddRuleScreen(onBack: () -> Unit, onPick: (String) -> Unit, onOwn: () -> Uni
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
-            LazyColumn(
+            if (to == 1) Column(
+                Modifier.verticalScroll(rememberScrollState()).padding(start = Ds.screen, end = Ds.screen, top = 6.dp, bottom = pad.calculateBottomPadding() + 24.dp),
+                verticalArrangement = Arrangement.spacedBy(Ds.gapM),
+            ) {
+                when (from) {
+                    0 -> {
+                        EverythingElse(vault.currentRoutes)
+                        Muted("What no other rule is about goes this way.", Modifier.padding(horizontal = 2.dp))
+                    }
+                    1 -> AppRuleForm(vault, onBack)
+                    else -> {
+                        vault.groups.forEach { g ->
+                            Panel(onClick = { onGroup(g.id) }) { ListRow(g.name.ifEmpty { "Group" }, if (g.apps.size == 1) "1 app" else "${g.apps.size} apps") }
+                        }
+                        Panel(onClick = { onGroup(null) }, color = Fill.active) { ListRow("New group", "Apps that go the same way, in every profile") }
+                        Muted("Where a group goes is chosen in each profile, under Profiles.", Modifier.padding(horizontal = 2.dp))
+                    }
+                }
+            }
+            else if (from == 0) LazyColumn(
                 contentPadding = PaddingValues(start = Ds.screen, end = Ds.screen, top = 2.dp, bottom = pad.calculateBottomPadding() + 24.dp),
                 verticalArrangement = Arrangement.spacedBy(Ds.gapS),
             ) {
@@ -280,6 +317,73 @@ fun AddRuleScreen(onBack: () -> Unit, onPick: (String) -> Unit, onOwn: () -> Uni
         }
     }
     if (filtering) FilterSheet(AppRoutes.EVERY, null) { filtering = false }
+}
+
+private const val SHOWN_APPS = 8
+
+/**
+ * A rule for some apps and all that they send: the way out, what network they are kept to, and who they are.
+ * What each of the apps had of these before is replaced.
+ */
+@Composable
+private fun AppRuleForm(vault: Vault, onDone: () -> Unit) {
+    val ctx = LocalContext.current
+    var way by remember { mutableStateOf(SiteRules.VPN) }
+    var net by remember { mutableStateOf(NetPin.ANY) }
+    var vpnOnly by remember { mutableStateOf(false) }
+    var chosen by remember { mutableStateOf(emptySet<String>()) }
+    var query by remember { mutableStateOf("") }
+    val apps by produceState<List<AppInfo>?>(null) {
+        value = withContext(Dispatchers.IO) { InstalledApps.list(ctx).filter { it.pkg !in AppRoutes.ALWAYS_OUTSIDE } }
+    }
+    val inVpn = way != AppRoutes.DIRECT && way != AppRoutes.BLOCK
+
+    Caption("Goes out by", Modifier.padding(start = 2.dp))
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        (listOf(SiteRules.VPN) + vault.shownProfiles.map { it.id } + listOf(AppRoutes.DIRECT, AppRoutes.BLOCK)).forEach { t ->
+            Pill(if (t == SiteRules.VPN) "VPN" else targetName(t, vault), t == way) { way = t }
+        }
+    }
+    if (way != AppRoutes.BLOCK) {
+        Caption("Only over this network", Modifier.padding(start = 2.dp, top = 6.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Pill(ANY_NETWORK, net == NetPin.ANY) { net = NetPin.ANY }
+            listOf(NetPin.WIFI, NetPin.MOBILE, NetPin.LAN).forEach { n -> Pill(n.title, net == n) { net = n } }
+            if (inVpn) Pill("VPN only", vpnOnly) { vpnOnly = !vpnOnly }
+        }
+        Muted(
+            (if (net == NetPin.ANY) "Whatever network the phone is on." else "Over ${net.words} or not at all: while that is gone, these apps are blocked.") +
+                if (inVpn && vpnOnly) " Through the VPN or not at all, also while the VPN is off for the rest." else "",
+            Modifier.padding(horizontal = 2.dp),
+        )
+    }
+
+    Caption(if (chosen.isEmpty()) "Apps" else if (chosen.size == 1) "1 app" else "${chosen.size} apps", Modifier.padding(start = 2.dp, top = 6.dp))
+    SearchField(query, "Search apps") { query = it }
+    val all = apps.orEmpty()
+    // Those that are chosen stay in sight, whatever is typed.
+    val shown = all.filter { it.pkg in chosen } + all.filter { it.pkg !in chosen && (query.isBlank() || it.label.contains(query.trim(), ignoreCase = true)) }
+    if (shown.isNotEmpty()) Rows(shown.take(maxOf(SHOWN_APPS, chosen.size + 4)).map { a ->
+        {
+            val on = a.pkg in chosen
+            Row(
+                Modifier.fillMaxWidth().clickable(role = Role.Checkbox) { chosen = if (on) chosen - a.pkg else chosen + a.pkg }.heightIn(min = 48.dp).padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                AppIcon(a.pkg, 28.dp)
+                Text(a.label, Modifier.weight(1f), fontSize = Ds.textBody, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (on) Icon(TnIcons.Check, "Chosen", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+            }
+        }
+    })
+    if (shown.size > maxOf(SHOWN_APPS, chosen.size + 4)) Muted("More apps. Type a part of the name.", Modifier.padding(horizontal = 2.dp))
+    PrimaryButton(
+        onClick = {
+            Store.putAppRule(chosen, way, if (way == AppRoutes.BLOCK) NetPin.ANY else net, vpnOnly = inVpn && vpnOnly)
+            onDone()
+        },
+        enabled = chosen.isNotEmpty(), modifier = Modifier.fillMaxWidth(),
+    ) { Text("Save") }
 }
 
 /** Where the sites of [key] go. A tap is saved at once; the VPN picks it up by itself. */

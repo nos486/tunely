@@ -495,6 +495,10 @@ object Store {
     @Synchronized
     fun setRuleOn(rule: Rule, on: Boolean) = save(_vault.value.withRuleOn(rule, on))
 
+    /** One rule for [apps]: where all that they send goes, and what they are kept to. See [withAppRule]. */
+    fun putAppRule(apps: Collection<String>, way: String?, net: NetPin = NetPin.ANY, exit: Exit? = null, vpnOnly: Boolean = false) =
+        save(_vault.value.withAppRule(apps, way, net, exit, vpnOnly))
+
     /** Whether the requests of [app] are shown. */
     @Synchronized
     fun setWatched(app: String, on: Boolean) {
