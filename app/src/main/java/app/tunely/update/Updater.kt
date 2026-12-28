@@ -27,8 +27,13 @@ object Updater {
     /** Only debug builds share the key the debug release is signed with. */
     val supported: Boolean get() = BuildConfig.BUILD_TYPE == "debug"
 
+    /** A build by hand has no number, and is told about releases in Settings only: it may be newer than all of them. */
+    val watches: Boolean get() = supported && BuildConfig.VERSION_CODE > 1
+
     @Serializable
-    data class Remote(val versionCode: Int, val versionName: String = "", val sha: String = "")
+    data class Remote(val versionCode: Int, val versionName: String = "", val sha: String = "") {
+        val label: String get() = versionName.ifBlank { "build $versionCode" }
+    }
 
     private val json = Json { ignoreUnknownKeys = true }
 

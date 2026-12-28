@@ -15,12 +15,14 @@ import app.tunely.TunelyApp
 import app.tunely.data.LogBus
 import app.tunely.data.Store
 import app.tunely.ui.MainActivity
+import app.tunely.update.UpdateNotice
 import app.tunely.vpn.VpnBridge
 
 /** Starts the chain again after a reboot (connections with "Start on boot") or after an app update. */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val isUpdate = intent.action == Intent.ACTION_MY_PACKAGE_REPLACED
+        if (isUpdate) UpdateNotice.clear(context)
         // After a reboot, bring the chain back from the bottom up to the first connection without
         // "Start on boot". After an update, the chain that was running keeps running.
         if (!isUpdate) {
@@ -65,7 +67,7 @@ fun keepPorts(ctx: Context) {
     }
 }
 
-/** Every 15 minutes: if tunnels should be up but the service was killed, start it again. */
+/** Every 15 minutes: if tunnels should be up but the service was killed, start it again. Also looks for new apps and versions. */
 class WatchdogWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, params) {
     override fun doWork(): Result {
         if (Store.chain.isNotEmpty() && !TunnelService.running) {
@@ -81,6 +83,7 @@ class WatchdogWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, param
             keepPorts(applicationContext)
         }
         NewApps.check(applicationContext)
+        UpdateNotice.check(applicationContext)
         return Result.success()
     }
 }

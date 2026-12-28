@@ -58,6 +58,12 @@ class TunelyApp : Application() {
             }
         )
 
+        nm.createNotificationChannel(
+            NotificationChannel(CHANNEL_UPDATES, "New versions", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "Says when a new version of Tunely can be downloaded"
+            }
+        )
+
         WorkManager.getInstance(this).enqueueUniquePeriodicWork(
             "tunely-watchdog",
             ExistingPeriodicWorkPolicy.KEEP,
@@ -69,5 +75,6 @@ class TunelyApp : Application() {
         const val CHANNEL_TUNNELS = "tunnels"
         const val CHANNEL_ALERTS = "alerts"
         const val CHANNEL_NEW_APPS = "new-apps"
+        const val CHANNEL_UPDATES = "updates"
     }
 }

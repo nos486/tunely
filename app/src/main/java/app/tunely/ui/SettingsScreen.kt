@@ -47,6 +47,7 @@ import app.tunely.service.TunnelService
 import app.tunely.update.UpdateController
 import app.tunely.update.UpdateState
 import app.tunely.update.Updater
+import app.tunely.update.newer
 
 @Composable
 fun SettingsScreen(onBack: () -> Unit, onKeyhan: () -> Unit) {
@@ -61,6 +62,8 @@ fun SettingsScreen(onBack: () -> Unit, onKeyhan: () -> Unit) {
     val batteryOk = remember(tick) { SystemChecks.ignoringBattery(ctx) }
     var helpOpen by remember { mutableStateOf(false) }
     var advancedOpen by remember { mutableStateOf(false) }
+    /** Whoever comes here for the new version sees it at once. It doesn't move while the page is open. */
+    val updateFirst = remember { Updater.supported && UpdateController.state.value.newer != null }
 
     val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { tick++ }
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
@@ -91,6 +94,7 @@ fun SettingsScreen(onBack: () -> Unit, onKeyhan: () -> Unit) {
             Modifier.padding(pad).verticalScroll(rememberScrollState()).padding(horizontal = Ds.screen),
             verticalArrangement = Arrangement.spacedBy(Ds.gapL),
         ) {
+            if (updateFirst) UpdateSection()
             val dns by Store.vault.collectAsState()
             SectionCard("Network") {
                 SwitchRow(
@@ -144,7 +148,7 @@ fun SettingsScreen(onBack: () -> Unit, onKeyhan: () -> Unit) {
                 Segmented(listOf("System", "Light", "Dark"), theme, { Store.setTheme(it) })
             }
 
-            if (Updater.supported) UpdateSection()
+            if (Updater.supported && !updateFirst) UpdateSection()
 
             SectionCard("About") {
                 Text("Tunely", fontWeight = FontWeight.Medium)
@@ -215,13 +219,30 @@ private fun LocalNetworkSection(vault: Vault) {
     }
 }
 
+/** On Home: only when there is a new version to download or install. */
+@Composable
+fun UpdateNote(onSettings: () -> Unit) {
+    val ctx = LocalContext.current
+    val state by UpdateController.state.collectAsState()
+    when (val s = state) {
+        is UpdateState.Available -> Note("Tunely ${s.remote.label} is out", Tone.Accent) {
+            TonalButton(onClick = {
+                UpdateController.download(ctx, s.remote)
+                onSettings()
+            }) { Text("Download") }
+        }
+        is UpdateState.Ready -> Note("Tunely ${s.remote.label} is downloaded", Tone.Accent) {
+            TonalButton(onClick = { UpdateController.install(ctx) }) { Text("Install") }
+        }
+        else -> {}
+    }
+}
+
 @Composable
 private fun UpdateSection() {
     val ctx = LocalContext.current
     val state by UpdateController.state.collectAsState()
     LaunchedEffect(Unit) { UpdateController.checkIfIdle() }
-
-    fun label(r: Updater.Remote) = r.versionName.ifBlank { "build ${r.versionCode}" }
 
     SectionCard("Updates") {
         when (val s = state) {
@@ -230,15 +251,15 @@ private fun UpdateSection() {
                 Text("Checking GitHub…", fontWeight = FontWeight.Medium, fontSize = 13.5.sp)
                 LinearProgressIndicator(Modifier.fillMaxWidth())
             }
-            is UpdateState.UpToDate -> ActionRow("You're up to date", "Newest on GitHub: ${label(s.remote)}", "Check again") { UpdateController.check() }
-            is UpdateState.Available -> ActionRow("Update available", label(s.remote), "Update") { UpdateController.download(ctx, s.remote) }
+            is UpdateState.UpToDate -> ActionRow("You're up to date", "Newest on GitHub: ${s.remote.label}", "Check again") { UpdateController.check() }
+            is UpdateState.Available -> ActionRow("Update available", s.remote.label, "Update") { UpdateController.download(ctx, s.remote) }
             is UpdateState.Downloading -> {
-                Text("Downloading ${label(s.remote)}", fontWeight = FontWeight.Medium, fontSize = 13.5.sp)
+                Text("Downloading ${s.remote.label}", fontWeight = FontWeight.Medium, fontSize = 13.5.sp)
                 if (s.progress < 0f) LinearProgressIndicator(Modifier.fillMaxWidth())
                 else LinearProgressIndicator(progress = { s.progress }, modifier = Modifier.fillMaxWidth())
             }
             is UpdateState.Ready -> ActionRow(
-                "Ready to install", "${label(s.remote)}. Your servers and settings are kept.", "Install",
+                "Ready to install", "${s.remote.label}. Your servers and settings are kept.", "Install",
             ) { UpdateController.install(ctx) }
             is UpdateState.Failed -> ActionRow(
                 "Update failed", s.message, "Retry",
