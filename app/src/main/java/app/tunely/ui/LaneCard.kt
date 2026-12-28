@@ -91,10 +91,28 @@ fun LaneCard(lane: Lane, look: LaneLook, st: TunnelStatus?, exit: ExitIp?, place
         }
         ProxyRow(proxy, place, onProxy) { live ->
             Column(Modifier.weight(1f)) {
-                Text("Proxy", fontWeight = FontWeight.Medium, fontSize = Ds.textMeta)
-                Muted(live.line("phone"), lines = 2)
+                live.senders("phone").forEach { (who, what) -> Text("$who · $what", fontSize = Ds.textMeta, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                Muted("By the proxy, " + live.line("phone").substringAfterLast(", "), lines = 1)
             }
             if (live.rate > 0) Text(formatBytes(live.rate) + "/s", Modifier.padding(start = 8.dp), fontFamily = Mono, fontSize = Ds.textMono, color = look.color, maxLines = 1)
         }
+    }
+}
+
+/** A tunnel that is up, under the graph: it is beside the ways there, with a login of its own. */
+@Composable
+fun TunnelRow(line: TunnelLine, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(Ds.radiusM)
+    Row(
+        Modifier.fillMaxWidth().clip(shape).border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
+            .clickable(onClickLabel = "Open the tunnels", role = Role.Button, onClick = onClick).padding(horizontal = 11.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(TnIcons.Proxy, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(Modifier.weight(1f)) {
+            Text(line.title, fontWeight = FontWeight.Medium, fontSize = Ds.textMeta, maxLines = 1)
+            Muted(line.detail, lines = 1)
+        }
+        if (line.rate >= 1024) Text(formatBytes(line.rate) + "/s", fontFamily = Mono, fontSize = Ds.textMono, color = MaterialTheme.colorScheme.primary, maxLines = 1)
     }
 }

@@ -1014,7 +1014,7 @@ class ScreensTest {
         compose.onAllNodesWithText("2 up").onFirst().assertExists()
         // In the row under the buttons, and in the graph, where the way of the proxy goes on to the VPN.
         compose.onAllNodesWithText("This phone and 1 device, 4 connections, 2 reverse tunnels up").onFirst().assertExists()
-        compose.onAllNodesWithText("This phone and 1 device, 4 connections").onFirst().assertExists()
+        compose.onAllNodesWithText("Programs · on this phone").onFirst().assertExists()
         shoot("home-proxy")
         compose.onAllNodes(hasScrollToNodeAction()).onFirst().performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 500f) }
         shoot("home-proxy-graph")
