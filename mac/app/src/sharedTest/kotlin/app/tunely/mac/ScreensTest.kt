@@ -37,6 +37,7 @@ import app.tunely.data.Usage
 import app.tunely.data.UsageHistory
 import app.tunely.data.Used
 import app.tunely.geo.AdBlock
+import app.tunely.geo.AdListStatus
 import app.tunely.geo.GeoRules
 import app.tunely.mac.ui.Action
 import app.tunely.mac.ui.Actions
@@ -58,6 +59,7 @@ import app.tunely.mac.ui.PickApps
 import app.tunely.mac.ui.PickAppsSheet
 import app.tunely.mac.ui.RequestSheetContent
 import app.tunely.mac.ui.SheetCard
+import app.tunely.mac.ui.ShortcutChoices
 import app.tunely.mac.ui.Span
 import app.tunely.mac.ui.Status
 import app.tunely.service.ForwardStatus
@@ -66,6 +68,7 @@ import app.tunely.service.TunnelHub
 import app.tunely.service.TunnelStatus
 import app.tunely.ui.DnsPart
 import app.tunely.ui.PortForm
+import app.tunely.ui.ShortcutPlace
 import app.tunely.ui.Traffic
 import app.tunely.vpn.NameLog
 import app.tunely.vpn.Requests
@@ -183,6 +186,21 @@ class ScreensTest {
         for (width in listOf(820, 1240, 1800)) draw(File(out, "home-many-$width.png"), 1000, width) { App(host, tunnels) }
         draw(File(out, "app-sheet.png"), 900) { Look(2) { Box(Modifier.fillMaxSize(), Alignment.Center) { SheetCard("Telegram", {}) { AppSheetContent(Here.TELEGRAM, host, Actions(tunnels)) } } } }
         draw(File(out, "pick-apps.png")) { Look(2) { Box(Modifier.fillMaxSize(), Alignment.Center) { SheetCard("Direct, without VPN", {}) { PickApps("They go around the VPN.", setOf(Here.STEAM)) {} } } } }
+        Store.setAds(AdSettings(on = true))
+        for (mode in 1..2) {
+            Store.setTheme(mode)
+            draw(File(out, "home-buttons-$mode.png"), 1000) { App(host, tunnels) }
+        }
+        draw(File(out, "home-buttons-edit.png"), 900) {
+            Look(2) {
+                Box(Modifier.fillMaxSize(), Alignment.Center) {
+                    SheetCard("Buttons on Home", { Action("Done", strong = true) {} }) {
+                        ShortcutChoices(Store.vault.value, TunnelHub.status.value, SharedProxy.State(), AdListStatus(), ShortcutPlace(computer = true, wall = null), Actions(tunnels))
+                    }
+                }
+            }
+        }
+        Store.setAds(AdSettings())
         for ((name, way) in listOf("pick-vpn" to SiteRules.VPN, "pick-own" to list[0].id)) draw(File(out, "$name.png")) { Look(2) { PickAppsSheet(way, Actions(tunnels)) {} } }
         Store.setTheme(1)
         for (span in Span.entries) draw(File(out, "reports-${span.name.lowercase()}.png")) { App(host, tunnels, first = Page.REPORTS, span = span) }

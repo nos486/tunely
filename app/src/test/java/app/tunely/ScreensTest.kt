@@ -57,6 +57,7 @@ import app.tunely.data.OwnRule
 import app.tunely.data.PortTunnel
 import app.tunely.data.Profile
 import app.tunely.data.ProxyPorts
+import app.tunely.data.Shortcuts
 import app.tunely.data.SiteRules
 import app.tunely.data.Store
 import app.tunely.data.Usage
@@ -278,8 +279,8 @@ class ScreensTest {
         compose.waitForIdle()
     }
 
-    private fun shoot(name: String) {
-        settle()
+    private fun shoot(name: String, still: Boolean = true) {
+        if (still) settle()
         compose.runOnIdle { traffic() }
         compose.mainClock.advanceTimeByFrame()
         compose.mainClock.advanceTimeBy(100)
@@ -343,11 +344,11 @@ class ScreensTest {
             Store.setTheme(mode)
             tab("Home")
             shoot("home-$look")
-            for (name in listOf("VPN", "Proxy", "Firewall", "DNS", "Reports")) {
+            for (name in listOf("VPN", "Apps", "Firewall", "DNS", "Reports")) {
                 tab(name)
                 shoot("${name.lowercase()}-$look")
             }
-            for (part in listOf("Apps", "Rules", "Live", "Overview")) {
+            for (part in listOf("Rules", "Live", "Overview")) {
                 firewall(part)
                 shoot("firewall-${part.lowercase()}-$look")
             }
@@ -355,14 +356,17 @@ class ScreensTest {
             tap("Settings")
             shoot("settings-$look")
             tap("Back")
+            tap("Proxy")
+            shoot("proxy-$look")
+            tap("Back")
         }
-        firewall("Apps")
+        tab("Apps")
         scrollTo("Installed apps")
         // Only those that use this connection.
         tap("Amsterdam")
         compose.onAllNodesWithText("Work mail").onFirst().assertExists()
         compose.onAllNodesWithText("Video").assertCountEquals(0)
-        shoot("firewall-apps-list")
+        shoot("apps-list")
         tab("Reports")
         tap("7 days")
         shoot("reports-week")
@@ -503,7 +507,7 @@ class ScreensTest {
         Store.setApp("com.digikala", wireGuard.id)
         connect()
         open()
-        firewall("Apps")
+        tab("Apps")
         await("2 Iranian apps use the VPN")
         compose.onAllNodesWithText("2 Iranian apps use the VPN").onFirst().assertIsDisplayed()
         shoot("apps-iranian")
@@ -527,7 +531,7 @@ class ScreensTest {
         Store.setApp("com.digikala", wireGuard.id)
         connect()
         open()
-        firewall("Apps")
+        tab("Apps")
         await("2 Iranian apps use the VPN")
         // Only looked at.
         tap("Choose")
@@ -565,10 +569,10 @@ class ScreensTest {
         assertEquals(listOf(SiteRules.VPN, AppRoutes.BLOCK, AppRoutes.BLOCK), listOf("com.chat", "com.video", "com.bank").map(made::wayOfApp))
         assertEquals(emptyMap<String, String>(), made.rules)
         shoot("home-profile")
-        firewall("Apps")
+        tab("Apps")
         scrollTo("All other apps")
         shoot("apps-profile")
-        tap("Rules")
+        firewall("Rules")
         shoot("rules-profile")
         tap("Profile 2")
         shoot("profiles")
@@ -700,8 +704,7 @@ class ScreensTest {
         compose.onAllNodesWithText("The firewall works without the VPN too.").onFirst().assertExists()
         vpnState().value = VpnState(walled = true)
         shoot("home-firewall")
-        tap("Firewall rules")
-        tap("Apps")
+        tab("Firewall")
         tap("Mobile data only")
         tap("Maps")
         tap("Done")
@@ -720,8 +723,8 @@ class ScreensTest {
         assertEquals(OnNewApp.BLOCK, Store.vault.value.onNewApp)
         shoot("firewall-limits")
         Store.setOthers(AppRoutes.BLOCK)
-        tap("Overview")
-        compose.onAllNodesWithText("All others are blocked").onFirst().assertExists()
+        settle()
+        compose.onAllNodesWithText("All other apps are blocked too").onFirst().assertExists()
         shoot("firewall-walled")
         Store.setOthers(SiteRules.VPN)
         tab("Home")
@@ -740,8 +743,8 @@ class ScreensTest {
         shoot("home-all-off")
     }
 
-    @Test fun blocksAdsWithoutAVpn() {
-        ShadowVpnService.setPrepareResult(null)
+    /** What the ad blocker has downloaded and counted. All tests share it, as it looks for this only once. */
+    private fun adLists() {
         val today = java.time.LocalDate.now().toEpochDay()
         val names = NameSet.parse((1..150).joinToString("\n") { "ads$it.example" }).bytes()
         File(ctx.filesDir, "ads").apply { mkdirs() }.let { d ->
@@ -750,6 +753,11 @@ class ScreensTest {
             File(d, "counts.json").writeText("""{"days":{"$today":{"asked":4210,"blocked":815},"${today - 1}":{"asked":9120,"blocked":2044}},"names":{"ads1.example":412,"ads2.example":96}}""")
         }
         AdBlock.init()
+    }
+
+    @Test fun blocksAdsWithoutAVpn() {
+        ShadowVpnService.setPrepareResult(null)
+        adLists()
         fill()
         Store.setFirewall(true)
         open()
@@ -800,6 +808,55 @@ class ScreensTest {
         shoot("reports-blocked")
     }
 
+    @Test fun smallButtonsTurnThingsOnAndOff() {
+        ShadowVpnService.setPrepareResult(null)
+        fill()
+        connect()
+        adLists()
+        val port = PortTunnel("port", ssh.id, Forward("port", ForwardType.REMOTE, "0.0.0.0", 8080), on = true)
+        Store.putTunnel(port)
+        TunnelHub.update(port.key) { TunnelStatus(Phase.CONNECTED, since = 1, forwards = mapOf(port.forward.id to ForwardStatus(true, ""))) }
+        open()
+        fun ads() = Store.vault.value.ads.on
+        tap("Ad block")
+        assertEquals(true, ads())
+        tap("Hotspot")
+        assertEquals(true, Store.vault.value.shareProxy)
+        compose.onAllNodesWithText("Hotspot off").onFirst().assertExists()
+        shoot("home-buttons")
+        // It lights up for an ad.
+        repeat(8) { i ->
+            Pulse.hit(Shortcuts.ADS)
+            Pulse.hit(Shortcuts.rule(SiteRules.IRAN))
+            shoot("home-buttons-lit-$i", still = false)
+        }
+        tap("Tunnels")
+        assertEquals(false, Store.vault.value.tunnels.single().on)
+        tap("Iran direct")
+        assertNull(Store.vault.value.rules[SiteRules.IRAN])
+        tap("Iran direct")
+        assertEquals(AppRoutes.DIRECT, Store.vault.value.rules[SiteRules.IRAN])
+        // Another one takes the place of the last.
+        tap("Edit")
+        shoot("home-buttons-edit")
+        tap("Every name under .ir", sheet = true)
+        assertEquals(Shortcuts.DEFAULT, Store.vault.value.shortcuts)
+        tap("All reverse tunnels together", sheet = true)
+        tap("Sites of a service", sheet = true)
+        assertEquals(listOf(Shortcuts.ADS, Shortcuts.SHARE, Shortcuts.rule(SiteRules.IRAN), Shortcuts.rule("s-youtube")), Store.vault.value.shortcuts)
+        ShadowDialog.getLatestDialog().dismiss()
+        settle()
+        // Nothing says "On" while it does nothing.
+        Store.setFirewall(false)
+        settle()
+        compose.onAllNodesWithText("Firewall off").assertCountEquals(3)
+        shoot("home-buttons-waiting")
+        compose.onAllNodes(hasText("Ad block") and hasClickAction()).onFirst().performSemanticsAction(SemanticsActions.OnLongClick)
+        settle()
+        compose.onAllNodesWithText("How strict").onFirst().assertExists()
+        TunnelHub.update(port.key) { TunnelStatus() }
+    }
+
     @Test fun withoutTheFirewallAConnectionIsOnlyAProxy() {
         ShadowVpnService.setPrepareResult(null)
         fill()
@@ -813,11 +870,15 @@ class ScreensTest {
         compose.onAllNodesWithText("Proxy only").onFirst().assertExists()
         compose.onAllNodes(hasText("127.0.0.1:1080 or :8080", substring = true)).onFirst().assertExists()
         shoot("home-proxy-only")
-        tap("Firewall rules")
+        tab("Firewall")
         shoot("firewall-off")
-        tab("Proxy")
+        tab("Apps")
+        shoot("apps-off")
+        tab("Home")
+        tap("Proxy")
         tap("Main proxy")
         shoot("proxy-main")
+        tap("Back")
         tap("Back")
         tab("VPN")
         tap("Frankfurt")
@@ -848,10 +909,11 @@ class ScreensTest {
         (field(SharedProxy, "_state") as MutableStateFlow<SharedProxy.State>).value = SharedProxy.State(listOf("192.168.43.1"), 2)
         useProxy()
         open()
-        compose.onAllNodes(hasText("2 reverse tunnels up, 2 devices on the hotspot", substring = true)).onFirst().assertExists()
+        compose.onAllNodesWithText("2 up").onFirst().assertExists()
+        compose.onAllNodesWithText("2 devices").onFirst().assertExists()
         compose.onAllNodesWithText("Hotspot").onFirst().assertExists()
         shoot("home-proxy")
-        tab("Proxy")
+        tap("Proxy")
         compose.onAllNodesWithText("Up for 12 days").onFirst().assertExists()
         compose.onAllNodesWithText("192.168.43.1 : 8080").onFirst().assertExists()
         compose.onAllNodesWithText("Traffic of the proxy").onFirst().assertExists()

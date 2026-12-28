@@ -48,7 +48,7 @@ import app.tunely.ui.SPLIT_TITLE
 import app.tunely.ui.TnIcons
 
 /** What the firewall's page is made of. The same as on Android. */
-enum class FirewallPart(val title: String) { OVERVIEW("Overview"), APPS("Apps"), RULES("Rules"), LIVE("Live") }
+enum class FirewallPart(val title: String) { OVERVIEW("Overview"), RULES("Rules"), LIVE("Live") }
 
 /** How the firewall is doing: in a word, in a line, and as a color. */
 class WallView(val mood: Mood, val short: String, val text: String, val color: Color, val problem: String? = null)
@@ -120,7 +120,7 @@ internal fun NewAppsNote(host: MacHost) {
     }
 }
 
-/** The firewall: its switch, what it does now, the apps, the rules and filters, and the requests as they happen. */
+/** The firewall: its switch, what it does now, the limits for apps, the rules and filters, and the requests as they happen. */
 @Composable
 fun FirewallPage(host: MacHost, actions: Actions) {
     val vault by Store.vault.collectAsState()
@@ -133,17 +133,16 @@ fun FirewallPage(host: MacHost, actions: Actions) {
     }, scroll = false) {
         Choice(FirewallPart.entries.map { it to it.title }, part) { actions.part = it }
         if (!whole) AppsNeedVpn(actions)
-        else if (state.problem != null) Banner("The firewall is not working, so nothing is blocked. ${state.problem}", Status.Bad) { Action("Try again") { actions.save { actions.tunnels.setFirewall(true) } } }
+        else if (state.problem != null) WallProblem(state.problem, actions)
         when (part) {
             FirewallPart.OVERVIEW -> Overview(vault, host, actions)
-            FirewallPart.APPS -> AppsPart(vault, actions)
             FirewallPart.RULES -> RulesPart(actions)
             FirewallPart.LIVE -> RequestsList(null, actions)
         }
     }
 }
 
-/** What the firewall does now, in numbers that lead to the other parts, and what holds for all of it. */
+/** What the firewall does now, in numbers that lead to the other parts, and the apps that it stops. */
 @Composable
 private fun Overview(vault: Vault, host: MacHost, actions: Actions) {
     val routes = vault.appRoutes
@@ -151,15 +150,26 @@ private fun Overview(vault: Vault, host: MacHost, actions: Actions) {
     Scrolling {
         NewAppsNote(host)
         if (!vault.on) WallHint(vault, actions)
-        val limited = routes.blocked + routes.vpnOnly
         val rules = vault.rules.size + vault.ownRules.count { it.on } + routes.filters.values.sumOf { l -> l.count { it.on } }
         val looks = vault.looks || seen.requests.all > 0
         Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Tile(TnIcons.Apps, "${limited.size}", if (limited.size == 1) "App with a limit" else "Apps with a limit", if (routes.othersBlocked) "All others are blocked" else "${routes.blocked.size} blocked") { actions.part = FirewallPart.APPS }
             Tile(TnIcons.Route, "$rules", if (rules == 1) "Rule" else "Rules and filters", "For sites, addresses and ports") { actions.part = FirewallPart.RULES }
-        }
-        Row {
             Tile(TnIcons.Pulse, if (looks) number(seen.requests.all) else "Off", "Live requests", if (looks) "${number(seen.requests.blocked)} blocked today" else "See where apps connect to") { actions.part = FirewallPart.LIVE }
+        }
+        Rows(
+            { Limit("Blocked", if (routes.othersBlocked) "All other apps are blocked too" else "No internet at all", routes.blocked, Status.Bad, TnIcons.Close) { actions.picking = AppRoutes.BLOCK } },
+            { Limit("VPN only", "No internet without the VPN, even while it is off for all others", routes.vpnOnly, accent, TnIcons.Lock) { actions.picking = AppRoutes.VPN_ONLY } },
+        )
+        VpnOnlyProblem(vault)
+        Panel {
+            Setting(
+                "Newly installed apps",
+                when (vault.onNewApp) {
+                    OnNewApp.NOTHING -> "May use the internet like all others"
+                    OnNewApp.ASK -> "May use the internet, and Tunely asks whether to block them"
+                    OnNewApp.BLOCK -> "Blocked at once, and Tunely asks whether to allow them"
+                },
+            ) { Choice(OnNewApp.entries.zip(listOf("Allow", "Ask me", "Block")), vault.onNewApp) { actions.save { Store.setOnNewApp(it) } } }
         }
         Note("The firewall works while Tunely is open, and ${Os.ASKS} once each time Tunely starts. It sees what apps send to the internet. Your local network, and what comes in from outside, are not its business.")
         Note("Battery: while only some apps are blocked, all others go straight out and cost nothing. Live requests, filters for all apps, blocked sites, and \"$SPLIT_TITLE\" under DNS need all traffic to pass through Tunely, which takes some.")
@@ -179,34 +189,36 @@ private fun RowScope.Tile(icon: ImageVector, value: String, title: String, text:
     }
 }
 
-/** Who may use the internet, and how. */
+/** Every app and which way it goes. A click on one opens what can be chosen for it. */
 @Composable
-private fun AppsPart(vault: Vault, actions: Actions) {
+fun AppsPage(host: MacHost, actions: Actions) {
+    val vault by Store.vault.collectAsState()
+    val whole by host.wholeMac.collectAsState()
+    val problem = wallState(vault, host).problem
+    PageFrame("Apps", "Click one to block it or choose its way", scroll = false) {
+        if (!whole) AppsNeedVpn(actions)
+        else if (problem != null) WallProblem(problem, actions)
+        AppList(vault, actions)
+    }
+}
+
+@Composable
+private fun WallProblem(problem: String, actions: Actions) =
+    Banner("The firewall is not working, so nothing is blocked. $problem", Status.Bad) { Action("Try again") { actions.save { actions.tunnels.setFirewall(true) } } }
+
+@Composable
+private fun AppList(vault: Vault, actions: Actions) {
     val routes = vault.appRoutes
     var search by remember { mutableStateOf("") }
     val chosen = routes.apps.keys + routes.vpnOnly + routes.filters.keys.filterNot(::isNoApp)
     val all = rememberApps(remember { chosen })
     val found = (all.orEmpty() + chosen.filterNot(::isNoApp)).distinct().filter { MacApps.name(it).contains(search.trim(), ignoreCase = true) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 28.dp)) {
-        item(key = "limits") {
+        item(key = "rest") {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (!vault.on) WallHint(vault, actions)
-                Rows(
-                    { Limit("Blocked", "No internet at all", routes.blocked, Status.Bad, TnIcons.Close) { actions.picking = AppRoutes.BLOCK } },
-                    { Limit("VPN only", "No internet without the VPN, even while it is off for all others", routes.vpnOnly, accent, TnIcons.Lock) { actions.picking = AppRoutes.VPN_ONLY } },
-                )
                 VpnOnlyProblem(vault)
                 Others(vault, actions)
-                Panel {
-                    Setting(
-                        "Newly installed apps",
-                        when (vault.onNewApp) {
-                            OnNewApp.NOTHING -> "May use the internet like all others"
-                            OnNewApp.ASK -> "May use the internet, and Tunely asks whether to block them"
-                            OnNewApp.BLOCK -> "Blocked at once, and Tunely asks whether to allow them"
-                        },
-                    ) { Choice(OnNewApp.entries.zip(listOf("Allow", "Ask me", "Block")), vault.onNewApp) { actions.save { Store.setOnNewApp(it) } } }
-                }
                 Field("", search, { search = it }, Modifier.fillMaxWidth(), hint = "Search apps", icon = TnIcons.Search)
             }
         }
