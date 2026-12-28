@@ -6,7 +6,7 @@ Each change adds its lines under "## Next". To release, rename "## Next" to the 
 Without a section for its version, a release stops before it builds anything.
 -->
 
-## Next
+## 0.43.0
 
 ### New
 - **Simple and Advanced.** After a new install, Tunely asks how you want to use it, on every system. Change it at any time in Settings, under Mode.
