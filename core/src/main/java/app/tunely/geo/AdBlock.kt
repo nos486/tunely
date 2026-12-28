@@ -1,9 +1,11 @@
 package app.tunely.geo
 
 import app.tunely.Host
+import app.tunely.Pulse
 import app.tunely.data.AdList
 import app.tunely.data.AdSettings
 import app.tunely.data.LogBus
+import app.tunely.data.Shortcuts
 import app.tunely.data.Store
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -177,6 +179,7 @@ object AdBlock {
         val now = System.currentTimeMillis()
         val newDay: Boolean
         val save: Boolean
+        if (blocked) Pulse.hit(Shortcuts.ADS)
         synchronized(days) {
             newDay = countedOn != 0L && countedOn != today
             countedOn = today

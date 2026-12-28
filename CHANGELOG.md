@@ -9,8 +9,16 @@ Without a section for its version, a release stops before it builds anything.
 ## Next
 
 ### New
+- **Small buttons on Home**, on every system, under the firewall and the VPN: the ad blocker, sharing with the hotspot or the local network, all reverse tunnels, and Iran direct. A tap turns one on or off. Hold it, or right-click it on a computer, to open its settings. With **Edit** you choose up to four, also for `.ir`, your other rules and your own lists. A button that is on but does nothing yet says why, such as "Firewall off".
+- **The buttons light up when they work**: the ad blocker in red each time it blocks something, the others when something passes through them.
+- **Apps has a place of its own**: in the bar at the bottom on Android, and in the sidebar on the Mac, Windows and Linux. It opens the list of apps at once. Tap one to block it, or to choose its way.
 - **Android: scan a QR code** to add a connection or a subscription. It is under Add on the VPN page, and next to the link of a V2Ray connection or a subscription.
 - **Android: a notification when a new version is out.** Tunely looks twice a day, also while it is closed, and the notification has a button to download it. Home shows it too, until you update.
+
+### Better
+- Android: the Proxy page opens from Home, where a row says how it is doing. Apps took its place in the bar at the bottom.
+- Android: Home no longer has a row for the firewall's rules, which are in the Firewall tab.
+- The limits for apps, such as Blocked and VPN only, are on the first page of the firewall, next to what new apps may do.
 
 ## 0.41.0
 

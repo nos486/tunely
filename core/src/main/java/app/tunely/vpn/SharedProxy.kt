@@ -53,6 +53,8 @@ object SharedProxy {
                 while (true) {
                     // A hotspot comes and goes without a word to other programs.
                     sync(ports, runCatching { Host.current.sharedAddresses() }.getOrDefault(emptyList()))
+                    // So that what a long connection uses is noted on its day.
+                    ProxyUse.collect()
                     delay(if (Attention.screenOn) LOOK_MS else UNSEEN_LOOK_MS)
                 }
             }

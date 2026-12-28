@@ -58,11 +58,19 @@ private const val BLOCK_TITLE = "Blocked apps"
 private const val PLAY_SERVICES = "com.google.android.gms"
 
 /**
- * Every app and which way it goes: what all others do, those with a limit of the firewall, and the list of
- * them all. A tap on one opens what can be chosen for it. A part of the Firewall tab.
+ * Every app and which way it goes: what all others do, and the list of them all. A tap on one opens what can
+ * be chosen for it.
  */
 @Composable
-fun FirewallApps(padding: PaddingValues, onApp: (String) -> Unit, onPickApps: (String) -> Unit) {
+fun AppsScreen(onApp: (String) -> Unit, onPickApps: (String) -> Unit, onProfile: (String?) -> Unit) = Scaffold(
+    containerColor = MaterialTheme.colorScheme.background,
+    topBar = { TabTopBar("Apps", "Tap one to block it or choose its way") { ProfileButton(onProfile) } },
+) { pad ->
+    AppList(PaddingValues(start = Ds.screen, end = Ds.screen, top = pad.calculateTopPadding() + 6.dp, bottom = pad.calculateBottomPadding() + 24.dp), onApp, onPickApps)
+}
+
+@Composable
+private fun AppList(padding: PaddingValues, onApp: (String) -> Unit, onPickApps: (String) -> Unit) {
     val vault by Store.vault.collectAsState()
     /** Only the apps that go this way (see [Vault.wayOfApp]). */
     var way by rememberSaveable { mutableStateOf<String?>(null) }
@@ -77,17 +85,17 @@ fun FirewallApps(padding: PaddingValues, onApp: (String) -> Unit, onPickApps: (S
     val shown = installed.orEmpty().filter { (only == null || wayOf(it.pkg) == only) && (query.isBlank() || it.label.contains(query.trim(), ignoreCase = true)) }
 
     LazyColumn(Modifier.imePadding(), contentPadding = padding) {
-        item(key = "rest") { Others(vault, Modifier) { onPickApps(SiteRules.VPN) } }
+        item(key = "rest") {
+            Column(verticalArrangement = Arrangement.spacedBy(Ds.gapXl)) {
+                if (!vault.on) FirewallHint(vault)
+                FirewallProblem(vault)
+                VpnOnlyProblem(vault)
+                Others(vault) { onPickApps(SiteRules.VPN) }
+            }
+        }
         // Not the first item: it arrives after the others, and the list would keep it out of sight above them.
         if (suggested.isNotEmpty()) item(key = "iranian") {
             IranianSuggestion(suggested, Modifier.animateItem().padding(top = Ds.gapXl)) { onPickApps(AppRoutes.DIRECT) }
-        }
-        item(key = "limits") {
-            Column(Modifier.padding(top = Ds.gapXl), verticalArrangement = Arrangement.spacedBy(Ds.gapXl)) {
-                FirewallLimits(vault, onPickApps)
-                VpnOnlyProblem(vault)
-                NewAppsPanel(vault)
-            }
         }
         item(key = "ways") {
             Column(Modifier.padding(top = Ds.gapXl), verticalArrangement = Arrangement.spacedBy(Ds.gapM)) {
@@ -115,10 +123,10 @@ internal fun rememberApps(vault: Vault): State<List<AppInfo>?> {
 
 /** What apps do that nothing was chosen for. */
 @Composable
-private fun Others(vault: Vault, modifier: Modifier, onChoose: () -> Unit) {
+private fun Others(vault: Vault, onChoose: () -> Unit) {
     val ways = listOf(SiteRules.VPN, AppRoutes.DIRECT, AppRoutes.BLOCK)
     val routes = vault.appRoutes
-    Panel(modifier) {
+    Panel {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("All other apps", fontWeight = FontWeight.Medium, fontSize = Ds.textName)
@@ -134,7 +142,7 @@ private fun Others(vault: Vault, modifier: Modifier, onChoose: () -> Unit) {
             if (routes.others != SiteRules.VPN) TonalButton(onClick = onChoose) { Text("Choose") }
         }
         Segmented(listOf("VPN", "Direct", "Blocked"), ways.indexOf(routes.others), { Store.setOthers(ways[it]) })
-        if (routes.othersBlocked) FirewallHint(vault)
+        if (routes.othersBlocked && vault.on) FirewallHint(vault)
     }
 }
 
