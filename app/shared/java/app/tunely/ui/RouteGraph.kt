@@ -48,6 +48,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import app.tunely.data.Exit
 import app.tunely.service.Phase
 import app.tunely.service.TunnelStatus
 import kotlin.math.roundToInt
@@ -85,6 +86,8 @@ fun RouteGraph(
     gateRate: (Gate) -> Long = { 0 },
     /** A tap on a station. */
     onGate: (GateRule) -> Unit = {},
+    /** A tap on the station of a network of the computer. */
+    onExit: (Exit) -> Unit = {},
     /** What the proxy sends this way now, or null while nothing uses it. */
     proxy: (Lane) -> ProxyLive? = { null },
     /** A tap on its station. */
@@ -143,8 +146,10 @@ fun RouteGraph(
             }
         }
         gates.forEach { g ->
-            key(g.lane.key, g.gate.rules) {
-                Station(g.gate.rules.map { Mark(it.icon, it.title) { onGate(it) } }, g.look, Modifier.align(Alignment.TopStart).station(lines, g.gate.rules.size) { places[g.lane.key]?.middle(g.gate) })
+            key(g.lane.key, g.gate.key) {
+                val exit = g.gate.exit
+                val marks = if (exit != null) listOf(Mark(TnIcons.Cable, exit.title) { onExit(exit) }) else g.gate.rules.map { Mark(it.icon, it.title) { onGate(it) } }
+                Station(marks, g.look, Modifier.align(Alignment.TopStart).station(lines, marks.size) { places[g.lane.key]?.middle(g.gate) })
             }
         }
         proxies.forEach { (lane, look) ->
@@ -169,7 +174,7 @@ private class GateLine(val lane: Lane, val gate: Gate, val look: LaneLook)
 class LanePlace {
     private var top by mutableFloatStateOf(Float.NaN)
     private var height by mutableFloatStateOf(0f)
-    private val rows = mutableStateMapOf<List<GateRule>, Offset>()
+    private val rows = mutableStateMapOf<Any, Offset>()
     private var proxyRow by mutableStateOf<Offset?>(null)
     private var at: LayoutCoordinates? = null
 
@@ -182,7 +187,7 @@ class LanePlace {
 
     /** For the row in it with the apps of [gate]. */
     fun row(gate: Gate): Modifier = Modifier.onPlaced { row ->
-        placeOf(row)?.let { rows[gate.rules] = it }
+        placeOf(row)?.let { rows[gate.key] = it }
     }
 
     /** For the row in it about the proxy. */
@@ -192,14 +197,14 @@ class LanePlace {
     private fun placeOf(row: LayoutCoordinates): Offset? = at?.takeIf { it.isAttached }?.localPositionOf(row, Offset.Zero)?.let { Offset(it.y, row.size.height.toFloat()) }
 
     /** The middle of a row, or null until it is known. */
-    internal fun middle(gate: Gate): Float? = rows[gate.rules]?.let { top + it.x + it.y / 2 }?.takeUnless { it.isNaN() }
+    internal fun middle(gate: Gate): Float? = rows[gate.key]?.let { top + it.x + it.y / 2 }?.takeUnless { it.isNaN() }
 
     internal val proxyMiddle: Float? get() = proxyRow?.let { top + it.x + it.y / 2 }?.takeUnless { it.isNaN() }
 
     /** The middle of what is over the first of those rows. [proxy]: there is one about that. */
     internal fun middle(lane: Lane, proxy: Boolean): Float? {
         if (lane.gates.isEmpty() && !proxy) return (top + height / 2).takeUnless { it.isNaN() }
-        val starts = lane.gates.mapNotNull { rows[it.rules]?.x } + listOfNotNull(proxyRow?.x?.takeIf { proxy })
+        val starts = lane.gates.mapNotNull { rows[it.key]?.x } + listOfNotNull(proxyRow?.x?.takeIf { proxy })
         return starts.minOrNull()?.let { top + it / 2 }?.takeUnless { it.isNaN() }
     }
 }
@@ -233,15 +238,21 @@ val GateRule.title: String get() = when (this) {
     GateRule.WIRED -> "Wired only"
 }
 
-/** The rows of a card that the lines of its gates lead to. [icons] shows some apps. A tap opens the first rule's list, as its station does. */
+/** What a row says its apps are kept to: "VPN only, Wi-Fi only", or the name of the computer's network. */
+val Gate.title: String get() = exit?.let { it.name.ifEmpty { it.card } } ?: rules.joinToString(", ") { it.title }
+
+/** More about the network of a computer: "eth0, gateway 192.168.1.1". Empty for all others. */
+val Gate.detail: String get() = exit?.let { e -> listOfNotNull(e.card.takeIf { e.name.isNotEmpty() && it != e.name }, e.gateway.takeIf { it.isNotEmpty() }?.let { "gateway $it" }).joinToString(", ") }.orEmpty()
+
+/** The rows of a card that the lines of its gates lead to. [content] shows some apps and what they are kept to. A tap opens the list, as the station does. */
 @Composable
-fun GateRows(lane: Lane, place: LanePlace, onGate: (GateRule) -> Unit, icons: @Composable (List<String>) -> Unit) = lane.gates.forEach { gate ->
-    key(gate.rules) {
+fun GateRows(lane: Lane, place: LanePlace, onGate: (Gate) -> Unit, content: @Composable RowScope.(Gate) -> Unit) = lane.gates.forEach { gate ->
+    key(gate.key) {
         Row(
             // As high as the station, and wide enough to be hit.
-            place.row(gate).fillMaxWidth().heightIn(min = STATION * gate.rules.size + 2.dp).clickable(onClickLabel = "Show the list for ${gate.rules.first().title}") { onGate(gate.rules.first()) },
+            place.row(gate).fillMaxWidth().heightIn(min = STATION * maxOf(1, gate.rules.size) + 2.dp).clickable(onClickLabel = "Show the list for ${gate.title}") { onGate(gate) },
             verticalAlignment = Alignment.CenterVertically,
-        ) { icons(gate.apps) }
+        ) { content(gate) }
     }
 }
 

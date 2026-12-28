@@ -2,6 +2,7 @@ package app.tunely.ui
 
 import app.tunely.data.AppRoutes
 import app.tunely.data.ChainEntry
+import app.tunely.data.Exit
 import app.tunely.data.NetPin
 import app.tunely.data.Profile
 import app.tunely.data.SiteRules
@@ -12,8 +13,14 @@ enum class LaneKind { VPN, PROXY, OWN, DIRECT, BLOCKED }
 /** What an app may only use. In the graph, a station that its line goes through. */
 enum class GateRule { VPN_ONLY, WIFI, MOBILE, WIRED }
 
-/** The [apps] of a way that all have just these [rules]. */
-data class Gate(val rules: List<GateRule>, val apps: List<String>)
+/**
+ * The [apps] of a way that all have just these [rules], or on a computer, those that go out by the network
+ * [exit] only. Each is a row of its own in the card of the way.
+ */
+data class Gate(val rules: List<GateRule>, val apps: List<String>, val exit: Exit? = null) {
+    /** Tells the rows of one way apart. */
+    val key: Any get() = exit?.id ?: rules
+}
 
 /** One way that traffic can take, as the graph on the home screen shows it. */
 data class Lane(
@@ -54,8 +61,14 @@ private fun AppRoutes.gate(app: String): List<GateRule> = listOfNotNull(
 /** With the apps that have rules taken out of [Lane.apps], into [Lane.gates]. */
 private fun Lane.gated(routes: AppRoutes): Lane {
     if (kind == LaneKind.BLOCKED) return this
-    val by = apps.groupBy(routes::gate)
-    return copy(apps = by[emptyList()].orEmpty(), gates = by.filterKeys { it.isNotEmpty() }.map { Gate(it.key, it.value) }.sortedWith(compareBy({ it.rules.size }, { it.rules.first() })))
+    // Only what goes around the VPN is kept to a network of the computer.
+    val out = if (kind == LaneKind.DIRECT) routes.routed else emptyMap()
+    val by = apps.filter { it !in out }.groupBy(routes::gate)
+    val exits = apps.filter { it in out }.groupBy { out.getValue(it).id }.values.map { Gate(emptyList(), it, out.getValue(it.first())) }
+    return copy(
+        apps = by[emptyList()].orEmpty(),
+        gates = by.filterKeys { it.isNotEmpty() }.map { Gate(it.key, it.value) }.sortedWith(compareBy({ it.rules.size }, { it.rules.first() })) + exits.sortedBy { it.exit?.title },
+    )
 }
 
 /** The latest first, by when each was used, or for those around the VPN when it was on the screen if that is known. */

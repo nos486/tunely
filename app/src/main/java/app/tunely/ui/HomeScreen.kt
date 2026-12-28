@@ -205,12 +205,13 @@ fun HomeScreen(
                         },
                     )
                     fun live(lane: Lane) = lane.profile?.takeIf { (statuses[it.id]?.phase ?: Phase.OFF) != Phase.OFF }?.let { proxyLive(users, it.id) }
+                    fun gateOpen(g: Gate) = (GateRule.WIFI !in g.rules || NetPin.WIFI in nets) && (GateRule.MOBILE !in g.rules || NetPin.MOBILE in nets) && (GateRule.WIRED !in g.rules || NetPin.LAN in nets)
+                    fun gateRate(g: Gate): Long = speeds.filter { it.first in g.apps }.sumOf { it.second.total }
                     RouteGraph(
                         lanes, statuses, on = on && vpn.up, TnIcons.Phone, "This phone", rate = ::rate, moves = seen,
-                        gateOpen = { g -> (GateRule.WIFI !in g.rules || NetPin.WIFI in nets) && (GateRule.MOBILE !in g.rules || NetPin.MOBILE in nets) && (GateRule.WIRED !in g.rules || NetPin.LAN in nets) },
-                        gateRate = { g -> speeds.filter { it.first in g.apps }.sumOf { it.second.total } }, onGate = ::openGate, proxy = ::live, onProxy = onProxy,
+                        gateOpen = ::gateOpen, gateRate = ::gateRate, onGate = ::openGate, proxy = ::live, onProxy = onProxy,
                     ) { lane, look, place ->
-                        LaneCard(lane, look, statuses[lane.profile?.id], vault.exitIps[lane.profile?.id], place, ::openGate, live(lane), onProxy) { open(lane) }
+                        LaneCard(lane, look, statuses[lane.profile?.id], vault.exitIps[lane.profile?.id], place, ::openGate, live(lane), onProxy, ::gateOpen, ::gateRate) { open(lane) }
                     }
                 }
             }

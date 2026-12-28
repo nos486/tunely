@@ -89,7 +89,11 @@ import app.tunely.service.TunnelStatus
 import app.tunely.ssh.formatBytes
 import app.tunely.ui.Badge
 import app.tunely.ui.DnsPart
+import app.tunely.ui.ANY_NETWORK
+import app.tunely.ui.Gate
 import app.tunely.ui.GateRows
+import app.tunely.ui.detail
+import app.tunely.ui.title
 import app.tunely.ui.Lane
 import app.tunely.ui.LaneKind
 import app.tunely.vpn.ProxyUse
@@ -438,15 +442,23 @@ private fun GraphCard(order: List<ChainEntry>, host: MacHost, actions: Actions, 
         // It draws all the time while it moves, so it stands still in a window that is only left open.
         val moves = seen && LocalWindowInfo.current.isWindowFocused
         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-            // Only "VPN only" is there: which network an app takes can't be told apart here.
-            fun openGate() { actions.picking = AppRoutes.VPN_ONLY }
+            val cards = rememberCards()
+            // "VPN only", or the apps that go out by one network of the computer.
+            fun openGate(g: Gate) { actions.picking = g.exit?.let(::targetOf) ?: AppRoutes.VPN_ONLY }
+            // A network that is gone, or leads nowhere, carries nothing. Until the networks are known, none is called gone.
+            fun gateOpen(g: Gate): Boolean {
+                val exit = g.exit ?: return true
+                val all = cards ?: return true
+                return all.any { it.name == exit.card && (exit.gateway.isNotEmpty() || it.gateway != null) }
+            }
+            fun gateRate(g: Gate): Long = speeds.filter { it.first in g.apps }.sumOf { it.second.total }
             fun live(lane: Lane) = lane.profile?.takeIf { (statuses[it.id]?.phase ?: Phase.OFF) != Phase.OFF }?.let { proxyLive(users, it.id) }
             fun openProxy() = actions.proxy(ProxyPart.PROXY)
             RouteGraph(
                 lanes, statuses, on = on && route.ownerId == vault.vpnEntry?.id, TnIcons.Laptop, "This ${Os.DEVICE}", rate = ::rate, moves = moves,
-                gateRate = { g -> speeds.filter { it.first in g.apps }.sumOf { it.second.total } }, onGate = { openGate() }, proxy = ::live, onProxy = ::openProxy,
+                gateOpen = ::gateOpen, gateRate = ::gateRate, onGate = { actions.picking = AppRoutes.VPN_ONLY }, onExit = { actions.picking = targetOf(it) }, proxy = ::live, onProxy = ::openProxy,
             ) { lane, look, place ->
-                LaneCard(lane, look, statuses[lane.profile?.id].takeIf { lane.profile?.id in vault.running || on || holds }, vault.exitIps[lane.profile?.id], place, ::openGate, live(lane), ::openProxy) { open(lane) }
+                LaneCard(lane, look, statuses[lane.profile?.id].takeIf { lane.profile?.id in vault.running || on || holds }, vault.exitIps[lane.profile?.id], place, ::openGate, live(lane), ::openProxy, ::gateOpen, ::gateRate) { open(lane) }
             }
         }
     }
@@ -454,7 +466,7 @@ private fun GraphCard(order: List<ChainEntry>, host: MacHost, actions: Actions, 
 
 /** One way in the graph. */
 @Composable
-private fun LaneCard(lane: Lane, look: LaneLook, st: TunnelStatus?, exit: ExitIp?, place: LanePlace, onGate: () -> Unit, proxy: ProxyLive?, onProxy: () -> Unit, onClick: () -> Unit) {
+private fun LaneCard(lane: Lane, look: LaneLook, st: TunnelStatus?, exit: ExitIp?, place: LanePlace, onGate: (Gate) -> Unit, proxy: ProxyLive?, onProxy: () -> Unit, gateOpen: (Gate) -> Boolean, gateRate: (Gate) -> Long, onClick: () -> Unit) {
     val shape = RoundedCornerShape(12.dp)
     val touch = remember { MutableInteractionSource() }
     val over by touch.collectIsHoveredAsState()
@@ -483,18 +495,31 @@ private fun LaneCard(lane: Lane, look: LaneLook, st: TunnelStatus?, exit: ExitIp
                 val trouble = st?.phase.let { it == Phase.ERROR || it == Phase.RECONNECTING }
                 Note(
                     if (trouble) (if (st?.phase == Phase.ERROR) "Not working" else "Reconnecting…")
-                    else listOfNotNull(lane.who, lane.via.takeIf { it.isNotEmpty() }?.let { "via ${it.joinToString(" › ")}" }).joinToString(" · "),
+                    else listOfNotNull(lane.who, lane.gates.takeIf { lane.kind == LaneKind.DIRECT && it.isNotEmpty() }?.let { "${it.size + 1} ways out" }, lane.via.takeIf { it.isNotEmpty() }?.let { "via ${it.joinToString(" › ")}" }).joinToString(" · "),
                     if (trouble) Status.Bad else muted, lines = 1,
                 )
             }
             if (speed != null) Text(formatBytes(speed) + "/s", fontFamily = Mono, fontSize = 11.5.sp, color = look.color, maxLines = 1)
         }
-        if (lane.apps.isNotEmpty()) AppIconStack(lane.apps, max = 16, size = 24.dp)
+        if (lane.apps.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            AppIconStack(lane.apps, max = 16, size = 24.dp)
+            // Beside the rows of single networks, this one says what the rest takes.
+            if (lane.kind == LaneKind.DIRECT && lane.gates.isNotEmpty()) Text(ANY_NETWORK, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1)
+        }
         if (lane.sites.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Icon(TnIcons.Route, "Sites", Modifier.size(13.dp), tint = muted)
             Note(lane.sites.joinToString(", "), lines = 1)
         }
-        GateRows(lane, place, { onGate() }) { AppIconStack(it, max = 16, size = 24.dp) }
+        GateRows(lane, place, onGate) { gate ->
+            val open = gateOpen(gate)
+            val rate = gateRate(gate)
+            AppIconStack(gate.apps, max = 6, size = 24.dp)
+            Text(gate.title, Modifier.padding(start = 8.dp), fontWeight = FontWeight.Medium, fontSize = 12.sp, lineHeight = 16.sp, color = if (open) Color.Unspecified else Status.Bad, maxLines = 1)
+            Box(Modifier.weight(1f).padding(start = 6.dp)) {
+                Note(if (open) gate.detail else "not connected, no internet", if (open) muted else Status.Bad, lines = 1)
+            }
+            if (open && rate >= 1024) Text(formatBytes(rate) + "/s", Modifier.padding(start = 8.dp), fontFamily = Mono, fontSize = 11.5.sp, color = look.color, maxLines = 1)
+        }
         ProxyRow(proxy, place, onProxy) { live ->
             Column(Modifier.weight(1f)) {
                 Text("Proxy", fontWeight = FontWeight.Medium, fontSize = 12.sp, lineHeight = 16.sp)
