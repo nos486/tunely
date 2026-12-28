@@ -8,6 +8,7 @@ import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -46,6 +47,9 @@ import app.tunely.data.Store
 import app.tunely.data.Usage
 import app.tunely.data.Used
 import app.tunely.data.Vault
+import app.tunely.data.groupFor
+import app.tunely.data.ownWay
+import app.tunely.data.wayWithoutOwn
 import app.tunely.mac.AppIcons
 import app.tunely.mac.AppMeter
 import app.tunely.mac.MacApps
@@ -55,6 +59,7 @@ import app.tunely.ssh.formatBytes
 import app.tunely.ui.Badge
 import app.tunely.ui.DayBars
 import app.tunely.ui.TnIcons
+import app.tunely.ui.twoGroups
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
@@ -200,10 +205,11 @@ internal fun AppSheetContent(app: String, host: MacHost, actions: Actions) {
         return
     }
 
-    val own = vault.appRoutes.apps[app]
+    val own = vault.appRoutes.ownWay(app)
+    val group = vault.groupFor(app)
     val exit = vault.appRoutes.routed[app]
     val top = vault.vpnEntry?.let { Store.profile(it.id) }
-    val without = vault.copy(appRoutes = vault.appRoutes.copy(apps = vault.appRoutes.apps - app)).wayOfApp(app)
+    val without = vault.wayWithoutOwn(app)
     val vpn = "Through the VPN" + (top?.let { ": ${it.displayName}" } ?: "")
     fun choose(way: String?) {
         if (way != own || exit != null) actions.save { Store.setApp(app, way) }
@@ -211,7 +217,7 @@ internal fun AppSheetContent(app: String, host: MacHost, actions: Actions) {
     val way = vault.wayOfApp(app)
     val only = app in vault.appRoutes.vpnOnly
     Caption("Firewall")
-    Option("Blocked", if (own == null && way == AppRoutes.BLOCK) "Like all other apps now" else "No internet for this app", own == AppRoutes.BLOCK, { WayIcon(TnIcons.Close, Status.Bad) }) {
+    Option("Blocked", if (own == null && way == AppRoutes.BLOCK) (if (group != null) "As its group is" else "Like all other apps now") else "No internet for this app", own == AppRoutes.BLOCK, { WayIcon(TnIcons.Close, Status.Bad) }) {
         choose(if (own == AppRoutes.BLOCK) null else AppRoutes.BLOCK)
     }
     if (way != AppRoutes.BLOCK) {
@@ -225,8 +231,17 @@ internal fun AppSheetContent(app: String, host: MacHost, actions: Actions) {
     }
     if (way == AppRoutes.BLOCK || only) WallHint(vault, actions)
     requests()
+    if (vault.groups.isNotEmpty()) {
+        Caption("Groups")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            vault.groups.forEach { g -> (app in g.apps).let { on -> Pill(g.name, on) { actions.save { Store.setInGroup(g.id, app, !on) } } } }
+        }
+    }
     Caption("While the VPN is on, it goes")
-    Option("Like all other apps", if (without == AppRoutes.DIRECT) "Direct now" else if (without == AppRoutes.BLOCK) "Blocked now" else vpn, own == null, { WayIcon(TnIcons.Apps, muted) }) { choose(null) }
+    if (group != null) {
+        Option("Like its group", "${group.name}: ${targetName(without, vault)}", own == null, { WayIcon(TnIcons.Apps, muted) }) { choose(null) }
+        twoGroups(app, vault)?.let { Note(it) }
+    } else Option("Like all other apps", if (without == AppRoutes.DIRECT) "Direct now" else if (without == AppRoutes.BLOCK) "Blocked now" else vpn, own == null, { WayIcon(TnIcons.Apps, muted) }) { choose(null) }
     if (without != SiteRules.VPN || own == SiteRules.VPN) Option("VPN", vpn, own == SiteRules.VPN, { WayIcon(TnIcons.Lock, accent) }) { choose(SiteRules.VPN) }
     Option("Direct", "Around the VPN, over this ${Os.DEVICE}'s own internet", own == AppRoutes.DIRECT && exit == null, { WayIcon(TnIcons.Globe, Status.Good) }) { choose(AppRoutes.DIRECT) }
     if (MacApps.name(app) == "Safari") Note("macOS loads Safari's pages together with those that other apps show, so this holds for some of them too.")

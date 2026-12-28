@@ -37,7 +37,7 @@ Pages, names and settings are the same on Android, the Mac, Windows and Linux as
 What to do about them:
 
 - **Another gateway on Android:** if that gateway has a proxy, SSH or a VPN server, add it as a connection and choose it for the app.
-- **An Iranian program on a computer that has to go direct:** use **Advanced**, and set the program to **Direct** under **Apps**.
+- **Iranian programs on a computer that have to go direct:** use **Advanced**, and set the program to **Direct** under **Apps**. For several, make [a group](#groups-of-apps) of them. Tunely finds Iranian apps by itself on Android only.
 - **Sharing on a computer:** turn it on only in a network whose people you trust, such as the one at home.
 
 ## Connections
@@ -132,9 +132,23 @@ A connection can go through others. For example: SSH, then V2Ray A through the S
 A profile holds the way of each app, what all other apps do, and the rules for sites and addresses. For example, one for work and one where only a single app has internet. The switch is at the top of **Home**, **Apps** and **Firewall** on Android, and at the top of the sidebar on the Mac.
 
 - What you change is saved in the profile in use. A running VPN follows a switch by itself.
-- A new one starts empty, as a copy of the one in use, or with only the apps you choose: either only they have internet, or only they use the VPN.
+- **In Iran** and **Abroad** are ready to use when you make a new one:
+  - **In Iran** sends Iranian apps and sites direct, and all else through the VPN.
+  - **Abroad** sends Iranian apps and sites through a connection to Iran, which it asks for, and all else direct.
+- A new one can also start empty, as a copy of the one in use, or with only the apps you choose: either only they have internet, or only they use the VPN.
+- The page of a profile shows where it sends each group of apps, the Iranian sites, and everything else. Open it with **Edit** next to the profile's name.
 - **All other apps** can use the VPN, go direct or be blocked. While they are blocked, Android's own parts still have internet, because they look up names for every app. Google Play services doesn't, so choose it as well if notifications stay away.
 - Connections, the chain, DNS and the other settings are the same in all profiles.
+
+### Groups of apps
+A group is a set of apps that you treat alike, such as Work or Games. It is the same in all profiles, and each profile chooses where it goes: direct, the VPN, one certain connection, or blocked. Groups are under **Apps** and on the page of each profile, in **Advanced**.
+
+- Add an app to a group, and it goes the group's way in every profile that chose one.
+- **Iranian apps** is ready on Android. Tunely finds them on the phone, and those you install later join by themselves. Tick one that it missed, or untick one: it stays out. Once the group has a way, the ones that join are not blocked as new apps. On a computer, make a group of your own for them.
+- A choice for a single app wins over its group. **Follow the group**, in the group's sheet, gives that choice up.
+- If an app is in two groups, the upper one in the list decides. **Put first**, on the page of a group, moves it up. A new group starts at the top.
+- An app that is **VPN only** doesn't follow a group that goes direct or is blocked.
+- A group that goes through one certain connection needs only that one. If another connection is the VPN on **Home**, both run.
 
 ### The buttons on Home
 Under the firewall and the VPN on **Home** are small buttons. A tap turns one on or off. Hold it, or right-click it on a computer, to open its settings. **Settings → Buttons on Home** chooses which ones there are, up to six:
@@ -210,7 +224,7 @@ Under **Firewall → Rules**, add a list of your own, with IP addresses, ranges 
 - A list with IP ranges also holds for sites whose address is in them. A range of a local network, such as `192.168.5.0/24`, can go through a VPN too: that is how to reach a company's network.
 - Iran, China and Russia have lists of their sites. Other countries are known by their domain ending, such as `.tr`, and by address. Addresses are only known when the DNS server is one of your own, so with DNS at the far end, their sites under names like `.com` are missed.
 - A site asked for by its address, by a browser with a DNS server of its own for example, is known by the name in its first TLS message.
-- With a DNS server of your own, names of sites that go direct are looked up on the phone's network, because some Iranian sites can only be found inside Iran.
+- With a DNS server of your own, names of sites that go direct are looked up on the phone's network, because some Iranian sites can only be found inside Iran. For the same reason, names of Iranian sites that a rule sends through a connection are looked up at its far end.
 - Iran's list ships with the app. The others are downloaded when you add the rule. All update weekly by themselves, through the running chain if there is one.
 
 Iranian apps are known by their package name: it starts with `ir.`, is an Iranian domain backwards, or is in [arman-org/android-direct-apps](https://github.com/arman-org/android-direct-apps), a list that is downloaded weekly.
