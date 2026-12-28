@@ -1,0 +1,52 @@
+name: Quick checks, Android
+
+# For pull requests: compiles the Android app and runs its tests and those of the shared part. The APK, and all
+# that takes a real system, is for the release (android.yml).
+on:
+  pull_request:
+    paths:
+      - 'app/**'
+      - '!app/src/main/jni/**'
+      - 'core/**'
+      - 'gradle/**'
+      - 'gradle.properties'
+      - '*.gradle.kts'
+      - '.github/workflows/checks-android.yml'
+
+concurrency:
+  group: checks-android-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      # Robolectric fetches Android itself, over 100 MB, in the middle of the tests and without trying again.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('gradle/libs.versions.toml') }}
+          restore-keys: robolectric-
+      - run: ./gradlew :app:testDebugUnitTest :core:test
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-reports
+          path: |
+            app/build/reports/
+            app/build/screens/
+            core/build/reports/
+          if-no-files-found: ignore
+          retention-days: 7

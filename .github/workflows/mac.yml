@@ -1,21 +1,9 @@
 name: Mac app
 
 # Tests on Linux, then builds Tunely's dmg on a Mac. It is on the run's page for 14 days.
-# "Android CI" calls it with a version, and puts the dmg in the release.
+# "Android CI" calls it with a version, and puts the dmg in the release. To try a branch, run it by hand:
+# pull requests only get the quick checks (checks-computers.yml).
 on:
-  pull_request:
-    paths:
-      - 'mac/app/**'
-      - 'mac/build.sh'
-      - 'mac/keyhan/**'
-      - 'app/keyhan/**'
-      - 'app/shared/**'
-      - 'app/src/main/jni/**'
-      - '.github/workflows/keyhan-linux.yml'
-      - 'core/**'
-      - 'gradle/**'
-      - '*.gradle.kts'
-      - '.github/workflows/mac.yml'
   workflow_dispatch:
   workflow_call:
     inputs:
@@ -98,6 +86,9 @@ jobs:
           path: mac/keyhan/out/linux
       - name: Keyhan's command
         run: mac/keyhan/host/build.sh mac/keyhan/out
+      - name: Test Keyhan's command
+        working-directory: mac/keyhan/host
+        run: swift test
       - run: chmod +x gradlew && ./gradlew :mac:test :mac:dmg
         env:
           # The machine is only ours, and sudo asks nothing here: the VPN is tried for real.

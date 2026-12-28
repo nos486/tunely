@@ -2,14 +2,8 @@ name: Mac Keyhan sample
 
 # Builds mac/keyhan: the small Linux on a Linux machine, the command on a Mac. GitHub's Macs can't
 # start virtual machines, so the Linux is tried in QEMU and the two are first run together by hand.
+# It runs by hand. A release builds and tests both too (mac.yml).
 on:
-  pull_request:
-    paths:
-      - 'mac/keyhan/**'
-      - 'app/keyhan/**'
-      - 'app/src/main/jni/**'
-      - '.github/workflows/mac-keyhan.yml'
-      - '.github/workflows/keyhan-linux.yml'
   workflow_dispatch:
 
 # GitHub has few Macs to give: a newer push takes the place of an older one still waiting for one.

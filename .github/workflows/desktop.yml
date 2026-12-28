@@ -1,19 +1,9 @@
 name: Windows and Linux apps
 
 # Tests and builds Tunely for Windows and for Linux, each on x64. They are on the run's page for 14 days.
-# "Android CI" calls it with a version, and puts them in the release.
+# "Android CI" calls it with a version, and puts them in the release. To try a branch, run it by hand:
+# pull requests only get the quick checks (checks-computers.yml).
 on:
-  pull_request:
-    paths:
-      - 'desktop/**'
-      - 'mac/app/**'
-      - 'app/keyhan/java/**'
-      - 'app/shared/**'
-      - 'app/src/main/jni/**'
-      - 'core/**'
-      - 'gradle/**'
-      - '*.gradle.kts'
-      - '.github/workflows/desktop.yml'
   workflow_dispatch:
   workflow_call:
     inputs:
