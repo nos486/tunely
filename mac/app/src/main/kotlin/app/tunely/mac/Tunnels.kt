@@ -62,7 +62,7 @@ class Tunnels(private val host: MacHost, private val scope: CoroutineScope = Cor
         }
         scope.launch(one) {
             // What filters say is looked up for each connection, so nothing has to start again for that.
-            Store.vault.map { listOf(it.bypassLan, it.ipv6, it.dns, it.effectiveDns, it.privateInVpn, it.appRoutes.copy(filters = emptyMap()), it.on, it.ads.on) }.distinctUntilChanged().drop(1).collect {
+            Store.vault.map { listOf(it.bypassLan, it.ipv6, it.dns, it.effectiveDns, it.privateInVpn, it.appRoutes.ways, it.on, it.ads.on) }.distinctUntilChanged().drop(1).collect {
                 DnsResolver.clearCache()
                 if (inUse || host.wallWanted) host.openWayOut()
                 host.refreshVpn(cut = true)

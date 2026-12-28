@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.sp
 import app.tunely.data.AppRoutes
 import app.tunely.data.RouteProfile
 import app.tunely.data.Store
+import app.tunely.data.Templates
 import app.tunely.geo.GeoRules
 
 /** Does [change], which puts another routing profile to use, and gets the lists that its rules need. */
@@ -104,13 +105,14 @@ private fun ProfileSheet(onDismiss: () -> Unit, onOpen: (String?) -> Unit) {
     }
 }
 
-/** Another name for the profile [id], or its end. */
+/** What the profile [id] does with each group and with all else, its name, and its end. */
 @Composable
-fun EditProfileScreen(id: String, onBack: () -> Unit) {
+fun EditProfileScreen(id: String, onBack: () -> Unit, onGroup: (String?) -> Unit) {
     val vault by Store.vault.collectAsState()
     // Kept, so the page stays as it is while it closes after a delete.
-    val p = remember { vault.routeProfiles.find { it.id == id } } ?: return
-    var name by rememberSaveable { mutableStateOf(p.name) }
+    val first = remember { vault.routeProfiles.find { it.id == id } } ?: return
+    val p = vault.routeProfiles.find { it.id == id } ?: first
+    var name by rememberSaveable { mutableStateOf(first.name) }
     var deleting by rememberSaveable { mutableStateOf(false) }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -129,6 +131,10 @@ fun EditProfileScreen(id: String, onBack: () -> Unit) {
         ) {
             Field(name, { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             Muted(p.summary, Modifier.padding(horizontal = 4.dp))
+            Caption("Groups", Modifier.padding(start = 4.dp, top = 6.dp))
+            GroupList(p, vault, sites = true, onGroup)
+            EverythingElse(p)
+            Muted("A choice for a single app wins over its group. All of this is saved at once.", Modifier.padding(horizontal = 4.dp))
             if (vault.routeProfiles.size > 1) DangerButton(onClick = { deleting = true }, modifier = Modifier.fillMaxWidth()) { Text("Delete this profile") }
         }
     }
@@ -149,20 +155,27 @@ fun EditProfileScreen(id: String, onBack: () -> Unit) {
 }
 
 /** What a new profile starts with. */
-private enum class Start { EMPTY, ONLINE, VPN, COPY }
+private enum class Start { IRAN, ABROAD, EMPTY, ONLINE, VPN, COPY }
 
-/** [onPick] goes on to choose the apps of a profile that is about a few. It is made after that, so nothing is cut off before. */
+/** [onMade] opens the page of a profile that started with groups. [onPick] goes on to choose the apps of a profile that is about a few. It is made after that, so nothing is cut off before. */
 @Composable
-fun NewProfileScreen(onBack: () -> Unit, onPick: (RouteProfile) -> Unit) {
+fun NewProfileScreen(onBack: () -> Unit, onPick: (RouteProfile) -> Unit, onMade: (String) -> Unit) {
     val vault by Store.vault.collectAsState()
     val current = vault.currentRoutes
     var name by rememberSaveable { mutableStateOf("") }
     var start by rememberSaveable { mutableStateOf(Start.EMPTY) }
-    val usual = "Profile ${vault.routeProfiles.size + 1}"
+    /** The connection that leads to Iran, for somebody abroad. */
+    var toIran by rememberSaveable { mutableStateOf(iranConnection(vault)) }
+    val usual = if (start == Start.IRAN) "In Iran" else if (start == Start.ABROAD) "Abroad" else "Profile ${vault.routeProfiles.size + 1}"
 
     fun next() {
         val made = RouteProfile(name = name.trim().ifEmpty { usual })
         when (start) {
+            Start.IRAN, Start.ABROAD -> {
+                val ready = if (start == Start.IRAN) Templates.inIran(made.name) else Templates.abroad(made.name, toIran ?: return)
+                switchProfile { Store.addRoutes(ready) }
+                onMade(ready.id)
+            }
             Start.ONLINE -> onPick(made.copy(appRoutes = AppRoutes().withOthers(AppRoutes.BLOCK)))
             Start.VPN -> onPick(made.copy(appRoutes = AppRoutes().withOthers(AppRoutes.DIRECT)))
             Start.EMPTY, Start.COPY -> {
@@ -176,7 +189,7 @@ fun NewProfileScreen(onBack: () -> Unit, onPick: (RouteProfile) -> Unit) {
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             BackTopBar("New profile", onBack) {
-                PrimaryButton(onClick = { next() }) { Text(if (start == Start.ONLINE || start == Start.VPN) "Choose apps" else "Create") }
+                PrimaryButton(onClick = { next() }, enabled = start != Start.ABROAD || toIran != null) { Text(if (start == Start.ONLINE || start == Start.VPN) "Choose apps" else "Create") }
             }
         },
     ) { pad ->
@@ -187,6 +200,16 @@ fun NewProfileScreen(onBack: () -> Unit, onPick: (RouteProfile) -> Unit) {
         ) {
             item { Field(name, { name = it }, label = { Text("Name") }, placeholder = { Text(usual) }, singleLine = true, modifier = Modifier.fillMaxWidth()) }
             item { Caption("Start with", Modifier.padding(start = 4.dp, top = 6.dp)) }
+            item { Option("In Iran", "Iranian apps and sites go direct, all else through the VPN", start == Start.IRAN) { start = Start.IRAN } }
+            item { Option("Abroad", "Iranian apps and sites go through a VPN to Iran, all else direct", start == Start.ABROAD) { start = Start.ABROAD } }
+            if (start == Start.ABROAD) item {
+                Panel {
+                    Text("Which VPN leads to Iran?", fontWeight = FontWeight.Medium, fontSize = Ds.textName)
+                    val from = vault.shownProfiles.filterNot { it.isKeyhan }
+                    if (from.isEmpty()) Muted("There is none yet. Add it on the VPN page first.")
+                    from.forEach { c -> Option(c.displayName, c.address, toIran == c.id, icon = { Badge(c, vault.exitIps[c.id]) }) { toIran = c.id } }
+                }
+            }
             item { Option("Empty", "All apps use the VPN, and there are no rules", start == Start.EMPTY) { start = Start.EMPTY } }
             item { Option("Only some apps have internet", "They use the VPN, and all others are blocked", start == Start.ONLINE) { start = Start.ONLINE } }
             item { Option("Only some apps use the VPN", "All others go direct", start == Start.VPN) { start = Start.VPN } }

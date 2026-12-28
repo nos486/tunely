@@ -145,6 +145,8 @@ sealed interface Screen {
     /** Name a new routing profile, and choose what it starts with. */
     data object NewProfile : Screen
     data class EditProfile(val id: String) : Screen
+    /** A group of apps, or a new one when [id] is null. */
+    data class Group(val id: String?) : Screen
     /** Choose what a new rule is about. */
     data object AddRule : Screen
     /** Where the sites of [key] go (see SiteRules). */
@@ -256,7 +258,7 @@ fun AppRoot(start: Tab = Tab.HOME) {
                         onSubscription = { go(Screen.Subscription(it)) }, onAddSubscription = addSubscription,
                         onKeyhan = { go(Screen.Keyhan) },
                     )
-                    Tab.APPS -> AppsScreen(onApp = { app = it }, onPickApps = { go(Screen.PickApps(it)) }, onProfile = onProfile)
+                    Tab.APPS -> AppsScreen(onApp = { app = it }, onPickApps = { go(Screen.PickApps(it)) }, onProfile = onProfile, onGroup = { go(Screen.Group(it)) })
                     Tab.FIREWALL -> FirewallScreen(
                         part, { part = it },
                         FirewallLinks(
@@ -293,6 +295,7 @@ fun AppRoot(start: Tab = Tab.HOME) {
     )
     FirewallHost()
     KeepFlags()
+    if (mode == AppMode.ADVANCED) KeepGroups()
     HostKeyAlertHost()
     KeyhanPromptHost()
 }
@@ -344,8 +347,9 @@ private fun Page(s: Screen, stack: MutableList<Screen>, go: (Screen) -> Unit, ba
             target = s.target, onBack = back, onOpen = { go(Screen.Rule(it)) }, onOwn = { go(Screen.OwnRule(it)) }, onAdd = { go(Screen.AddRule) },
             onApps = if (before() is Screen.PickApps) null else ({ go(Screen.PickApps(s.target)) }),
         )
-        is Screen.EditProfile -> EditProfileScreen(id = s.id, onBack = back)
-        Screen.NewProfile -> NewProfileScreen(onBack = back, onPick = { go(Screen.PickApps(SiteRules.VPN, it)) })
+        is Screen.EditProfile -> EditProfileScreen(id = s.id, onBack = back, onGroup = { go(Screen.Group(it)) })
+        is Screen.Group -> GroupScreen(id = s.id, onBack = back)
+        Screen.NewProfile -> NewProfileScreen(onBack = back, onPick = { go(Screen.PickApps(SiteRules.VPN, it)) }, onMade = { stack[stack.lastIndex] = Screen.EditProfile(it) })
         // Its place is taken by the rule's own page, so "back" from there leads to the list.
         Screen.AddRule -> AddRuleScreen(onBack = back, onPick = { stack[stack.lastIndex] = Screen.Rule(it) }, onOwn = { stack[stack.lastIndex] = Screen.OwnRule(null) })
         is Screen.OwnRule -> OwnRuleScreen(id = s.id, onBack = back)

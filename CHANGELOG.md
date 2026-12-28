@@ -9,11 +9,18 @@ Without a section for its version, a release stops before it builds anything.
 ## Next
 
 ### New
+- **Groups of apps.** Put apps in a group once, and each profile chooses where the whole group goes: direct, the VPN, one certain connection, or blocked. An app that you add to the group later goes the same way in every profile. Home still shows each app by its own icon.
+  - A choice for a single app wins over its group. If an app is in two groups, the upper one in the list decides, and the app's sheet says so.
+  - **Android:** the group **Iranian apps** is there from the start. Tunely finds them, and the ones you install later join by themselves.
+- **Two profiles to start with**, on every system, when you make a new one:
+  - **In Iran:** Iranian apps and sites go direct, all else through the VPN.
+  - **Abroad:** Iranian apps and sites go through a VPN to Iran, all else direct. It only asks which connection leads to Iran.
 - **Home shows when the proxy is in use**, on every system. The proxy is a station of its own in the graph, after your device, and its line goes on to the connection that it uses. Next to it are the devices, the connections and the speed. On Android, the Proxy row on Home says the same. It goes away when nothing uses the proxy.
 
 ### Better
 - **The Proxy page has two tabs**, on every system: Proxy, and Tunnels for reverse tunnels and ports. Hold the Tunnels button on Home, or right-click it on a computer, to get right there.
 - **Android: one switch for the hotspot** on the Proxy page, in place of two. It turns on Tunely's hotspot. While the phone's regular hotspot is on, it says whether the devices on that can use the proxy.
+- **Iranian sites that go through a connection are looked up at its far end**, also when you use a DNS server of your own. Some of them can only be found from inside Iran.
 
 ## 0.43.0
 

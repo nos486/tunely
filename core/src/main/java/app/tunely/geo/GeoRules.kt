@@ -163,6 +163,9 @@ object GeoRules {
         return runCatching { InetAddress.getByName(host).address }.getOrNull()?.let { targetOf(it, learned) }
     }
 
+    /** Where the rules for Iran send the site [name], if one of them is what decides about it. */
+    fun iranTargetOf(name: String): String? = entryOf(name)?.takeIf { it.key == SiteRules.IRAN || it.key == SiteRules.IR_SITES }?.target
+
     /** The same for an address. IPv6 ones are known only by the names that led to them. */
     fun targetOf(address: ByteArray, learned: Boolean = true): String? {
         val entries = entries()

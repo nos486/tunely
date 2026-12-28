@@ -43,6 +43,7 @@ import app.tunely.data.AppMode
 import app.tunely.data.ChainEntry
 import app.tunely.data.PortTunnel
 import app.tunely.data.Profile
+import app.tunely.data.AppGroup
 import app.tunely.data.RouteProfile
 import app.tunely.data.Store
 import app.tunely.data.Usage
@@ -140,6 +141,9 @@ class Actions(val tunnels: Tunnels, first: Over? = null, page: Page = Page.HOME,
     /** A new routing profile is being made. */
     internal var newProfile by mutableStateOf(false)
     internal var editingProfile by mutableStateOf<RouteProfile?>(null)
+
+    /** A group of apps that is being changed or made. */
+    internal var group by mutableStateOf<AppGroup?>(null)
 
     /** The connection that the big button is about, if the user chose one. */
     internal var chosen by mutableStateOf<String?>(null)
@@ -313,6 +317,7 @@ fun App(host: MacHost, tunnels: Tunnels, problem: String? = null, first: Page = 
         actions.WaySheet()
         if (actions.newProfile) NewProfileSheet(host, actions)
         actions.editingProfile?.let { EditProfileSheet(it, actions) }
+        actions.group?.let { GroupSheet(it, actions) }
         actions.sure?.let { s ->
             Sheet(s.title, { actions.sure = null }, {
                 Action("Cancel") { actions.sure = null }

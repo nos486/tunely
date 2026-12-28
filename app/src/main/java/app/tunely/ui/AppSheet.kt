@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalMaterial3Api::class)
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 
 package app.tunely.ui
 
@@ -10,6 +10,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -50,6 +52,9 @@ import app.tunely.data.SiteRules
 import app.tunely.data.Store
 import app.tunely.data.Used
 import app.tunely.data.Vault
+import app.tunely.data.groupFor
+import app.tunely.data.ownWay
+import app.tunely.data.wayWithoutOwn
 import app.tunely.service.ConnectionTests
 import app.tunely.service.TestResult
 import app.tunely.ssh.formatBytes
@@ -182,10 +187,10 @@ fun AppSheetContent(app: String, onRequests: () -> Unit) {
 /** What holds for [app] with the VPN and without it. */
 @Composable
 private fun Firewall(app: String, vault: Vault, onRequests: () -> Unit) {
-    val own = vault.appRoutes.apps[app]
+    val own = vault.appRoutes.ownWay(app)
     val way = vault.wayOfApp(app)
     Caption("Firewall", Modifier.padding(start = 2.dp, top = 6.dp))
-    Option("Blocked", if (own == null && way == AppRoutes.BLOCK) "Like all other apps now" else "No internet for this app", own == AppRoutes.BLOCK, icon = { WayIcon(TnIcons.Close, StatusColors.Bad) }) {
+    Option("Blocked", if (own == null && way == AppRoutes.BLOCK) (if (vault.groupFor(app) != null) "As its group is" else "Like all other apps now") else "No internet for this app", own == AppRoutes.BLOCK, icon = { WayIcon(TnIcons.Close, StatusColors.Bad) }) {
         Store.setApp(app, if (own == AppRoutes.BLOCK) null else AppRoutes.BLOCK)
     }
     if (way != AppRoutes.BLOCK) {
@@ -212,15 +217,28 @@ private fun Firewall(app: String, vault: Vault, onRequests: () -> Unit) {
 @Composable
 private fun Ways(app: String, vault: Vault) {
     val tests by ConnectionTests.results.collectAsState()
-    val own = vault.appRoutes.apps[app]
+    val own = vault.appRoutes.ownWay(app)
     val top = vault.plan.lastOrNull()?.let { e -> vault.profiles.firstOrNull { it.id == e.id } }
-    val without = vault.copy(appRoutes = vault.appRoutes.copy(apps = vault.appRoutes.apps - app)).wayOfApp(app)
+    val group = vault.groupFor(app)
+    val without = vault.wayWithoutOwn(app)
     fun choose(way: String?) {
         if (way != own) Store.setApp(app, way)
     }
 
+    if (vault.groups.isNotEmpty()) {
+        Caption("Groups", Modifier.padding(start = 2.dp, top = 6.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            vault.groups.forEach { g -> (app in g.apps).let { on -> Pill(g.name, on) { Store.setInGroup(g.id, app, !on) } } }
+        }
+    }
     Caption("While the VPN is on, it goes", Modifier.padding(start = 2.dp, top = 6.dp))
-    if (vault.isNearbyApp(app)) Option(
+    if (group != null) {
+        Option(
+            "Like its group", "${group.name}: ${targetName(without, vault)}",
+            on = own == null, icon = { WayIcon(TnIcons.Apps, MaterialTheme.colorScheme.onSurfaceVariant) },
+        ) { choose(null) }
+        twoGroups(app, vault)?.let { Muted(it, Modifier.padding(horizontal = 2.dp)) }
+    } else if (vault.isNearbyApp(app)) Option(
         "Automatic", "Direct, unlike other apps: it reaches TVs, printers or phones nearby over Wi-Fi",
         on = own == null, icon = { WayIcon(TnIcons.Globe, MaterialTheme.colorScheme.onSurfaceVariant) },
     ) { choose(null) } else Option(

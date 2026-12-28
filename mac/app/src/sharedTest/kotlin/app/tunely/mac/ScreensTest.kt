@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import app.tunely.Host
 import app.tunely.data.AdSettings
+import app.tunely.data.AppGroup
 import app.tunely.data.AppMode
 import app.tunely.data.AppRoutes
 import app.tunely.data.ChainEntry
@@ -36,9 +37,11 @@ import app.tunely.data.Protocol
 import app.tunely.data.RouteProfile
 import app.tunely.data.SiteRules
 import app.tunely.data.Store
+import app.tunely.data.Templates
 import app.tunely.data.Usage
 import app.tunely.data.UsageHistory
 import app.tunely.data.Used
+import app.tunely.data.withGroup
 import app.tunely.geo.AdBlock
 import app.tunely.geo.AdListStatus
 import app.tunely.geo.GeoRules
@@ -51,6 +54,7 @@ import app.tunely.mac.ui.Field
 import app.tunely.mac.ui.FilterDraft
 import app.tunely.mac.ui.FilterForm
 import app.tunely.mac.ui.FirewallPart
+import app.tunely.mac.ui.GroupForm
 import app.tunely.mac.ui.KeyhanEditor
 import app.tunely.mac.ui.Look
 import app.tunely.mac.ui.ModeQuestion
@@ -61,12 +65,14 @@ import app.tunely.mac.ui.Over
 import app.tunely.mac.ui.Page
 import app.tunely.mac.ui.PickApps
 import app.tunely.mac.ui.PickAppsSheet
+import app.tunely.mac.ui.ProfileGroups
 import app.tunely.mac.ui.showCards
 import app.tunely.mac.ui.targetOf
 import app.tunely.mac.ui.RequestSheetContent
 import app.tunely.mac.ui.SheetCard
 import app.tunely.mac.ui.ShortcutChoices
 import app.tunely.mac.ui.Span
+import app.tunely.mac.ui.Start
 import app.tunely.mac.ui.Status
 import app.tunely.service.ForwardStatus
 import app.tunely.service.Phase
@@ -327,6 +333,22 @@ class ScreensTest {
         draw(File(out, "profile-new.png")) { Look(2) { Box(Modifier.fillMaxSize(), Alignment.Center) { SheetCard("New profile", {}) { NewProfile(host, Actions(tunnels)) } } } }
         Store.addRoutes(RouteProfile(name = "Only Chrome", appRoutes = AppRoutes(mapOf(Here.CHROME to SiteRules.VPN), othersBlocked = true)))
         draw(File(out, "profile-rules.png")) { App(host, tunnels, first = Page.FIREWALL, part = FirewallPart.RULES) }
+        Store.useRoutes(RouteProfile.FIRST)
+        // Groups of apps, as somebody abroad has them.
+        val banks = AppGroup(name = "Iranian programs", added = setOf(Here.SLACK, Here.GIT))
+        Store.putGroup(AppGroup(name = "Work", added = setOf(Here.TELEGRAM, Here.SLACK)))
+        Store.putGroup(banks)
+        draw(File(out, "profile-new-abroad.png"), 900) { Look(2) { Box(Modifier.fillMaxSize(), Alignment.Center) { SheetCard("New profile", {}) { NewProfile(host, Actions(tunnels), Start.ABROAD) } } } }
+        val abroad = Templates.abroad("Abroad", list[2].id).withGroup(banks.id, list[2].id)
+        Store.addRoutes(abroad)
+        assertEquals(listOf(list[2].id, list[2].id, AppRoutes.DIRECT), listOf(Here.SLACK, Here.GIT, Here.TELEGRAM).map(Store.vault.value::wayOfApp))
+        draw(File(out, "groups-apps.png")) { App(host, tunnels, first = Page.APPS) }
+        draw(File(out, "groups-home.png"), 1000) { App(host, tunnels) }
+        draw(File(out, "groups-profile.png"), 860) { Look(2) { Box(Modifier.fillMaxSize(), Alignment.Center) { SheetCard("Edit profile", {}) { ProfileGroups(abroad.id, Actions(tunnels)) } } } }
+        draw(File(out, "groups-edit.png"), 860) { Look(2) { Box(Modifier.fillMaxSize(), Alignment.Center) { SheetCard("Edit group", {}) { GroupForm(banks, banks.name, {}, banks.apps, {}) } } } }
+        draw(File(out, "groups-app-sheet.png"), 1000) { Look(2) { Box(Modifier.fillMaxSize(), Alignment.Center) { SheetCard("Slack", {}) { AppSheetContent(Here.SLACK, host, Actions(tunnels)) } } } }
+        Store.deleteRoutes(abroad.id)
+        assertEquals(RouteProfile.FIRST, Store.vault.value.routeProfile)
         Store.useRoutes(RouteProfile.FIRST)
         draw(File(out, "question.png")) {
             Look(2) {

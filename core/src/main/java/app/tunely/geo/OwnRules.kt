@@ -35,7 +35,8 @@ class OwnRules(rules: List<OwnRule>) {
 
     private fun OwnRule.decides(): String = target.also { Pulse.hit(Shortcuts.own(id)) }
 
-    private fun find(name: String): OwnRule? {
+    /** The rule for the site [name], if there is one. */
+    fun find(name: String): OwnRule? {
         if (names.isEmpty()) return null
         var d = name.lowercase().trimEnd('.')
         while (true) {

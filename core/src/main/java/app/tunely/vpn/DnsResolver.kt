@@ -184,7 +184,8 @@ object DnsResolver {
             if (AdBlock.on && name == AdBlock.CANARY) DnsWire.reply(query, DnsWire.RCODE_NXDOMAIN)
             else if (name != null && AdBlock.stops(name)) DnsWire.refusal(query).also { NameLog.add(name, blocked = true) }
             else {
-                val (answer, by) = fromPhone(query)?.let { it to NameLog.NETWORK }
+                val (answer, by) = (if (connected) farAway(query, name) else null)?.let { it to null }
+                    ?: fromPhone(query)?.let { it to NameLog.NETWORK }
                     ?: if (connected) resolve(query, Store.effectiveDns(), useCache = true, ipv6) else alone(query, ipv6)
                 if (name != null) NameLog.add(name, by = by, ms = ms())
                 GeoRules.learn(query, answer)
@@ -211,6 +212,23 @@ object DnsResolver {
         val dns = Store.vault.value.dns
         if (dns.alone) return resolve(query, dns.copy(route = DnsRoute.DIRECT), useCache = true, ipv6)
         return DnsWire.withId(Host.current.systemDns(query) ?: throw IOException("this system can't be asked"), DnsWire.id(query)) to NameLog.NETWORK
+    }
+
+    /**
+     * For an Iranian site that a rule sends through a connection, as somebody abroad does: a stand-in address
+     * ([StandIns]), so that the far end looks the name up. Many such sites are only known to the DNS servers
+     * inside Iran, or have another address there. Null for all others.
+     */
+    private fun farAway(query: ByteArray, name: String?): ByteArray? {
+        if (name == null || OwnRules.now.find(name) != null) return null
+        val target = GeoRules.iranTargetOf(name) ?: return null
+        if (target == AppRoutes.DIRECT || target == AppRoutes.BLOCK) return null
+        return when (DnsWire.questionType(query)) {
+            DnsWire.TYPE_A -> DnsWire.answer(query, listOf(StandIns.of(name)), StandIns.TTL)
+            // They would lead around the stand-in.
+            DnsWire.TYPE_AAAA, DnsWire.TYPE_HTTPS -> DnsWire.reply(query, DnsWire.RCODE_OK)
+            else -> null
+        }
     }
 
     /**

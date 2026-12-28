@@ -41,9 +41,12 @@ import app.tunely.data.SiteRules
 import app.tunely.data.Store
 import app.tunely.data.Used
 import app.tunely.data.Vault
+import app.tunely.data.groupFor
+import app.tunely.data.isByGroup
 import app.tunely.mac.MacApps
 import app.tunely.mac.MacHost
 import app.tunely.mac.Os
+import app.tunely.ui.GROUPS_TITLE
 import app.tunely.ui.SPLIT_TITLE
 import app.tunely.ui.TnIcons
 
@@ -222,13 +225,15 @@ private fun AppList(vault: Vault, actions: Actions) {
                 if (!vault.on) WallHint(vault, actions)
                 VpnOnlyProblem(vault)
                 Others(vault, actions)
+                Caption("$GROUPS_TITLE, in ${vault.currentRoutes.name}")
+                GroupList(vault.currentRoutes, vault, sites = false, actions)
                 Field("", search, { search = it }, Modifier.fillMaxWidth(), hint = "Search apps", icon = TnIcons.Search)
             }
         }
         if (all == null) item(key = "wait") { Box(Modifier.padding(top = 14.dp)) { Note("Looking for apps…") } }
         else if (found.isEmpty()) item(key = "none") { Box(Modifier.padding(top = 14.dp)) { Note("No app fits") } }
         val (own, rest) = found.partition { it in chosen }
-        group("Chosen", own, { it }) { app -> AppRow(app, Used(), vault, note = filtersOf(app, vault)) { actions.app = app } }
+        group("Chosen", own, { it }) { app -> AppRow(app, Used(), vault, note = listOfNotNull(vault.groupFor(app)?.name?.takeIf { vault.appRoutes.isByGroup(app) }, filtersOf(app, vault)).joinToString(", ").ifEmpty { null }) { actions.app = app } }
         group("All others", rest, { it }) { app -> AppRow(app, Used(), vault) { actions.app = app } }
     }
 }
@@ -265,13 +270,14 @@ private fun Others(vault: Vault, actions: Actions) {
             when {
                 routes.othersBlocked -> "Only apps you choose have internet"
                 routes.onlyListed -> "Only apps you choose use the VPN"
+                vault.restDirect -> "They go direct, but for sites that a rule sends into the VPN"
                 routes.othersDirect -> "Choose who uses the VPN. Until then all apps do"
                 else -> "The ones you chose nothing for"
             },
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (routes.others != SiteRules.VPN) Action("Choose") { actions.picking = SiteRules.VPN }
-                Choice(listOf(SiteRules.VPN to "VPN", AppRoutes.DIRECT to "Direct", AppRoutes.BLOCK to "Blocked"), routes.others) { actions.save { Store.setOthers(it) } }
+                if (vault.othersWay != SiteRules.VPN) Action("Choose") { actions.picking = SiteRules.VPN }
+                Choice(listOf(SiteRules.VPN to "VPN", AppRoutes.DIRECT to "Direct", AppRoutes.BLOCK to "Blocked"), vault.othersWay) { actions.save { Store.setOthers(it) } }
             }
         }
     }
