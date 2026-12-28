@@ -174,6 +174,7 @@ private fun Overview(vault: Vault, host: MacHost, actions: Actions) {
             ) { Choice(OnNewApp.entries.zip(listOf("Allow", "Ask me", "Block")), vault.onNewApp) { actions.save { Store.setOnNewApp(it) } } }
         }
         Note("The firewall works while Tunely is open, and ${Os.ASKS} once each time Tunely starts. It sees what apps send to the internet. Your local network, and what comes in from outside, are not its business.")
+        Os.APPS_NOTE?.let { Note(it) }
         Note("Battery: while only some apps are blocked, all others go straight out and cost nothing. Live requests, filters for all apps, blocked sites, and \"$SPLIT_TITLE\" under DNS need all traffic to pass through Tunely, which takes some.")
     }
 }

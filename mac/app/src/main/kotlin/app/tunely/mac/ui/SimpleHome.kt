@@ -207,7 +207,7 @@ private fun Protection(vault: Vault, actions: Actions) {
     val ads by AdBlock.status.collectAsState()
     Rows(
         { SimpleRow(TnIcons.Block, "Block ads and trackers", adsLine(vault.ads.on, ads), vault.ads.on) { actions.save { setSimpleAds(it) } } },
-        { SimpleRow(TnIcons.Globe, "Iran goes direct", "Iranian sites don't use the VPN", vault.iranDirect) { actions.save { setSimpleIran(it) } } },
+        { SimpleRow(TnIcons.Globe, "Iran goes direct", "Iranian sites don't use the VPN. Iranian programs do, except to reach those sites.", vault.iranDirect) { actions.save { setSimpleIran(it) } } },
         { SimpleRow(TnIcons.Lock, SAFE_DNS_TITLE, SAFE_DNS_TEXT, vault.safeDns) { actions.save { setSimpleDns(it) } } },
     )
 }

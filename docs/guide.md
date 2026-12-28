@@ -2,7 +2,7 @@
 
 Everything Tunely does, in detail. For what it is and how to install it, see the [README](../README.md).
 
-[The firewall and the VPN](#the-firewall-and-the-vpn) · [Connections](#connections) · [The chain](#the-chain) · [Routing](#routing) · [Everyday tools](#everyday-tools) · [Always on](#always-on) · [Security](#security) · [Keyhan Enterprise VPN](#keyhan-enterprise-vpn) · [Server setup](#server-setup) · [Keep it alive on your phone](#keep-it-alive-on-your-phone)
+[The firewall and the VPN](#the-firewall-and-the-vpn) · [Differences between systems](#differences-between-systems) · [Connections](#connections) · [The chain](#the-chain) · [Routing](#routing) · [Everyday tools](#everyday-tools) · [Always on](#always-on) · [Security](#security) · [Keyhan Enterprise VPN](#keyhan-enterprise-vpn) · [Server setup](#server-setup) · [Keep it alive on your phone](#keep-it-alive-on-your-phone)
 
 ## Simple or Advanced
 A new install asks which one you want. **Settings → Mode** changes it at any time. Each mode keeps its own settings, your connections are in both, and one that is connected stays so when you switch.
@@ -17,6 +17,28 @@ The same on every system:
 - **The VPN alone is a proxy.** While it is connected, other apps can use it at `127.0.0.1:1080` or `127.0.0.1:8080`, each for SOCKS5 and HTTP. Both ports can be changed on the **Proxy** page. A connection with a port of its own (**Advanced settings**) is reached there instead. Home says **Proxy only** then, and has a button that turns the firewall on.
 - **The firewall leads everybody into it.** While it is on, the system's own VPN is up and takes the traffic of all apps, and you choose who goes through the VPN, who goes direct and who is blocked. To connect, disconnect or switch happens inside it: the system's VPN doesn't end, and nothing goes around it while a connection is starting.
 - Apps that the firewall blocks are refused at the proxy ports as well. Each connection also has a port for Tunely itself, a random one that changes with each start.
+
+## Differences between systems
+
+Pages, names and settings are the same on Android, the Mac, Windows and Linux as far as each system allows. These are the differences that change what happens. The app also says them next to the option, on the system they are about.
+
+| | Android | Mac | Windows | Linux |
+| --- | --- | --- | --- | --- |
+| **[Keep an app to one network](#one-network-for-an-app-on-a-computer)** | Wi-Fi, mobile data or wired, with the VPN or without it | Any of its networks. The app goes around the VPN, with IPv4 only | As on the Mac | As on the Mac |
+| **Another gateway for an app** | No. Android always uses the network's own | Yes, for that app only | Yes. While the app is connected to a server, other apps that use the same server go by that gateway too | Yes, for that app only |
+| **[Share the VPN's proxy](#share-the-vpn-with-devices-nearby)**, which has no password | On from the start, for the phone's own hotspot only | Off until you turn it on, then open to the whole local network | As on the Mac | As on the Mac |
+| **Iran goes direct, in [Simple](#simple-or-advanced)** | Iranian sites and Iranian apps | Iranian sites only. Iranian programs use the VPN, except to reach those sites | As on the Mac | As on the Mac |
+| **[The firewall](#the-firewall) works** | In the background, also with Tunely's window closed | While Tunely is open, also in the menu bar only | While Tunely is open, also in the tray only | While Tunely is open, also in the tray only |
+| **It asks for** | Android's permission for a VPN, once | An administrator's password, once after each start of Tunely | Your permission, once after each start | An administrator's password, once after each start |
+| **Telling apps apart** | All apps | All apps | All apps | Not those from Flatpak or in Python: limits for one may not hold, or hold for others too |
+| **A connection on one network only** | Wi-Fi, mobile data or wired, in its settings | No | No | No |
+| **[Keyhan](#keyhan-enterprise-vpn)** | Yes | Yes | No, its library is for ARM processors only | No, as on Windows |
+
+What to do about them:
+
+- **Another gateway on Android:** if that gateway has a proxy, SSH or a VPN server, add it as a connection and choose it for the app.
+- **An Iranian program on a computer that has to go direct:** use **Advanced**, and set the program to **Direct** under **Apps**.
+- **Sharing on a computer:** turn it on only in a network whose people you trust, such as the one at home.
 
 ## Connections
 

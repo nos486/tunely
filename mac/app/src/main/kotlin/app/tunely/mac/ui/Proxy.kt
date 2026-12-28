@@ -285,7 +285,7 @@ private fun shareRows(vault: Vault, shared: SharedProxy.State, actions: Actions)
     val ready = vault.vpnEntry != null && at != null
     return listOfNotNull<@Composable () -> Unit>(
         {
-            PortRow(TnIcons.Wifi, on, "Devices on the local network", "", AnnotatedString("Phones, TVs and consoles near this ${Os.DEVICE} can use the VPN through this proxy"), null, null) {
+            PortRow(TnIcons.Wifi, on, "Devices on the local network", "", AnnotatedString("Phones, TVs and consoles near this ${Os.DEVICE} can use the VPN through this proxy. It has no password, so everyone on the network can."), null, null) {
                 Switch(on) { actions.save { Store.setShareProxy(it) } }
             }
         },
@@ -308,8 +308,7 @@ private fun shareRows(vault: Vault, shared: SharedProxy.State, actions: Actions)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 Dot(if (shared.devices > 0) Status.Good else Status.Off, 7.dp)
                 Note(
-                    (if (shared.devices == 0) "No device uses it yet. If they can't reach it, allow Tunely in the firewall of ${Os.THE_DEVICE}." else if (shared.devices == 1) "1 device uses it." else "${devices(shared.devices)} use it.") +
-                        " Everyone on this network can, without a password.",
+                    if (shared.devices == 0) "No device uses it yet. If they can't reach it, allow Tunely in the firewall of ${Os.THE_DEVICE}." else if (shared.devices == 1) "1 device uses it." else "${devices(shared.devices)} use it.",
                 )
             }
         }) else null,
