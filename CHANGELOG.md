@@ -6,6 +6,11 @@ Each change adds its lines under "## Next". To release, rename "## Next" to the 
 Without a section for its version, a release stops before it builds anything.
 -->
 
+## Next
+
+### New
+- **Android: a notification when a new version is out.** Tunely looks twice a day, also while it is closed, and the notification has a button to download it. Home shows it too, until you update.
+
 ## 0.41.0
 
 ### New

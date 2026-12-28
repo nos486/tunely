@@ -71,12 +71,17 @@ import app.tunely.service.TunnelService
 import app.tunely.ui.MainActivity
 import app.tunely.ui.netProblem
 import app.tunely.ui.Traffic
+import app.tunely.update.UpdateController
+import app.tunely.update.UpdateNotice
+import app.tunely.update.UpdateState
+import app.tunely.update.Updater
 import app.tunely.vpn.AppMeter
 import app.tunely.vpn.Requests
 import app.tunely.vpn.SharedProxy
 import app.tunely.vpn.VpnBridge
 import app.tunely.vpn.VpnState
 import java.io.File
+import java.io.IOException
 import java.time.LocalDate
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.serialization.json.Json
@@ -137,6 +142,7 @@ class ScreensTest {
         Usage.stopped()
         all.forEach { p -> TunnelHub.update(p.id) { it.copy(phase = Phase.OFF, proxyPort = 0) } }
         Attention.watch(false)
+        updateState().value = UpdateState.Idle
     }
 
     @Suppress("UNCHECKED_CAST")
@@ -886,6 +892,53 @@ class ScreensTest {
         Store.setFirewall(true)
         look()
         assertEquals(0, shown.size())
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun updateState() = field(UpdateController, "_state") as MutableStateFlow<UpdateState>
+
+    @Test fun aNewVersionIsToldOnceAndOpensFromTheNotification() {
+        val manager = ctx.getSystemService(NotificationManager::class.java)
+        val shown = shadowOf(manager)
+        val hour = 3_600_000L
+        val start = 1_000 * hour
+        var looks = 0
+        fun look(at: Long, version: Int, fails: Boolean = false) = UpdateNotice.check(ctx, now = at, wanted = true) {
+            looks++
+            if (fails) throw IOException("no network")
+            Updater.Remote(version, "0.$version.0")
+        }
+        // The version that is installed is no news, and a look that failed is repeated soon.
+        look(start, 90, fails = true)
+        look(start, BuildConfig.VERSION_CODE)
+        assertEquals(0, shown.size())
+        look(start + hour, 90)
+        assertEquals(2, looks)
+        look(start + 13 * hour, 90)
+        val told = shown.getNotification(UpdateNotice.NOTIFICATION)
+        assertEquals("Tunely 0.90.0 is out", shadowOf(told).contentTitle)
+        assertEquals(listOf("Download"), told.actions.map { it.title.toString() })
+        // Once for each version.
+        manager.cancelAll()
+        look(start + 26 * hour, 90)
+        assertEquals(0, shown.size())
+        look(start + 39 * hour, 91)
+        assertEquals(1, shown.size())
+
+        fill()
+        connect()
+        open()
+        compose.onAllNodesWithText("Tunely 0.91.0 is out").onFirst().assertIsDisplayed()
+        shoot("update-home")
+        // Tunely was closed since, and the notification is tapped.
+        updateState().value = UpdateState.Idle
+        val tapped = shadowOf(shown.getNotification(UpdateNotice.NOTIFICATION).contentIntent).savedIntent
+        compose.runOnIdle { UpdateNotice.open(activity, tapped) }
+        settle()
+        await("Update available")
+        compose.onAllNodesWithText("Update available").onFirst().assertIsDisplayed()
+        assertEquals(0, shown.size())
+        shoot("update-settings")
     }
 
     @Test fun showsWhereAnAppConnectsToAndBlocksSomeOfIt() {
