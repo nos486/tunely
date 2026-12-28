@@ -16,16 +16,25 @@ class OwnRules(rules: List<OwnRule>) {
     private val ranges = ArrayList<Pair<IpRange, OwnRule>>()
     private val names = HashMap<String, OwnRule>()
 
+    /** Those with a * and the regexes, the narrowest first. */
+    private val patterns = ArrayList<Pattern>()
+
+    private class Pattern(val regex: Regex, val weight: Int, val rule: OwnRule)
+
     init {
         for (r in rules) if (r.on) for (s in r.sites) {
             val range = SiteText.range(s)
-            if (range != null) ranges += range to r else names.putIfAbsent(s, r)
+            val pattern = if (range == null) SiteText.pattern(s) else null
+            if (range != null) ranges += range to r
+            else if (pattern != null) patterns += Pattern(pattern, SiteText.weight(s), r)
+            else names.putIfAbsent(s, r)
         }
         // The narrowest is found first. The sort keeps the user's order among equals.
         ranges.sortBy { it.first.size }
+        patterns.sortByDescending { it.weight }
     }
 
-    val isEmpty: Boolean get() = ranges.isEmpty() && names.isEmpty()
+    val isEmpty: Boolean get() = ranges.isEmpty() && names.isEmpty() && patterns.isEmpty()
 
     /** A name without a rule can still have an address with one. */
     val hasRanges: Boolean get() = ranges.isNotEmpty()
@@ -36,14 +45,17 @@ class OwnRules(rules: List<OwnRule>) {
     private fun OwnRule.decides(): String = target.also { Pulse.hit(Shortcuts.own(id)) }
 
     private fun find(name: String): OwnRule? {
-        if (names.isEmpty()) return null
-        var d = name.lowercase().trimEnd('.')
-        while (true) {
-            names[d]?.let { return it }
+        if (names.isEmpty() && patterns.isEmpty()) return null
+        val n = name.lowercase().trimEnd('.')
+        var d = n
+        var plain = names[d]
+        while (plain == null) {
             val i = d.indexOf('.')
-            if (i < 0) return null
+            if (i < 0) break
             d = d.substring(i + 1)
+            plain = names[d]
         }
+        return patterns.firstOrNull { (plain == null || it.weight > d.length) && it.regex.containsMatchIn(n) }?.rule ?: plain
     }
 
     fun ofAddress(address: ByteArray): String? {

@@ -164,7 +164,7 @@ private fun FilterEditor(who: String, saved: Filter?, place: String, onDone: () 
         Field(
             value = text, onValueChange = { text = it }, modifier = Modifier.fillMaxWidth(), singleLine = true,
             label = { Text("Site, address or port") }, placeholder = { Text("example.com, 1.2.3.4 or :25") },
-            supportingText = { Text(if (text.isNotBlank() && typed == null) "Not a site, an address or a port" else "Also a range like 1.2.3.0/24, a port with it like example.com:443, or * for everything") },
+            supportingText = { Text(if (text.isNotBlank() && typed == null) "Not a site, an address or a port" else "A site stands for everything under it: example.com is also shop.example.com. Also ads*.example.com, a regex like /^ads[0-9]+/, a range like 1.2.3.0/24, a port with it like example.com:443, or * for everything") },
         )
         Segmented(listOf("TCP and UDP", "Only TCP", "Only UDP"), protocol.ordinal, { protocol = Protocol.entries[it] })
 

@@ -12,7 +12,7 @@ enum class Protocol { ANY, TCP, UDP }
  */
 @Serializable
 data class Filter(
-    /** An address, a range, or a name with all under it, as in [OwnRule.sites]; an IPv6 address too. Empty for everywhere. */
+    /** An address, a range, a name with all under it, one with a * in it or a regex, as in [OwnRule.sites]; an IPv6 address too. Empty for everywhere. */
     val site: String = "",
     /** 0 for every port. */
     val port: Int = 0,
@@ -37,7 +37,7 @@ data class Filter(
             val place = when {
                 site.isEmpty() -> return if (port > 0) "$kind port $port".trim().replaceFirstChar(Char::uppercase) else if (kind.isEmpty()) "Everything" else "All $kind"
                 port == 0 -> site
-                ':' in site -> "[$site]:$port"
+                ':' in site && !SiteText.isRegex(site) -> "[$site]:$port"
                 else -> "$site:$port"
             }
             return if (kind.isEmpty()) place else "$place $kind"
@@ -47,9 +47,18 @@ data class Filter(
         /** A [target]: goes the way it would without filters. An exception from a wider one. */
         const val ALLOW = "allow"
 
-        /** What people type: 1.2.3.4, 10.0.0.0/8, example.com, example.com:443, :25, or * for everywhere. Null if it is none of these. */
+        /** What people type: 1.2.3.4, 10.0.0.0/8, example.com, example.com:443, ads*.example.com, /a regex/, a link, :25, or * for everywhere. Null if it is none of these. */
         fun parse(text: String): Filter? {
-            val t = text.trim().substringAfter("://").trimEnd('/')
+            val typed = text.trim()
+            if (typed.startsWith('/')) {
+                val site = typed.substring(0, typed.lastIndexOf('/') + 1)
+                val after = typed.substring(site.length)
+                val p = if (after.isEmpty()) 0 else after.removePrefix(":").toIntOrNull()?.takeIf { after[0] == ':' && it in 1..65535 } ?: return null
+                return if (SiteText.isRegex(site) && SiteText.pattern(site) != null) Filter(site, p) else null
+            }
+            if ("://" in typed) return parse(typed.substringAfter("://").substringBefore('/').substringBefore('?').substringBefore('#'))
+                ?.let { f -> if (f.site.startsWith("www.") && f.site.count { it == '.' } > 1) f.copy(site = f.site.removePrefix("www.")) else f }
+            val t = typed.trimEnd('/')
             if (t.isEmpty()) return null
             val (host, port) = when {
                 t.startsWith("[") -> t.substring(1).substringBefore(']') to t.substringAfter(']').removePrefix(":")
@@ -72,12 +81,13 @@ data class Filter(
 /**
  * The [Filter]s that hold for one app, made ready for looking things up: its [own], then those for [every] app.
  * In each, a site's name wins over an address, and that over what is about everywhere. Of two names the longer
- * wins, of two ranges the narrower, and then the one that says a port or a protocol.
+ * wins ([SiteText.weight]), of two ranges the narrower, and then the one that says a port or a protocol.
  */
 class Filters(own: List<Filter>, every: List<Filter> = emptyList()) {
     private class Ready(val filter: Filter) {
         val range = SiteText.range(filter.site)
-        val v6 = ':' in filter.site
+        val pattern = SiteText.pattern(filter.site)
+        val v6 = pattern == null && ':' in filter.site
         val isAddress = range != null || v6
         val isName = filter.site.isNotEmpty() && !isAddress
 
@@ -85,6 +95,7 @@ class Filters(own: List<Filter>, every: List<Filter> = emptyList()) {
         fun fits(name: String?, address: String?, ip: Long?, port: Int, tcp: Boolean): Boolean {
             if (filter.port != 0 && filter.port != port || filter.protocol == (if (tcp) Protocol.UDP else Protocol.TCP)) return false
             return when {
+                pattern != null -> name != null && pattern.containsMatchIn(name)
                 isName -> name != null && name.endsWith(filter.site) && (name.length == filter.site.length || name[name.length - filter.site.length - 1] == '.')
                 v6 -> address == filter.site
                 range != null -> ip != null && ip in range
@@ -95,7 +106,7 @@ class Filters(own: List<Filter>, every: List<Filter> = emptyList()) {
 
     private val lists: List<List<Ready>> = listOf(own, every).map { list ->
         list.filter { it.on }.map(::Ready).sortedWith(
-            compareBy<Ready>({ if (it.isName) 0 else if (it.isAddress) 1 else 2 }, { if (it.isName) -it.filter.site.length else 0 }, { it.range?.size ?: 0L })
+            compareBy<Ready>({ if (it.isName) 0 else if (it.isAddress) 1 else 2 }, { if (it.isName) -SiteText.weight(it.filter.site) else 0 }, { if (it.pattern == null) 0 else 1 }, { it.range?.size ?: 0L })
                 .thenBy { if (it.filter.port != 0) 0 else 1 }.thenBy { if (it.filter.protocol != Protocol.ANY) 0 else 1 },
         )
     }.filter { it.isNotEmpty() }

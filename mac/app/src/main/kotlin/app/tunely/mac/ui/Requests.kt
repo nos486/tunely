@@ -496,7 +496,7 @@ internal fun FilterForm(d: FilterDraft, actions: Actions) {
     val vault by Store.vault.collectAsState()
     Field("Site, address or port", d.text, { d.text = it }, Modifier.fillMaxWidth(), hint = "example.com, 1.2.3.4 or :25", mono = true)
     if (d.text.isNotBlank() && d.filter == null) Note("Not a site, an address or a port", Status.Bad)
-    else Note("Also a range like 1.2.3.0/24, a port with it like example.com:443, or * for everything")
+    else Note("A site stands for everything under it: example.com is also shop.example.com. Also ads*.example.com, a regex like /^ads[0-9]+/, a range like 1.2.3.0/24, a port with it like example.com:443, or * for everything")
     Choice(Protocol.entries.zip(listOf("TCP and UDP", "Only TCP", "Only UDP")), d.protocol) { d.protocol = it }
 
     Caption("What happens to it")

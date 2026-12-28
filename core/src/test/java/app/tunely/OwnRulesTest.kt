@@ -53,12 +53,40 @@ class OwnRulesTest {
             """.trimIndent(),
         )
         assertEquals(
-            listOf("10.20.0.0/16", "1.2.3.4", "5.6.7.8-5.6.7.20", "www.example.com", "shop.ir", "de", "9.9.9.9", "my-host", "example.com"),
+            listOf("10.20.0.0/16", "1.2.3.4", "5.6.7.8-5.6.7.20", "example.com", "shop.ir", "de", "9.9.9.9", "my-host"),
             p.sites,
         )
         assertTrue(p.bad.isEmpty())
         assertEquals(listOf("xn--mgbaam7a8h.com"), SiteText.parse("امارات.com").sites)
         assertEquals(listOf("300.1.1.1", "10.0.0.0/33", "9.9.9.9-1.1.1.1", "1.2.3", "a..b", "2001:db8::/32"), SiteText.parse("300.1.1.1 10.0.0.0/33 9.9.9.9-1.1.1.1 1.2.3 a..b 2001:db8::/32").bad)
+    }
+
+    @Test
+    fun wildcardsAndRegexes() {
+        val typed = "Ads*.Example.com, example.** /^ads[0-9]{1,3}, ?x#/ /a:b/ # /not this/\n*shop* 192.168.1.* 10.*"
+        val p = SiteText.parse(typed)
+        assertEquals(listOf("ads*.example.com", "example.*", "/^ads[0-9]{1,3}, ?x#/", "/a:b/", "*shop*", "192.168.1.0/24", "10.0.0.0/8"), p.sites)
+        assertEquals(emptyList<String>(), p.bad)
+        // What was saved is read back the same.
+        assertEquals(p.sites, SiteText.parse(p.sites.joinToString("\n")).sites)
+        assertEquals(listOf("*", "*.*", "/[/", "/open", "300.*", "1.*.3.4", "a*..b"), SiteText.parse("* *.* /[/ /open 300.* 1.*.3.4 a*..b").bad)
+
+        val r = OwnRules(
+            listOf(
+                OwnRule(sites = listOf("/^(ads|track)[0-9]+\\./"), target = "regex"),
+                OwnRule(sites = listOf("example.com"), target = "plain"),
+                OwnRule(sites = listOf("ads*.example.com", "digikala.*"), target = "star"),
+            ),
+        )
+        assertFalse(r.isEmpty)
+        assertEquals("plain", r.ofName("shop.example.com"))
+        assertEquals("star", r.ofName("ADS12.example.com."))
+        assertEquals("star", r.ofName("x.ads.example.com"))
+        assertEquals("plain", r.ofName("myads.example.com"))
+        assertEquals("star", r.ofName("shop.digikala.ir"))
+        assertNull(r.ofName("notdigikala.com"))
+        assertEquals("regex", r.ofName("track7.other.net"))
+        assertNull(r.ofName("track.other.net"))
     }
 
     @Test

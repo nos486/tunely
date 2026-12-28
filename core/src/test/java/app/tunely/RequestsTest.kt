@@ -126,6 +126,11 @@ class RequestsTest {
         assertEquals(Filter("ads.example.com"), Filter.parse("https://Ads.Example.com/"))
         assertEquals(Filter("example.com", 80), Filter.parse("example.com:80"))
         assertEquals(Filter(port = 25), Filter.parse(":25"))
+        assertEquals(Filter("example.com"), Filter.parse("https://www.example.com/a/b:c?d=http://e#f"))
+        assertEquals(Filter("example.com", 8443), Filter.parse("https://example.com:8443/a"))
+        assertEquals(Filter("www.example.com"), Filter.parse("www.example.com"))
+        for (same in listOf("ads*.example.com", "ads*.example.com:443", "/^(?:a|b)[0-9]{1,3}\\./", "/a:b/:443")) assertEquals(same, Filter.parse(same)!!.label)
+        for (bad in listOf("/", "//", "/a", "/[/", "/a/x", "/a/:0", "*.*")) assertNull(bad, Filter.parse(bad))
         assertEquals("[2001:db8:0:0:0:0:0:1]:53", Filter.parse("[2001:db8::1]:53")!!.label)
         assertEquals("Port 25", Filter(port = 25).label)
         for (bad in listOf("", ":", ":0", "*:x", "a b", "example.com:99999", "1.2.3", "1.2.3.4:x")) assertNull(bad, Filter.parse(bad))
@@ -302,6 +307,19 @@ class RequestsTest {
         assertFalse(ports.needsAddress("example.org", 443, true))
         assertEquals(listOf("Everything", "UDP port 443", "All TCP", "a.com:80 TCP"), listOf(Filter(), Filter(port = 443, protocol = Protocol.UDP), Filter(protocol = Protocol.TCP), Filter("a.com", 80, Protocol.TCP)).map { it.label })
         assertEquals(Filter(), Filter.parse("*"))
+    }
+
+    @Test
+    fun aFilterWithAWildcardOrARegex() {
+        val f = Filters(listOf(Filter("/ads|(?:track)/"), Filter("example.com", target = "plain"), Filter("ads*.example.com", target = "star"), Filter("goodads.net", target = Filter.ALLOW)))
+        fun at(name: String?) = f.find(name, "9.9.9.9", 443)?.target
+        assertEquals("plain", at("shop.example.com"))
+        assertEquals("star", at("ads3.example.com"))
+        assertEquals(Filter.ALLOW, at("www.goodads.net"))
+        assertEquals(AppRoutes.BLOCK, at("Track.other.net"))
+        assertNull(at("other.net"))
+        assertNull(at(null))
+        assertTrue(Filters(listOf(Filter("/a:b/"))).needsName("9.9.9.9", 443, true))
     }
 
     @Test

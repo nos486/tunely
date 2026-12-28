@@ -410,7 +410,7 @@ fun OwnRuleScreen(id: String?, onBack: () -> Unit) {
             if (parsed.bad.isNotEmpty()) item {
                 Note("Not an IPv4 address, a range or a site: " + parsed.bad.take(5).joinToString(", "), Tone.Bad)
             }
-            item { Muted("Separate them with new lines, spaces or commas. A site stands for everything under it too: example.com is also www.example.com.") }
+            item { Muted("Separate them with new lines, spaces or commas. A site stands for everything under it too: example.com is also www.example.com. A * stands for any letters, as in ads*.example.com, and a regex goes between slashes: /^ads[0-9]+/.") }
             item { Caption("Where they go while the VPN is on", Modifier.padding(start = 4.dp, top = 6.dp)) }
             item { TargetRow("VPN connection", "The connection started as VPN", target == SiteRules.VPN) { target = SiteRules.VPN } }
             item { TargetRow("Direct", "Not through the VPN: the phone's own internet", target == AppRoutes.DIRECT) { target = AppRoutes.DIRECT } }

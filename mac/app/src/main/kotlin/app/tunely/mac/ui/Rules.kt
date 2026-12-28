@@ -247,7 +247,7 @@ fun OwnListPage(id: String?, actions: Actions) {
             Field("IP addresses, ranges and sites", text, { text = it }, Modifier.fillMaxWidth(), hint = "10.20.0.0/16\n5.6.7.8-5.6.7.20\ncompany.com", lines = 7)
             if (parsed.bad.isNotEmpty()) Note("Not an IPv4 address, a range or a site: ${parsed.bad.take(5).joinToString(", ")}", Status.Bad)
             else if (parsed.sites.isNotEmpty()) Note(ownSummary(OwnRule(sites = parsed.sites)), Status.Good)
-            Note("Separate them with new lines, spaces or commas. A site stands for everything under it too: company.com is also mail.company.com.")
+            Note("Separate them with new lines, spaces or commas. A site stands for everything under it too: company.com is also mail.company.com. A * stands for any letters, as in ads*.company.com, and a regex goes between slashes: /^ads[0-9]+/.")
         }
         Caption("Where they go")
         Panel {

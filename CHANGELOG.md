@@ -15,12 +15,14 @@ Without a section for its version, a release stops before it builds anything.
   - Each mode keeps its own settings, and your connections are in both.
 - **A new install blocks ads from the start**, in both modes.
 - **Keep an app to one network.** On the Mac, Windows and Linux, choose the Wi-Fi, cable or USB modem that an app goes out by, under Firewall or in the app's sheet. It goes around the VPN over that network only. While the network is unplugged, the app is blocked and never sent another way.
+- **Rules for many sites at once.** In your own lists and in filters, on every system, use `*` for any letters, as in `ads*.example.com` or `example.*`, or write a regex between slashes, as in `/^ads[0-9]+/`. A plain `example.com` still covers everything under it.
 - **Linux: send an app out by another gateway**, such as a second router in the same network.
 - **Android: Wired only**, next to Wi-Fi only and Mobile data only, for a network cable or a USB modem.
 
 ### Better
 - **Android: the proxy and the hotspot are one thing now.** Home has one row for both, and says how they are doing. On the Proxy page, the switch and the address for the hotspot are right under the main proxy.
 - **Android: devices on your hotspot can use the VPN's proxy from the start.** It is open to the phone's own hotspot only, never to the Wi-Fi that the phone is on. If you had turned this off in an older version, turn it off once more, on the Proxy page. After that it stays off.
+- **Paste a link into a rule or a filter**, and it is about the whole site: `https://www.example.com/page` becomes `example.com`.
 - **More room for the small buttons on Home**: up to six, and `.ir` sites is a new one. Edit no longer takes a place among them. Choose them in Settings, under Buttons on Home.
 
 ## 0.42.0

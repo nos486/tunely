@@ -13,7 +13,7 @@ import java.net.IDN
 data class OwnRule(
     val id: String = newId(),
     val name: String = "",
-    /** As [SiteText.parse] writes them: 10.0.0.0/8, 1.2.3.4-1.2.3.9, or example.com with all under it. */
+    /** As [SiteText.parse] writes them: 10.0.0.0/8, 1.2.3.4-1.2.3.9, example.com with all under it, ads*.example.com or /a regex/. */
     val sites: List<String> = emptyList(),
     /** A connection's id, [AppRoutes.DIRECT], [AppRoutes.BLOCK] or [SiteRules.VPN]. */
     val target: String = AppRoutes.DIRECT,
@@ -38,21 +38,60 @@ object SiteText {
     fun parse(text: String): Parsed {
         val sites = LinkedHashSet<String>()
         val bad = ArrayList<String>()
-        text.lineSequence().map { it.substringBefore('#') }.joinToString(" ")
-            .replace(DASH, "-").split(SEPARATORS).filter { it.isNotEmpty() }
-            .forEach { word -> one(word)?.let { sites += it } ?: run { bad += word } }
+        fun add(word: String) {
+            one(word)?.let { sites += it } ?: run { bad += word }
+        }
+        fun words(s: String) = s.replace('\n', ' ').replace(DASH, "-").split(SEPARATORS).filter { it.isNotEmpty() }.forEach(::add)
+        // A regex can have spaces, commas and # in it, so it is taken out before the rest is split.
+        var at = 0
+        for (m in REGEX_OR_REMARK.findAll(text)) {
+            words(text.substring(at, m.range.first))
+            if (m.value[0] == '/') add(m.value)
+            at = m.range.last + 1
+        }
+        words(text.substring(at))
         return Parsed(sites.toList(), bad)
     }
 
     private fun one(word: String): String? {
-        val w = word.trim('"', '\'').substringAfter("://")
+        if (isRegex(word)) return word.takeIf { pattern(it) != null }
+        val typed = word.trim('"', '\'')
+        val w = typed.substringAfter("://")
         // Nothing but digits and what stands between them: meant as an address, never as a site.
         if (w.isNotEmpty() && w.all { it.isDigit() || it in "./-" }) return range(w)?.let { w }
-        val host = w.substringBefore('/').substringBefore(':').removePrefix("*").trim('.').lowercase()
+        if (w.any { it.isDigit() } && w.all { it.isDigit() || it in ".*" }) return starRange(w)
+        var host = w.substringBefore('/').substringBefore('?').substringBefore(':').removePrefix("*.").trim('.').lowercase()
+        // Who pastes a link to a page means the site, not only its www.
+        if (w != typed && host.count { it == '.' } > 1) host = host.removePrefix("www.")
+        if ('*' in host) return host.replace(STARS, "*").takeIf { h -> h.length <= 253 && h.any { it.isLetterOrDigit() } && h.split('.').all(STAR_LABEL::matches) }
         val ascii = runCatching { IDN.toASCII(host) }.getOrNull() ?: return null
         if (ascii.length > 253 || ascii.none { it.isLetter() } && !ascii.contains("xn--")) return if (range(ascii) != null) ascii else null
         return ascii.takeIf { it.split('.').all(LABEL::matches) }
     }
+
+    /** 192.168.1.* as 192.168.1.0/24. */
+    private fun starRange(s: String): String? {
+        val parts = s.split('.')
+        val known = parts.takeWhile { it != "*" }
+        if (parts.size > 4 || known.isEmpty() || known.size == parts.size || parts.drop(known.size).any { it != "*" }) return null
+        return "${(known + List(4 - known.size) { "0" }).joinToString(".")}/${known.size * 8}".takeIf { range(it) != null }
+    }
+
+    /** Is [site] a regular expression, written between two slashes? */
+    fun isRegex(site: String): Boolean = site.length > 2 && site.startsWith('/') && site.endsWith('/')
+
+    /**
+     * What finds the names, in lower case, that [site] stands for, if it has a * in it or is a regex. A * is any
+     * letters, dots too, and all under such a name belongs to it, as with a plain one. Null for all else.
+     */
+    fun pattern(site: String): Regex? = when {
+        isRegex(site) -> runCatching { Regex(site.substring(1, site.length - 1), RegexOption.IGNORE_CASE) }.getOrNull()
+        '*' in site -> Regex("(?:^|\\.)" + site.split('*').joinToString(".*") { Regex.escape(it) } + "$")
+        else -> null
+    }
+
+    /** How narrow the name [site] is: of two that match, the one with more letters wins, and a regex only where nothing else does. */
+    fun weight(site: String): Int = if (isRegex(site)) 0 else site.count { it != '*' }
 
     /** The range that [site] stands for, or null if it is a name. */
     fun range(site: String): IpRange? {
@@ -85,5 +124,8 @@ object SiteText {
 
     private val DASH = Regex("""(?<=\d)[ \t]*[-–][ \t]*(?=\d+\.)""")
     private val SEPARATORS = Regex("""[\s,;،]+""")
+    private val REGEX_OR_REMARK = Regex("""(?<![^\s,;،])/.+?/(?![^\s,;،#])|#.*""")
+    private val STARS = Regex("""\*+""")
+    private val STAR_LABEL = Regex("""[a-z0-9_*-]{1,63}""")
     private val LABEL = Regex("""[a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?""")
 }
