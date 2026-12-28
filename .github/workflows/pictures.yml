@@ -1,0 +1,39 @@
+name: Pictures (temporary)
+
+# Draws the pages and leaves them as one file in git. Removed before the merge.
+on:
+  push:
+    branches: [ 'claude/project-thread-ovci8b' ]
+
+permissions:
+  contents: write
+
+jobs:
+  draw:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - run: |
+          set -o pipefail
+          chmod +x gradlew
+          ./gradlew :app:testDebugUnitTest --tests '*ScreensTest*' --tests '*QrCodeTest*' 2>&1 | tee build.log
+      - if: failure()
+        run: |
+          msg=$(grep -E "^e: |error:|What went wrong|Could not|FAILED|Error|at app.tunely" build.log | head -40 | sed ':a;N;$!ba;s/%/%25/g;s/\n/%0A/g')
+          echo "::error title=Failed::$msg"
+      - if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tar cf screens.tar -C app/build/screens .
+          jq -Rs '{content: ., encoding: "base64"}' <(base64 -w0 screens.tar) > blob.json
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/git/blobs" --input blob.json --jq .sha)
+          echo "::notice title=Pictures::$sha"
