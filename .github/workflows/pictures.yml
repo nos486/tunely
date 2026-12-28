@@ -30,5 +30,5 @@ jobs:
           git config user.name github-actions
           git config user.email 41898282+github-actions[bot]@users.noreply.github.com
           git add pictures
-          git commit -qm "Pictures (temporary)"
+          git commit -qm "Pictures again (temporary)"
           git push -q origin "HEAD:$GITHUB_REF_NAME"

@@ -319,7 +319,7 @@ private fun HotspotRow(vault: Vault, shared: SharedProxy.State, hotspot: Hotspot
     }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { if (Hotspot.allowed(ctx)) start() else Hotspot.refused() }
     // Another one than Tunely's.
-    val phones = !hotspot.on && shared.addresses.isNotEmpty()
+    val phones = !hotspot.on && shared.addresses.any { it != hotspot.last }
     Column {
         PortRow(
             TnIcons.Wifi, hotspot.on || phones, "Hotspot", "",
@@ -348,7 +348,7 @@ private fun HotspotRow(vault: Vault, shared: SharedProxy.State, hotspot: Hotspot
             Modifier.clickable(role = Role.Button) { Hotspot.openPhoneSettings(ctx) }.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Muted("Use the phone's regular hotspot instead. Android lets you turn it on only in its settings.", Modifier.weight(1f))
+            Muted(if (phones) "Open the settings of the phone's regular hotspot." else "Use the phone's regular hotspot instead. Android lets you turn it on only in its settings.", Modifier.weight(1f))
             Chevron()
         }
     }

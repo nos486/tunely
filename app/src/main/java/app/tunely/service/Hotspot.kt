@@ -38,6 +38,8 @@ object Hotspot {
         val password: String = "",
         /** This phone's own address on it. */
         val address: String? = null,
+        /** The [address] of the last one, which other parts may still see for some seconds after it went off. */
+        val last: String? = null,
         /** Why it is not on. */
         val problem: String = "",
     ) {
@@ -87,7 +89,7 @@ object Hotspot {
     fun stop() {
         close?.invoke()
         close = null
-        _state.value = State()
+        _state.value = State(last = _state.value.address)
     }
 
     private fun started(name: String, password: String, close: () -> Unit) {
@@ -112,7 +114,7 @@ object Hotspot {
         asking = false
         close?.invoke()
         close = null
-        if (_state.value.on) _state.value = State(problem = "Android turned the hotspot off.")
+        if (_state.value.on) _state.value = State(last = _state.value.address, problem = "Android turned the hotspot off.")
     }
 
     /** Opens the phone's own page for its regular hotspot, or the closest one that there is. */

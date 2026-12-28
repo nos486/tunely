@@ -1029,9 +1029,19 @@ class ScreensTest {
             // The address is there before the VPN is.
             compose.onAllNodesWithText("127.0.0.1 : 8080").onFirst().assertExists()
             compose.onAllNodesWithText("Works once the VPN is connected").onFirst().assertExists()
+            // For the picture, one that a hotspot could have.
+            @Suppress("UNCHECKED_CAST")
+            (field(Hotspot, "_state") as MutableStateFlow<Hotspot.State>).let { it.value = it.value.copy(address = "192.168.49.1") }
             shoot("proxy-hotspot")
             tap("Turn the hotspot off")
             assertEquals(1, closed)
+            // The proxy lets go of it some seconds later. Until then it is not taken for the phone's own hotspot.
+            @Suppress("UNCHECKED_CAST")
+            val shared = field(SharedProxy, "_state") as MutableStateFlow<SharedProxy.State>
+            shared.value = SharedProxy.State(listOf("192.168.49.1"))
+            settle()
+            compose.onAllNodesWithText("This phone shares a network already").assertCountEquals(0)
+            shared.value = SharedProxy.State()
             compose.onAllNodesWithText("AndroidShare_4821").assertCountEquals(0)
             // Turned off before it was there: it goes as soon as it comes.
             tap("Turn the hotspot on")
