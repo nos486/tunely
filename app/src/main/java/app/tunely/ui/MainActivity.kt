@@ -166,6 +166,8 @@ fun AppRoot(start: Tab = Tab.HOME) {
     /** The app whose connection is being chosen. */
     var app by rememberSaveable { mutableStateOf<String?>(null) }
     var addingSub by remember { mutableStateOf(false) }
+    /** Its link, when it was scanned. */
+    var subLink by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) {
         NewApps.opened.collect {
             if (it == null) return@collect
@@ -226,7 +228,11 @@ fun AppRoot(start: Tab = Tab.HOME) {
                     )
                     Tab.VPN -> ConnectionsScreen(
                         onDetails = { go(Screen.Detail(it)) }, onAdd = { go(Screen.Edit(null, it)) }, onAddSocks = { go(Screen.Edit(null, Kind.XRAY, socks = true)) },
-                        onSubscription = { go(Screen.Subscription(it)) }, onAddSubscription = { addingSub = true }, onKeyhan = { go(Screen.Keyhan) },
+                        onSubscription = { go(Screen.Subscription(it)) }, onAddSubscription = {
+                            subLink = it
+                            addingSub = true
+                        },
+                        onKeyhan = { go(Screen.Keyhan) },
                     )
                     Tab.PROXY -> ProxyScreen(onMain = { go(Screen.MainProxy) }, onUser = { go(Screen.ProxyUser(it)) }, onOpen = { go(Screen.Port(it)) }, onAddServer = { go(Screen.Edit(null, Kind.SSH)) })
                     Tab.FIREWALL -> FirewallScreen(
@@ -254,6 +260,7 @@ fun AppRoot(start: Tab = Tab.HOME) {
     }
     if (addingSub) SubscriptionDialog(
         initial = null,
+        link = subLink,
         onDismiss = { addingSub = false },
         onSave = { name, url ->
             addingSub = false
