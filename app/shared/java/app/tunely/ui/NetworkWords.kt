@@ -10,8 +10,11 @@ const val ANY_NETWORK = "Any network"
 const val ONE_NETWORK_TITLE = "Over one network only"
 const val GATEWAY_TITLE = "Gateway"
 
-/** Under the networks. [around]: such apps don't use the VPN. */
-fun networksNote(around: Boolean): String = (if (around) "They go around the VPN, over" else "They use") +
+/** What a computer does with such an app, and Android doesn't. */
+const val AROUND_NOTE = "around the VPN and with IPv4 only"
+
+/** Under the networks. [around]: such apps don't use the VPN, as on a computer. */
+fun networksNote(around: Boolean): String = (if (around) "They go $AROUND_NOTE, over" else "With the VPN or without it, they use") +
     " that network or none at all: while it is gone, they are blocked."
 
 /** Android has no such setting for an app, whatever Tunely does with its traffic. */

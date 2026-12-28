@@ -21,6 +21,7 @@ import app.tunely.mac.CardKind
 import app.tunely.mac.Cards
 import app.tunely.mac.Os
 import app.tunely.ui.ANY_NETWORK
+import app.tunely.ui.AROUND_NOTE
 import app.tunely.ui.GATEWAY_TITLE
 import app.tunely.ui.NETWORKS_TITLE
 import app.tunely.ui.ONE_NETWORK_TITLE
@@ -110,7 +111,7 @@ internal fun AppNetworks(app: String, vault: Vault, actions: Actions) {
     }
     if (gone) Option(exit.only, GONE, true, { WayIcon(TnIcons.Cable, Status.Bad) }) {}
     if (exit == null) return
-    Note("Only over ${exit.name.ifEmpty { exit.card }}, around the VPN, and no internet without it.")
+    Note("Only over ${exit.name.ifEmpty { exit.card }}, $AROUND_NOTE, and no internet without it.")
     WallHint(vault, actions)
 }
 
@@ -124,6 +125,7 @@ private fun GatewayField(app: String, exit: Exit, card: Card, actions: Actions) 
         Field(GATEWAY_TITLE, text, { text = it }, Modifier.weight(1f), hint = card.gateway?.let { "$it, the network's own" } ?: "An address in this network")
         if (ip != exit.gateway) Action("Save", strong = true, enabled = fits) { actions.save { Store.setExit(app, exit.copy(gateway = if (ip == card.gateway) "" else ip)) } }
     }
-    if (exit.gateway.isNotEmpty()) Os.GATEWAY_NOTE?.let { Note(it) }
+    // Already while it is typed, before it is saved.
+    if (ip.isNotEmpty() && ip != card.gateway) Os.GATEWAY_NOTE?.let { Note(it) }
     if (!fits) Note("A gateway is another address in the same network as ${card.address}", Status.Bad)
 }

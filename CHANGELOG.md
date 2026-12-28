@@ -21,6 +21,7 @@ Without a section for its version, a release stops before it builds anything.
 - **Android: turn on a hotspot from the Proxy page.** One tap, and the page shows its name and password, and the IP address and port of the proxy on it. This is a hotspot of Tunely's own, because Android lets no app turn on the phone's regular one: its devices have internet only through the proxy. Another tap opens the settings of the regular hotspot.
 
 ### Better
+- **What differs between systems is said next to the option**, only on the system it is about: for example, that an app kept to one network goes around the VPN on a computer, or that sharing the proxy there opens it to the whole local network. The guide has [all of it in one table](https://github.com/nos486/tunely/blob/main/docs/guide.md#differences-between-systems).
 - **Android: the proxy and the hotspot are one thing now.** Home has one row for both, and says how they are doing. On the Proxy page, the switch and the address for the hotspot are right under the main proxy.
 - **Android: devices on your hotspot can use the VPN's proxy from the start.** It is open to the phone's own hotspot only, never to the Wi-Fi that the phone is on. If you had turned this off in an older version, turn it off once more, on the Proxy page. After that it stays off.
 - **More room for the small buttons on Home**: up to six, and `.ir` sites is a new one. Edit no longer takes a place among them. Choose them in Settings, under Buttons on Home.

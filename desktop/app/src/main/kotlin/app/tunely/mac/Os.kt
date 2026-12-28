@@ -32,6 +32,8 @@ object Os {
     val XRAY = if (windows) "xray.exe" else "xray"
     /** What to know about an app with another gateway than its network's own, if anything. See [Hops]. */
     val GATEWAY_NOTE = if (windows) "Windows has one route to each server for all programs. So while this app is connected to a server, others that use the same one go by this gateway too." else null
+    /** What to know about telling the apps apart, if anything. */
+    val APPS_NOTE = if (windows) null else "On Linux, Tunely can't tell apps from Flatpak apart, nor those that run in Python. Limits for one of them may not hold, or hold for others too."
     val METER = if (windows) "tunely-meter.exe" else "tunely-meter"
 
     /** The programs that come with Tunely are all in its own folder. */

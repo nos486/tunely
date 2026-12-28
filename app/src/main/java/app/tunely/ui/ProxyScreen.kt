@@ -374,7 +374,7 @@ private fun ShareRow(vault: Vault, shared: SharedProxy.State, hotspot: Hotspot.S
     // The proxy is there only while the VPN is connected, and the address already before that.
     val at = shared.addresses.firstOrNull() ?: hotspot.address
     Column {
-        PortRow(TnIcons.Wifi, on, "Devices on the hotspot", "", AnnotatedString("They can use the VPN through this proxy"), null, null) { Toggle(on, Store::setShareProxy) }
+        PortRow(TnIcons.Wifi, on, "Devices on the hotspot", "", AnnotatedString("They can use the VPN through this proxy. Devices on the Wi-Fi that the phone is on can't."), null, null) { Toggle(on, Store::setShareProxy) }
         if (!on) return@Column
         Line()
         when {

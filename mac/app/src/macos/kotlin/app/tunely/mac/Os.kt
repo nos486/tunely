@@ -35,6 +35,8 @@ object Os {
     const val XRAY = "xray"
     /** What to know about an app with another gateway than its network's own, if anything. */
     val GATEWAY_NOTE: String? = null
+    /** What to know about telling the apps apart, if anything. */
+    val APPS_NOTE: String? = null
 
     /** Where the tunnel's own Xray is: a copy in /var/run (vpn.sh). */
     val ownFolders = listOf("/var/run/tunely.", "/private/var/run/tunely.")
