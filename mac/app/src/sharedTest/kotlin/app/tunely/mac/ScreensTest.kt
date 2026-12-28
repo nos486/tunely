@@ -63,6 +63,7 @@ import app.tunely.mac.ui.Option
 import app.tunely.mac.ui.OtherVpnBanner
 import app.tunely.mac.ui.Over
 import app.tunely.mac.ui.Page
+import app.tunely.mac.ui.NewRuleSheet
 import app.tunely.mac.ui.PickApps
 import app.tunely.mac.ui.PickAppsSheet
 import app.tunely.mac.ui.ProfileGroups
@@ -281,6 +282,7 @@ class ScreensTest {
         }
         draw(File(out, "networks-home.png"), 1000) { App(host, tunnels) }
         draw(File(out, "networks-gone.png"), 1100) { Look(2) { Box(Modifier.fillMaxSize(), Alignment.Center) { SheetCard("Slack", {}) { AppSheetContent(Here.SLACK, host, Actions(tunnels)) } } } }
+        draw(File(out, "rule-new.png")) { Look(2) { NewRuleSheet(Actions(tunnels)) {} } }
         draw(File(out, "networks-pick.png")) { Look(2) { PickAppsSheet(targetOf(modem), Actions(tunnels)) {} } }
         draw(File(out, "networks-apps.png"), 1000) { App(host, tunnels, first = Page.APPS) }
         for (app in listOf(Here.STEAM, Here.GIT, Here.WEATHER, Here.SLACK)) Store.setApp(app, null)

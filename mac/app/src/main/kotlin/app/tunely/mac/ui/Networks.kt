@@ -68,7 +68,7 @@ private val CardKind?.icon: ImageVector get() = when (this) {
     else -> TnIcons.Cable
 }
 
-private fun Card.exit() = Exit(name, kind.words)
+internal fun Card.exit() = Exit(name, kind.words)
 
 /** "wlan0, 192.168.1.20", with what the system calls it. */
 private fun Card.line(): String = listOf(if (title == kind.words) name else title, address).joinToString(", ") + if (gateway == null) ", leads to no internet" else ""
