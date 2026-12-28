@@ -68,6 +68,14 @@ They are on the **Proxy** page, which a row on **Home** opens on Android, each w
 ### Share the VPN with devices nearby
 Phones, TVs and consoles near you can use the VPN through your device's proxy. A phone shares it with its hotspot from the start: turn that off with **Devices on the hotspot** on the **Proxy** page. A computer shares nothing until you turn on **Devices on the local network** there. The page shows the address to enter in the other device's Wi-Fi settings, and how many devices use it now. It has no password, so everyone on that network can use it. On a phone it is open to the hotspot only, not to the Wi-Fi that the phone is on.
 
+On Android, **Hotspot** on the same page turns one on, and shows its name and password. Android lets no app turn on the phone's regular hotspot, so this is one of Tunely's own:
+- Its devices have internet only through the proxy. Apps that ignore the proxy have none.
+- Android makes up a new name and password each time.
+- It goes off when Tunely is closed. While the VPN is connected, Tunely keeps running in the background.
+- The first time, Android asks for the permission for nearby devices. On Android 11 and 12 that is the one for the location, and Location has to be on.
+
+For a hotspot with a name of your choice, use the phone's regular one. The line under the switch opens its settings, and the proxy's address appears on the page when it is on.
+
 While the VPN is connected, the same page shows the proxy's own traffic: a graph of the last minute, and what this device and each other device use now and used today. Open one to see its last 7 days and the sites it connects to. A device goes by its address, with what it seems to be, such as iPhone or TV, if it says so. Sites are kept until Tunely closes and are never saved. UDP from apps on this device isn't counted.
 
 ## The chain
@@ -150,8 +158,10 @@ Under **Firewall → Live**, or with a tap on an app, you see what apps do on th
 
 - **Show all requests live** lists every request of every app, with the VPN and without it. Or check only one app, which takes less battery.
 - **Requests** has them one by one: the time, the port, the way it went (direct, the VPN or another connection) and whether it was blocked. Search them by app, site, address or port, show only the blocked, open or failed ones, or those that went one way, and pause the list to read it. **Places** lists every site and address with its number of requests and the data. How many there were, and how many were blocked, is counted for each day.
-- Tap one to make a **filter**, for this app or for all: about the site, its whole domain, one address or a port. It can **block** it, **allow** it as an exception, or send it **direct**, through the **VPN**, or through **one connection**. A filter can also be typed in: `example.com:443`, a range such as `1.2.3.0/24`, `:25`, or `*` for everything, and only for TCP or UDP. To let an app go to a few places only, block `*` and allow these.
+- Tap one to make a **filter**, for this app or for all: about the site, its whole domain, one address or a port. It can **block** it, **allow** it as an exception, or send it **direct**, through the **VPN**, or through **one connection**. A filter can also be typed in: a site, an address, a range such as `1.2.3.0/24`, or `*` for everywhere, then the ports, such as `22`, `80, 443` or `8000-8100`, and only for TCP or UDP. Without ports, it is about all of them. To let an app go to a few places only, block `*` and allow these.
 - Blocking holds with the VPN and without it, at once, also for connections that are open. Where a filter sends traffic holds while the VPN is on. All filters are in one list, under **Filters** and on the **Rules** page. A filter wins over the other rules, an app's own over those for all apps, and then the narrower one.
+- **One site, another way for each port.** Say that SSH to `example.com` is to use the VPN and its web pages are not: on the **Rules** page, choose **Add a rule**, then **One site, by port or by app**. Make one filter for port `22` with **VPN**, and one for `80, 443` with **Direct**. All its other ports go by your other rules.
+- SSH never says which site it wants, only the address. Tunely knows the site from the DNS lookup before it, and if it saw none, it looks up the sites in your filters itself. It can't tell two sites at the same address apart, and may miss one behind a name with many addresses. A filter for the server's IP address always works.
 - **Save traffic to a file** writes a pcap file that Wireshark opens. Tunely carries streams rather than packets, so the packets in it are made again from what was sent: contents, order and times are real, packet sizes and the app's own address are not. It stops at 200 MB.
 - Most apps encrypt what they send. Tunely doesn't break that, so you see where it goes, when and how much, but not what it says. Only plain HTTP can be read. Some sites are known only by address, and the address of a site that the VPN server looks up isn't known.
 - Nothing is recorded until you ask for it. The list holds the last 3,000 requests, in memory only.

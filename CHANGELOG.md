@@ -13,10 +13,12 @@ Without a section for its version, a release stops before it builds anything.
   - **Simple** has one button. Add a VPN and connect: all of the device uses it, Iranian sites go direct (on Android, Iranian apps too), ads are blocked, and names are looked up securely. Proxies, rules, tunnels and the like are out of sight.
   - **Advanced** is Tunely as it was. If you already use Tunely, you stay in it and nothing you set changes.
   - Each mode keeps its own settings, and your connections are in both.
+- **Another way for each port of a site**, on every system. For example, SSH to your server through the VPN, and its web pages direct. A filter now takes several ports, such as `80, 443` or `8000-8100`, in a field of their own. It is under Firewall, Rules, Add a rule.
 - **A new install blocks ads from the start**, in both modes.
 - **Keep an app to one network.** On the Mac, Windows and Linux, choose the Wi-Fi, cable or USB modem that an app goes out by, under Firewall or in the app's sheet. It goes around the VPN over that network only. While the network is unplugged, the app is blocked and never sent another way.
 - **Mac, Windows and Linux: send an app out by another gateway**, such as a second router in the same network. Choose the app's network, then enter the address. On Windows, other programs that use the same server at that moment go by it too.
 - **Android: Wired only**, next to Wi-Fi only and Mobile data only, for a network cable or a USB modem. The networks have the same names and places on every system.
+- **Android: turn on a hotspot from the Proxy page.** One tap, and the page shows its name and password, and the IP address and port of the proxy on it. This is a hotspot of Tunely's own, because Android lets no app turn on the phone's regular one: its devices have internet only through the proxy. Another tap opens the settings of the regular hotspot.
 
 ### Better
 - **Android: the proxy and the hotspot are one thing now.** Home has one row for both, and says how they are doing. On the Proxy page, the switch and the address for the hotspot are right under the main proxy.

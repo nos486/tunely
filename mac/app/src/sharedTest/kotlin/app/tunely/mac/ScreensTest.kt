@@ -293,7 +293,7 @@ class ScreensTest {
         draw(File(out, "firewall-live-820.png"), 700, 820) { App(host, tunnels, first = Page.FIREWALL, part = FirewallPart.LIVE) }
         val one = Requests.list().first { it.port == 443 && it.name == "video.example.com" }
         draw(File(out, "request.png"), 900) { Look(2) { Box(Modifier.fillMaxSize(), Alignment.Center) { SheetCard(one.host, {}) { RequestSheetContent(one, listOf("203.0.113.20", "203.0.113.21"), one.app, Actions(tunnels)) } } } }
-        draw(File(out, "filter.png"), 900) { Look(2) { Box(Modifier.fillMaxSize(), Alignment.Center) { SheetCard("New filter", {}) { FilterForm(FilterDraft(Here.CHROME, null, "example.com:443"), Actions(tunnels)) } } } }
+        draw(File(out, "filter.png"), 900) { Look(2) { Box(Modifier.fillMaxSize(), Alignment.Center) { SheetCard("New filter", {}) { FilterForm(FilterDraft(Here.CHROME, null, "example.com:80,443"), Actions(tunnels)) } } } }
         asked.forEach { it.end() }
         val own = Store.vault.value.ownRules[0].id
         val overs = mapOf(
