@@ -26,6 +26,7 @@ import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.URI
+import java.util.concurrent.CountDownLatch
 
 /**
  * A proxy on 127.0.0.1:[port] for other programs on this device, for SOCKS5 and HTTP: the first byte tells
@@ -91,7 +92,10 @@ class ProxyDoor(
             s.close()
             throw e
         }
-        join(client, s)
+        // The proxy behind does the talking, so where it goes is seen only on the way.
+        val peek = SocksPeek()
+        var visit: ProxyUse.Visit? = null
+        join(client, s, { visit }) { b, n -> if (visit == null) peek.more(b, n)?.let { visit = ProxyUse.visit(user(client), it) } else visit?.sent(n) }
     }
 
     /** Only connections. UDP would need a port of its own, which the proxy behind opens for this device alone. */
@@ -110,7 +114,7 @@ class ProxyDoor(
         }
         s.tcpNoDelay = true
         Socks5.replySuccess(out)
-        join(client, s)
+        join(client, s, req.host)
     }
 
     private fun http(client: Socket, first: Int, up: Int) {
@@ -125,6 +129,7 @@ class ProxyDoor(
             out.write(answer("403 Forbidden"))
             return client.close()
         }
+        ask.agent?.let { ProxyUse.heard(user(client), it) }
         val s = try {
             Socks5Client.connect(up, ask.host, ask.port, CONNECT_MS)
         } catch (_: IOException) {
@@ -134,24 +139,49 @@ class ProxyDoor(
         s.tcpNoDelay = true
         if (ask.forward == null) out.write("HTTP/1.1 200 Connection established\r\n\r\n".toByteArray())
         else s.getOutputStream().write(ask.forward.toByteArray(Charsets.ISO_8859_1))
-        join(client, s)
+        join(client, s, ask.host, ask.forward?.length ?: 0)
     }
 
-    private fun join(client: Socket, s: Socket) {
+    /** Whose connection it is, for [ProxyUse]. */
+    private fun user(client: Socket): String = if (shared == null) ProxyUse.HERE else client.inetAddress.hostAddress ?: "?"
+
+    /** [site] has answered, and got [sent] bytes already. */
+    private fun join(client: Socket, s: Socket, site: String, sent: Int = 0) {
+        val visit = ProxyUse.visit(user(client), site)
+        visit.sent(sent)
+        try {
+            join(client, s, { visit }) { _, n -> visit.sent(n) }
+        } catch (e: Throwable) {
+            visit.cancel()
+            throw e
+        }
+    }
+
+    /** [visit] is asked for as things pass: for some it is not known before. */
+    private fun join(client: Socket, s: Socket, visit: () -> ProxyUse.Visit?, onSent: (ByteArray, Int) -> Unit) {
         client.soTimeout = 0
         s.soTimeout = 0
+        val sentAll = CountDownLatch(1)
         try {
             Background.start("proxy-back") {
-                Socks5.pump(s.getInputStream(), client.getOutputStream())
+                Socks5.pump(s.getInputStream(), client.getOutputStream()) { _, n -> visit()?.received(n) }
                 runCatching { client.shutdownOutput() }
                 runCatching { s.close(); client.close() }
+                // With both closed, the other direction ends at once.
+                sentAll.await()
+                visit()?.sideDone()
             }
         } catch (e: Throwable) {
             s.close()
             throw e
         }
-        Socks5.pump(client.getInputStream(), s.getOutputStream())
-        runCatching { s.shutdownOutput() }
+        try {
+            Socks5.pump(client.getInputStream(), s.getOutputStream(), onSent)
+        } finally {
+            runCatching { s.shutdownOutput() }
+            visit()?.sideDone()
+            sentAll.countDown()
+        }
     }
 
     internal companion object {
@@ -191,16 +221,17 @@ class ProxyDoor(
 }
 
 /** What a program asks of an HTTP proxy: a tunnel to [host], or with [forward] one page, whose request goes on as that says. */
-internal class HttpAsk(val host: String, val port: Int, val forward: String?) {
+internal class HttpAsk(val host: String, val port: Int, val forward: String?, /** What the program calls itself. */ val agent: String? = null) {
     companion object {
         fun parse(head: String): HttpAsk? {
             val lines = head.split("\r\n", "\n")
             val (method, target, version) = lines[0].split(' ').takeIf { it.size == 3 } ?: return null
             if (!version.startsWith("HTTP/")) return null
+            val agent = lines.firstOrNull { it.startsWith("User-Agent:", ignoreCase = true) }?.substringAfter(':')?.trim()
             if (method == "CONNECT") {
                 val port = target.substringAfterLast(':').toIntOrNull()?.takeIf { it in 1..65535 } ?: return null
                 val host = bare(target.substringBeforeLast(':', ""))
-                return if (host == null) null else HttpAsk(host, port, null)
+                return if (host == null) null else HttpAsk(host, port, null, agent)
             }
             val url = runCatching { URI(target) }.getOrNull()
             if (url?.scheme?.lowercase() != "http") return null
@@ -209,7 +240,7 @@ internal class HttpAsk(val host: String, val port: Int, val forward: String?) {
             val headers = lines.drop(1).takeWhile { it.isNotEmpty() }.filter { it.substringBefore(':').trim().lowercase() !in OURS }
             // The next page may be another site's, so each one takes a connection of its own.
             val forward = listOf("$method ${if (path.startsWith('/')) path else "/$path"} $version") + headers + "Connection: close"
-            return HttpAsk(host, if (url.port > 0) url.port else 80, forward.joinToString("\r\n", postfix = "\r\n\r\n"))
+            return HttpAsk(host, if (url.port > 0) url.port else 80, forward.joinToString("\r\n", postfix = "\r\n\r\n"), agent)
         }
 
         /** An IPv6 address comes in brackets. SOCKS5 takes names of up to 255 letters. */
@@ -269,6 +300,8 @@ object ProxyDoors {
             }
         } finally {
             sync(emptyMap())
+            ProxyUse.collect()
+            ProxyUse.save()
         }
     }
 

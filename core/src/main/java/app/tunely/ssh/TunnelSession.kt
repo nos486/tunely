@@ -12,6 +12,7 @@ import app.tunely.vpn.VpnUpstream
 import com.jcraft.jsch.JSch
 import com.jcraft.jsch.ProxySOCKS5
 import com.jcraft.jsch.Session
+import com.jcraft.jsch.SocketFactory
 import com.jcraft.jsch.UIKeyboardInteractive
 import com.jcraft.jsch.UserInfo
 
@@ -38,6 +39,8 @@ class TunnelSession(
     private val profile: Profile,
     private val chain: List<Profile>,
     private val viaSocksPort: Int = 0,
+    /** Counts what passes through the forwards, if given. */
+    private val ports: TrafficCounter? = null,
     private val onHop: (Int) -> Unit = {},
 ) : Link {
     private val sessions = mutableListOf<Session>()
@@ -109,19 +112,19 @@ class TunnelSession(
         val target = sessions.last()
         when (f.type) {
             ForwardType.LOCAL -> {
-                target.setPortForwardingL(f.bindHost, f.bindPort, f.targetHost, f.targetPort)
+                target.setPortForwardingL(f.bindHost, f.bindPort, f.targetHost, f.targetPort, ports?.let(::CountedPorts))
             }
             ForwardType.REMOTE -> {
-                target.setPortForwardingR(f.bindHost, f.bindPort, f.targetHost, f.targetPort)
+                target.setPortForwardingR(f.bindHost, f.bindPort, f.targetHost, f.targetPort, ports?.let(::CountedPorts) as SocketFactory?)
             }
             ForwardType.DYNAMIC -> {
-                val srv = LocalSocksServer(f.bindHost, f.bindPort, profile) { target }
+                val srv = LocalSocksServer(f.bindHost, f.bindPort, profile, ports) { target }
                 srv.start()
                 socksServers += srv
             }
             ForwardType.REMOTE_SOCKS -> {
                 target.setPortForwardingR(
-                    f.bindHost, f.bindPort, ReverseSocksDaemon::class.java.name, arrayOf<Any>(profile.id, f.viaVpn),
+                    f.bindHost, f.bindPort, ReverseSocksDaemon::class.java.name, arrayOf<Any?>(profile.id, f.viaVpn, ports),
                 )
             }
         }
