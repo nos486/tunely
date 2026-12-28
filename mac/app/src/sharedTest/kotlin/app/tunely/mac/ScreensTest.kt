@@ -235,6 +235,7 @@ class ScreensTest {
         draw(File(out, "proxy-main.png")) { App(host, tunnels, first = Page.PROXY, over = Over.MainProxy) }
         draw(File(out, "proxy-local.png"), 1000) { App(host, tunnels, first = Page.PROXY, over = Over.Port(ports[2])) }
         draw(File(out, "home-shared.png"), 1000, 1240) { App(host, tunnels) }
+        draw(File(out, "home-readme.png"), 900, 1440) { App(host, tunnels) }
         showShared(SharedProxy.State())
         Store.setShareProxy(false)
         // The firewall, with requests as they come.
@@ -264,6 +265,7 @@ class ScreensTest {
             Store.setTheme(mode)
             for (part in FirewallPart.entries) draw(File(out, "firewall-${part.name.lowercase()}-$mode.png"), 900) { App(host, tunnels, first = Page.FIREWALL, part = part) }
         }
+        for (part in listOf(FirewallPart.RULES, FirewallPart.LIVE)) draw(File(out, "${part.name.lowercase()}-readme.png")) { App(host, tunnels, first = Page.FIREWALL, part = part) }
         draw(File(out, "home-rules.png"), 1000, 1240) { App(host, tunnels) }
         // More than one network, and apps that are kept to one of them.
         val modem = Exit("usb0", "USB network")
