@@ -14,6 +14,12 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -59,6 +65,17 @@ private val LINES = 82.dp
 /** How much more room there is for the stations, if there are any. The lines are straight in the last part. */
 private val STATIONS = 22.dp
 private val STRAIGHT = 32.dp
+/** How wide the boxes of the senders are, and the room for the lines from them. */
+private val SENDERS = 214.dp
+private val SENDER_LINES = 34.dp
+/** How far the two hubs are from the middle, when the proxy has one too. */
+private val HUB_APART = 36.dp
+
+/**
+ * Who sends, as a box left of the graph where there is room for it: the apps of this device, or with [proxy], what
+ * comes in by the proxy, such as other devices of the network. [rate] is in bytes a second.
+ */
+data class Sender(val icon: ImageVector, val title: String, val text: String, val proxy: Boolean, val rate: Long = 0)
 private val STATION = 24.dp
 private val DEVICE = 44.dp
 
@@ -92,6 +109,8 @@ fun RouteGraph(
     proxy: (Lane) -> ProxyLive? = { null },
     /** A tap on its station. */
     onProxy: () -> Unit = {},
+    /** Boxes left of the graph for who sends. Those of the proxy are left out while nothing uses it. */
+    senders: List<Sender> = emptyList(),
     /** One way, in the look of the app. */
     card: @Composable (Lane, LaneLook, LanePlace) -> Unit,
 ) {
@@ -99,6 +118,13 @@ fun RouteGraph(
     val lives = lanes.mapNotNull { lane -> proxy(lane)?.let { lane.key to it } }.toMap()
     val gated = lives.isNotEmpty() || lanes.any { it.gates.isNotEmpty() }
     val lines = if (gated) LINES + STATIONS else LINES
+    val shown = senders.filter { !it.proxy || lives.isNotEmpty() }
+    // The proxy has a hub of its own, under that of the device.
+    val twoHubs = shown.any { it.proxy }
+    val left = if (shown.isEmpty()) 0.dp else SENDERS + SENDER_LINES
+    val apart = if (twoHubs) HUB_APART else 0.dp
+    val senderAt = remember { mutableStateMapOf<Int, Float>() }
+    var whole by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val accent = MaterialTheme.colorScheme.primary
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
@@ -121,22 +147,53 @@ fun RouteGraph(
         }
     }
 
-    Box(Modifier.fillMaxWidth()) {
+    Box(Modifier.fillMaxWidth().onPlaced { whole = it }) {
         Canvas(Modifier.matchParentSize()) {
-            val from = Offset(DEVICE.toPx(), size.height / 2)
+            val from = Offset((left + DEVICE).toPx(), size.height / 2 - apart.toPx())
+            val fromProxy = Offset(from.x, size.height / 2 + apart.toPx())
             // The ones that stand out are drawn last, over the others where they leave together.
             val straight = if (gated) STRAIGHT.toPx() else 0f
             val ends = ordinary.mapNotNull { (lane, look) -> places[lane.key]?.middle(lane, lane.key in lives)?.let { it to look } } +
                 gates.mapNotNull { g -> places[g.lane.key]?.middle(g.gate)?.let { it to g.look } } +
                 proxies.mapNotNull { (lane, look) -> places[lane.key]?.proxyMiddle?.let { it to look } }
-            ends.sortedBy { (_, l) -> if (l.busy) 2 else if (l.flows) 1 else 0 }.forEach { (y, look) -> link(from, Offset(lines.toPx(), y), straight, look, run) }
+            val ofProxy = proxies.map { it.second }.toSet()
+            ends.sortedBy { (_, l) -> if (l.busy) 2 else if (l.flows) 1 else 0 }.forEach { (y, look) ->
+                link(if (twoHubs && look in ofProxy) fromProxy else from, Offset((left + lines).toPx(), y), straight, look, run)
+            }
+            // From each sender to its hub.
+            shown.forEachIndexed { i, s ->
+                val y = senderAt[i] ?: return@forEachIndexed
+                val hub = if (s.proxy) fromProxy else from
+                link(Offset(SENDERS.toPx(), y), Offset(hub.x - DEVICE.toPx(), hub.y), 0f, LaneLook(if (s.proxy) accent else muted, flows = true, closed = false, null, s.rate), run)
+            }
         }
         Box(
-            Modifier.align(Alignment.CenterStart).size(DEVICE).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            Modifier.align(Alignment.CenterStart).offset(x = left, y = -apart).size(DEVICE).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh)
                 .border(1.5.dp, if (on) accent.copy(alpha = 0.6f) else hairline, CircleShape),
             contentAlignment = Alignment.Center,
         ) { Icon(device, deviceName, Modifier.size(22.dp), tint = if (on) accent else muted) }
-        Column(Modifier.padding(start = lines), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (twoHubs) Box(
+            Modifier.align(Alignment.CenterStart).offset(x = left, y = apart).size(DEVICE).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .border(1.5.dp, accent.copy(alpha = 0.6f), CircleShape).clickable(role = Role.Button, onClick = onProxy),
+            contentAlignment = Alignment.Center,
+        ) { Icon(TnIcons.Proxy, "Proxy", Modifier.size(22.dp), tint = accent) }
+        if (shown.isNotEmpty()) Column(Modifier.align(Alignment.CenterStart).width(SENDERS), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val shape = RoundedCornerShape(10.dp)
+            shown.forEachIndexed { i, s ->
+                Row(
+                    Modifier.fillMaxWidth().onPlaced { box -> whole?.takeIf { it.isAttached }?.let { senderAt[i] = it.localPositionOf(box, Offset.Zero).y + box.size.height / 2f } }
+                        .clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHigh).border(1.dp, hairline, shape).padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(s.icon, null, Modifier.size(16.dp), tint = if (s.proxy) accent else muted)
+                    Column {
+                        Text(s.title, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(s.text, fontSize = 11.sp, lineHeight = 14.sp, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        }
+        Column(Modifier.padding(start = left + lines), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             looks.forEach { (lane, look) ->
                 key(lane.key) {
                     val place = remember { LanePlace() }
@@ -149,12 +206,12 @@ fun RouteGraph(
             key(g.lane.key, g.gate.key) {
                 val exit = g.gate.exit
                 val marks = if (exit != null) listOf(Mark(TnIcons.Cable, exit.title) { onExit(exit) }) else g.gate.rules.map { Mark(it.icon, it.title) { onGate(it) } }
-                Station(marks, g.look, Modifier.align(Alignment.TopStart).station(lines, marks.size) { places[g.lane.key]?.middle(g.gate) })
+                Station(marks, g.look, Modifier.align(Alignment.TopStart).station(left + lines, marks.size) { places[g.lane.key]?.middle(g.gate) })
             }
         }
         proxies.forEach { (lane, look) ->
             key(lane.key, "proxy") {
-                Station(listOf(Mark(TnIcons.Proxy, "Proxy", onProxy)), look, Modifier.align(Alignment.TopStart).station(lines, 1) { places[lane.key]?.proxyMiddle })
+                Station(listOf(Mark(TnIcons.Proxy, "Proxy", onProxy)), look, Modifier.align(Alignment.TopStart).station(left + lines, 1) { places[lane.key]?.proxyMiddle })
             }
         }
     }
