@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -33,8 +34,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
@@ -52,9 +57,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.tunely.Attention
 import app.tunely.data.Profile
+import app.tunely.data.Shortcuts
 import app.tunely.data.Store
 import app.tunely.data.Vault
+import app.tunely.geo.AdBlock
 import app.tunely.service.IpChecks
 import app.tunely.service.Phase
 import app.tunely.service.TunnelStatus
@@ -63,7 +71,7 @@ import app.tunely.vpn.SharedProxy
 
 /**
  * At the top of the home page, in one card: the firewall and the VPN, each with a button of its own, then
- * the connection of the VPN and the firewall's rules. [p] is that connection, or null when there is none yet.
+ * the small buttons, and the connection of the VPN. [p] is that connection, or null when there is none yet.
  */
 @Composable
 fun HomeHeader(
@@ -74,8 +82,8 @@ fun HomeHeader(
     now: Long,
     onChoose: () -> Unit,
     onAdd: () -> Unit,
-    onFirewall: () -> Unit,
-    onProxy: () -> Unit,
+    /** Opens what a small button is about; see [app.tunely.data.Shortcuts]. */
+    onShortcut: (String) -> Unit,
     onVpn: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -114,26 +122,41 @@ fun HomeHeader(
             if (vault.chain.size > 1) Way(vault, statuses)
         }
         Line()
+        Buttons(vault, statuses, broken, onShortcut)
+        Line()
         if (p != null) HeaderRow({ Badge(p, vault.exitIps[p.id], 28.dp) }, p.displayName, p.address, 0f, "Choose another", onChoose)
         else HeaderRow({ Icon(TnIcons.Servers, null, Modifier.size(20.dp), tint = cs.primary) }, "Add your first connection", "A V2Ray link, an OpenVPN or WireGuard file, or a server to sign in to", -90f, "Go to VPN", onAdd)
-        Line()
-        val sum = vault.appRoutes.firewallSummary
-        HeaderRow(
-            { Icon(TnIcons.Shield, null, Modifier.size(20.dp), tint = if (vault.guards) StatusColors.Good else cs.onSurfaceVariant) }, "Firewall rules",
-            when {
-                sum.isEmpty() -> "Block apps, or keep them to Wi-Fi or mobile data"
-                vault.on -> sum
-                else -> "Off now: $sum"
-            },
-            -90f, "Open the firewall", onFirewall,
-        )
-        Line()
-        val shared by SharedProxy.state.collectAsState()
-        val mood = tunnelsMood(vault, statuses)
-        HeaderRow(
-            { Icon(TnIcons.Proxy, null, Modifier.size(20.dp), tint = portColor(if (mood == PortMood.OFF && shared.devices > 0) PortMood.UP else mood)) }, "Proxy",
-            proxyLine(vault, statuses, shared, "hotspot").ifEmpty { "Reverse tunnels, ports, and the hotspot" }, -90f, "Open the proxy page", onProxy,
-        )
+    }
+}
+
+/** The small buttons, and the page to choose them. */
+@Composable
+private fun Buttons(vault: Vault, statuses: Map<String, TunnelStatus>, broken: Boolean, onOpen: (String) -> Unit) {
+    val shared by SharedProxy.state.collectAsState()
+    val ads by AdBlock.status.collectAsState()
+    val seen by Attention.watched.collectAsState()
+    var editing by remember { mutableStateOf(false) }
+    val place = ShortcutPlace(computer = false, wall = if (!vault.on) "Firewall off" else if (broken) "Not working" else null)
+    ShortcutRow(
+        vault, statuses, shared, ads, place, seen, onTap = ::flipShortcut, onHold = onOpen, onEdit = { editing = true },
+        modifier = Modifier.padding(horizontal = 6.dp, vertical = 5.dp),
+    )
+    if (editing) MenuSheet("Buttons on Home", { editing = false }) {
+        Muted("Choose up to ${Shortcuts.MAX}. On Home, hold a button to open its settings.", Modifier.padding(start = 2.dp))
+        val all = Shortcuts.all(vault).mapNotNull { k -> shortcutView(k, vault, statuses, shared, ads, place)?.let { k to it } }
+        val chosen = vault.shortcuts.filter { k -> all.any { it.first == k } }
+        Rows(all.map { (k, v) ->
+            @Composable {
+                val on = k in chosen
+                val free = on || chosen.size < Shortcuts.MAX
+                ListRow(
+                    v.title, aboutShortcut(k, computer = false, "phone"),
+                    Modifier.toggleable(on, enabled = free, role = Role.Switch) { Store.setShortcuts(if (it) chosen + k else chosen - k) }.alpha(if (free) 1f else 0.4f).padding(horizontal = 14.dp, vertical = 9.dp),
+                    leading = { Icon(v.icon, null, Modifier.size(20.dp), tint = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant) },
+                    trailing = { CheckMark(on) },
+                )
+            }
+        })
     }
 }
 

@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -44,6 +45,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -68,10 +70,13 @@ import app.tunely.data.AppRoutes
 import app.tunely.data.ChainEntry
 import app.tunely.data.ExitIp
 import app.tunely.data.Profile
+import app.tunely.data.Shortcuts
 import app.tunely.data.SiteRules
 import app.tunely.data.Store
 import app.tunely.data.Usage
 import app.tunely.data.Vault
+import app.tunely.geo.AdBlock
+import app.tunely.geo.AdListStatus
 import app.tunely.mac.MacHost
 import app.tunely.mac.Os
 import app.tunely.mac.Tunnels
@@ -83,6 +88,7 @@ import app.tunely.service.TunnelHub
 import app.tunely.service.TunnelStatus
 import app.tunely.ssh.formatBytes
 import app.tunely.ui.Badge
+import app.tunely.ui.DnsPart
 import app.tunely.ui.GateRows
 import app.tunely.ui.Lane
 import app.tunely.ui.LaneKind
@@ -92,11 +98,16 @@ import app.tunely.ui.LaneLook
 import app.tunely.ui.LanePlace
 import app.tunely.ui.Palette
 import app.tunely.ui.RouteGraph
+import app.tunely.ui.ShortcutPlace
+import app.tunely.ui.ShortcutRow
 import app.tunely.ui.Sparkline
 import app.tunely.ui.TnIcons
 import app.tunely.ui.Traffic
+import app.tunely.ui.aboutShortcut
+import app.tunely.ui.flipShortcut
 import app.tunely.ui.lanesOf
 import app.tunely.ui.lanesOfWall
+import app.tunely.ui.shortcutView
 import app.tunely.vpn.ProxyDoors
 import java.time.LocalDate
 import kotlin.math.abs
@@ -142,7 +153,10 @@ fun HomePage(host: MacHost, actions: Actions) {
     ) {
         if (p == null) {
             Welcome { actions.go(Page.VPN) }
-            Panel { FirewallSwitch(host, actions) }
+            Panel {
+                FirewallSwitch(host, actions)
+                SmallButtons(host, actions)
+            }
             return@Column
         }
         val order = orderOf(vault, host, p)
@@ -263,9 +277,63 @@ private fun Hero(p: Profile, order: List<ChainEntry>, host: MacHost, actions: Ac
         )
         if (state.short == PROXY_ONLY) Box(Modifier.padding(top = 6.dp)) { Action("Turn the firewall on", strong = true) { actions.save { actions.tunnels.setFirewall(true) } } }
         if (on && state.mood == Mood.ON) ExitLine(p, actions)
+        Box(Modifier.padding(vertical = 6.dp)) { Line() }
+        SmallButtons(host, actions)
         Box(Modifier.height(5.dp))
         Chooser(p, vault, host, actions, on)
         if (order.size > 1) Way(order.mapNotNull { Store.profile(it.id) }, if (on) statuses.mapValues { it.value.phase } else null)
+    }
+}
+
+/** The small buttons, as on Android, and a sheet to choose them. */
+@Composable
+private fun SmallButtons(host: MacHost, actions: Actions) {
+    val vault by Store.vault.collectAsState()
+    val statuses by TunnelHub.status.collectAsState()
+    val shared by SharedProxy.state.collectAsState()
+    val ads by AdBlock.status.collectAsState()
+    val whole by host.wholeMac.collectAsState()
+    val seen by Attention.watched.collectAsState()
+    var editing by remember { mutableStateOf(false) }
+    val place = ShortcutPlace(computer = true, wall = if (!vault.on) "Firewall off" else if (wallState(vault, host).problem != null) "Not working" else null, whole = whole)
+    ShortcutRow(
+        vault, statuses, shared, ads, place, seen, size = 38.dp,
+        onTap = { key -> actions.save { flipShortcut(key) } }, onHold = { key -> openShortcut(key, actions) }, onEdit = { editing = true },
+    )
+    if (editing) Sheet("Buttons on Home", { editing = false }, { Action("Done", strong = true) { editing = false } }) { ShortcutChoices(vault, statuses, shared, ads, place, actions) }
+}
+
+private fun openShortcut(key: String, actions: Actions) {
+    val own = Shortcuts.ownOf(key)
+    when {
+        own != null -> actions.open(Over.OwnList(own))
+        Shortcuts.ruleOf(key) != null -> actions.firewall(FirewallPart.RULES)
+        key == Shortcuts.ADS -> actions.dns(DnsPart.ADS)
+        else -> actions.go(Page.PROXY)
+    }
+}
+
+/** Which small buttons there are. */
+@Composable
+internal fun ShortcutChoices(vault: Vault, statuses: Map<String, TunnelStatus>, shared: SharedProxy.State, ads: AdListStatus, place: ShortcutPlace, actions: Actions) {
+    val all = Shortcuts.all(vault).mapNotNull { k -> shortcutView(k, vault, statuses, shared, ads, place)?.let { k to it } }
+    val chosen = vault.shortcuts.filter { k -> all.any { it.first == k } }
+    Note("Choose up to ${Shortcuts.MAX}. On Home, right-click a button to open its settings.")
+    all.forEach { (k, v) ->
+        val on = k in chosen
+        val free = on || chosen.size < Shortcuts.MAX
+        Row(
+            Modifier.fillMaxWidth().toggleable(on, enabled = free, role = Role.Switch) { actions.save { Store.setShortcuts(if (it) chosen + k else chosen - k) } }
+                .alpha(if (free) 1f else 0.4f).padding(vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            WayIcon(v.icon, if (on) accent else muted)
+            Column(Modifier.weight(1f)) {
+                Text(v.title, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Note(aboutShortcut(k, computer = true, Os.DEVICE), lines = 1)
+            }
+            if (on) Icon(TnIcons.Check, null, Modifier.size(16.dp), tint = accent)
+        }
     }
 }
 

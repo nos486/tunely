@@ -93,6 +93,9 @@ object TnIcons {
         }
     }
 
+    /** The ad blocker: a circle that is crossed out. */
+    val Block by lazy { icon("block") { circle(12f, 12f, 8.5f); line(6f, 6f, 18f, 18f) } }
+
     /** Power, for stopping. */
     val Power by lazy {
         icon("power") {

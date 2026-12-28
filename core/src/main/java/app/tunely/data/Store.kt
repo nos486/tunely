@@ -394,6 +394,13 @@ object Store {
         save(v.copy(ownRules = v.ownRules.filterNot { it.id == id }))
     }
 
+    /** Turns on or off what the button [key] on the home page is for; see [Shortcuts]. */
+    @Synchronized
+    fun flip(key: String) = save(_vault.value.flipped(key))
+
+    @Synchronized
+    fun setShortcuts(keys: List<String>) = save(_vault.value.copy(shortcuts = keys.distinct().take(Shortcuts.MAX)))
+
     @Synchronized
     fun setRestDirect(on: Boolean) {
         val v = _vault.value

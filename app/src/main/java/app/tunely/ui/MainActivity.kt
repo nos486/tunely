@@ -51,6 +51,7 @@ import app.tunely.Attention
 import app.tunely.data.Kind
 import app.tunely.data.PortTunnel
 import app.tunely.data.RouteProfile
+import app.tunely.data.Shortcuts
 import app.tunely.data.SiteRules
 import app.tunely.data.Store
 import app.tunely.service.NewApps
@@ -192,11 +193,20 @@ fun AppRoot(start: Tab = Tab.HOME) {
                     Tab.HOME -> HomeScreen(
                         onDetails = { go(Screen.Detail(it)) }, onApp = { app = it }, onPickApps = { go(Screen.PickApps(it)) }, onSites = { go(Screen.Sites(it)) },
                         onConnections = { show(Tab.VPN) }, onApps = { show(Tab.REPORTS) }, onSettings = { go(Screen.Settings) }, onLogs = { go(Screen.Logs) }, onProfile = onProfile,
-                        onFirewall = {
-                            part = FirewallPart.OVERVIEW
-                            show(Tab.FIREWALL)
-                        },
                         onProxy = { show(Tab.PROXY) },
+                        onShortcut = { key ->
+                            val rule = Shortcuts.ruleOf(key)
+                            val own = Shortcuts.ownOf(key)
+                            when {
+                                rule != null -> go(Screen.Rule(rule))
+                                own != null -> go(Screen.OwnRule(own))
+                                key == Shortcuts.ADS -> {
+                                    dnsPart = DnsPart.ADS
+                                    show(Tab.DNS)
+                                }
+                                else -> show(Tab.PROXY)
+                            }
+                        },
                     )
                     Tab.VPN -> ConnectionsScreen(
                         onDetails = { go(Screen.Detail(it)) }, onAdd = { go(Screen.Edit(null, it)) }, onAddSocks = { go(Screen.Edit(null, Kind.XRAY, socks = true)) },

@@ -1,7 +1,9 @@
 package app.tunely.geo
 
 import app.tunely.Host
+import app.tunely.Pulse
 import app.tunely.data.LogBus
+import app.tunely.data.Shortcuts
 import app.tunely.data.SiteRules
 import app.tunely.data.Store
 import app.tunely.service.TunnelHub
@@ -125,7 +127,12 @@ object GeoRules {
 
     // ---- Matching ----
 
-    private class Entry(val key: String, val target: String, val list: SiteList)
+    private class Entry(val key: String, val target: String, val list: SiteList) {
+        private val pulse = Shortcuts.rule(key)
+
+        /** Its [target], for something that goes there now. */
+        fun decides(): String = target.also { Pulse.hit(pulse) }
+    }
 
     /** The rules in the order they are tried, made again when a rule or a list changes. */
     private class Active(val rules: Map<String, String>, val lists: Map<String, SiteList>) {
@@ -152,7 +159,7 @@ object GeoRules {
      * Null when no rule is about it. Without [learned], an address is only looked for in the lists.
      */
     fun targetOf(host: String, learned: Boolean = true): String? {
-        if (':' !in host && parseIpv4(host) == null) return entryOf(host)?.target
+        if (':' !in host && parseIpv4(host) == null) return entryOf(host)?.decides()
         return runCatching { InetAddress.getByName(host).address }.getOrNull()?.let { targetOf(it, learned) }
     }
 
@@ -162,12 +169,12 @@ object GeoRules {
         if (entries.isEmpty()) return null
         val a = ByteBuffer.wrap(address)
         if (learned) this.learned[a]?.let { (key, until) ->
-            if (until > System.currentTimeMillis()) entries.firstOrNull { it.key == key }?.let { return it.target }
+            if (until > System.currentTimeMillis()) entries.firstOrNull { it.key == key }?.let { return it.decides() }
             else this.learned.remove(a)
         }
         if (address.size != 4) return null
         val ip = ByteBuffer.wrap(address).int.toLong() and 0xFFFFFFFFL
-        return entries.firstOrNull { it.list.matchesIp(ip) }?.target
+        return entries.firstOrNull { it.list.matchesIp(ip) }?.decides()
     }
 
     /**

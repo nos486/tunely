@@ -98,6 +98,16 @@ A profile holds the way of each app, what all other apps do, and the rules for s
 - **All other apps** can use the VPN, go direct or be blocked. While they are blocked, Android's own parts still have internet, because they look up names for every app. Google Play services doesn't, so choose it as well if notifications stay away.
 - Connections, the chain, DNS and the other settings are the same in all profiles.
 
+### The buttons on Home
+Under the firewall and the VPN on **Home** are small buttons. A tap turns one on or off. Hold it, or right-click it on a computer, to open its settings. **Edit** chooses which ones there are, up to four:
+
+- **Ad block** is the ad blocker.
+- **Hotspot**, or **Share** on a computer, lets devices on the phone's hotspot or the computer's local network use the VPN. Android doesn't let apps turn on the hotspot itself.
+- **Tunnels** turns off all reverse tunnels, and turns those back on that were on before.
+- **Iran direct**, **.ir sites**, and any other rule for a service or a country that you added, and your own lists. A rule that comes back sends its sites where it did before.
+
+A filled button works now. One with only an edge is on, but waits for what it says: the firewall, the VPN or the hotspot. While you look, **Ad block** lights up in red each time something is blocked, **Hotspot** and **Tunnels** light up while something is sent through them, and a rule does each time it decides about a site.
+
 ### The firewall
 The **Firewall** button at the top of **Home**, and the switch in the **Firewall** tab, turn it on or off. It works with the VPN and without one. To connect or disconnect leaves it as it is, and to turn it off leaves the VPN connected, as a proxy.
 

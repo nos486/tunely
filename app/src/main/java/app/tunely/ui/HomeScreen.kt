@@ -79,8 +79,9 @@ fun HomeScreen(
     onSettings: () -> Unit,
     onLogs: () -> Unit,
     onProfile: (String?) -> Unit,
-    onFirewall: () -> Unit,
     onProxy: () -> Unit,
+    /** Opens what a small button is about; see [app.tunely.data.Shortcuts]. */
+    onShortcut: (String) -> Unit,
 ) {
     val ctx = LocalContext.current
     val vault by Store.vault.collectAsState()
@@ -139,7 +140,7 @@ fun HomeScreen(
         ) {
             item(key = "hero") {
                 Column(verticalArrangement = Arrangement.spacedBy(Ds.gapXl)) {
-                    HomeHeader(top, vault, statuses, state, now, onChoose = { choosing = true }, onAdd = onConnections, onFirewall = onFirewall, onProxy = onProxy) {
+                    HomeHeader(top, vault, statuses, state, now, onChoose = { choosing = true }, onAdd = onConnections, onShortcut = onShortcut) {
                         if (on) TunnelService.send(ctx, TunnelService.ACTION_STOP_ALL) else run(vault.plan)
                     }
                     FirewallProblem(vault)

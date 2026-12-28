@@ -6,6 +6,15 @@ Each change adds its lines under "## Next". To release, rename "## Next" to the 
 Without a section for its version, a release stops before it builds anything.
 -->
 
+## Next
+
+### New
+- **Small buttons on Home**, on every system, under the firewall and the VPN: the ad blocker, sharing with the hotspot or the local network, all reverse tunnels, and Iran direct. A tap turns one on or off. Hold it, or right-click it on a computer, to open its settings. With **Edit** you choose up to four, also for `.ir`, your other rules and your own lists. A button that is on but does nothing yet says why, such as "Firewall off".
+- **The buttons light up when they work**: the ad blocker in red each time it blocks something, the others when something passes through them.
+
+### Better
+- Home no longer has rows for the firewall's rules and the proxy, which have tabs of their own.
+
 ## 0.41.0
 
 ### New
