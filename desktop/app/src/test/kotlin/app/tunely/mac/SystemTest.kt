@@ -126,6 +126,40 @@ class SystemTest {
         assertEquals(listOf("192.168.1.1", "9.9.9.9"), MacNetwork.servers("nameserver 127.0.0.53 nameserver 192.168.1.1 fe80::1 9.9.9.9 ${VpnConfig.DNS_V4} 9.9.9.9"))
     }
 
+    @Test fun tellsTheCardsApart() {
+        fun linux(name: String, path: String, wireless: Boolean = false) = Cards.linuxKind(name, wireless, path)
+        assertEquals(CardKind.WIFI, linux("wlx1", "/sys/devices/pci0000:00/0000:00:14.0/usb1/1-2/1-2:1.0/net/wlx1", wireless = true))
+        assertEquals(CardKind.CABLE, linux("enp3s0", "/sys/devices/pci0000:00/0000:00:1c.0/0000:03:00.0/net/enp3s0"))
+        assertEquals(CardKind.USB, linux("enx0c5b8f279a64", "/sys/devices/pci0000:00/0000:00:14.0/usb1/1-2/1-2:1.0/net/enx0c5b8f279a64"))
+        assertEquals(CardKind.MOBILE, linux("wwan0", "/sys/devices/pci0000:00/0000:00:14.0/usb1/1-3/1-3:1.4/net/wwan0"))
+        assertEquals(CardKind.MOBILE, linux("ppp0", "/sys/devices/virtual/net/ppp0"))
+        assertNull(linux("tap7", "/sys/devices/virtual/net/tap7"))
+        assertEquals(CardKind.WIFI, Cards.windowsKind(71, "Intel(R) Wi-Fi 6 AX201 160MHz"))
+        assertEquals(CardKind.CABLE, Cards.windowsKind(6, "Realtek PCIe GbE Family Controller"))
+        assertEquals(CardKind.USB, Cards.windowsKind(6, "Remote NDIS based Internet Sharing Device"))
+        assertEquals(CardKind.MOBILE, Cards.windowsKind(243, "Generic Mobile Broadband Adapter"))
+        assertEquals(
+            mapOf("wlan0" to "10.0.0.1", "usb0" to "192.168.8.1"),
+            Cards.gateways("default via 10.0.0.1 dev wlan0 proto dhcp metric 600\ndefault via 10.0.0.9 dev wlan0 metric 700\ndefault dev ppp0 scope link\ndefault via 192.168.8.1 dev usb0 metric 100\n"),
+        )
+    }
+
+    /** This machine's own, whatever they are. */
+    @Test fun findsAllNetworkCards() {
+        val all = Cards.read()
+        println("The cards: $all")
+        for (c in all) assertEquals(c.address, Cards.address(c.name))
+        assertTrue("$all", all.all { c -> c.prefix in 1..32 && c.dns.isNotEmpty() && c.gateway?.let { Regex("[0-9.]+").matches(it) } != false })
+        assertNull(Cards.address("no-such-card"))
+        if (Os.windows) assertTrue("$all", all.any { it.gateway != null })
+    }
+
+    @Test fun theHelperTakesOnlyGatesThatItKnows() {
+        val card = Card("usb 0", "", CardKind.CABLE, "192.168.8.100", 24, dns = listOf("1.1.1.1", "8.8.8.8"))
+        assertEquals(Gate(20000, card, "192.168.8.2"), Helper.gate("gate=20000:192.168.8.100/24:192.168.8.2:1.1.1.1,8.8.8.8:usb%200"))
+        for (no in listOf("gate=20000", "gate=20000:192.168.8.100/24:router:1.1.1.1:usb0", "gate=20000:192.168.8.100/24:192.168.8.2::usb0", "gate=20000:192.168.8.100/24:192.168.8.2:1.1.1.1:../etc", "app=1:curl")) assertNull(no, Helper.gate(no))
+    }
+
     /** This machine's own. */
     @Test fun findsTheNetworkCard() {
         assumeTrue(Os.windows || runCatching { run("ip", "-V") }.isSuccess)

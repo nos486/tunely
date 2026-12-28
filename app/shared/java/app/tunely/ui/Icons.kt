@@ -200,6 +200,14 @@ object TnIcons {
         }
     }
 
+    /** A network cable: its plug, with the contacts. */
+    val Cable by lazy {
+        icon("cable") {
+            poly(6f, 4.5f, 18f, 4.5f, 18f, 13f, 15f, 13f, 15f, 16f, 9f, 16f, 9f, 13f, 6f, 13f, closed = true)
+            line(9.5f, 4.5f, 9.5f, 7.5f); line(12f, 4.5f, 12f, 7.5f); line(14.5f, 4.5f, 14.5f, 7.5f); line(12f, 16f, 12f, 20f)
+        }
+    }
+
     /** Mobile data: bars that grow. */
     val Signal by lazy { icon("signal") { line(5f, 19f, 5f, 16f); line(9.7f, 19f, 9.7f, 12.5f); line(14.4f, 19f, 14.4f, 9f); line(19f, 19f, 19f, 5f) } }
 

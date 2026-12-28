@@ -250,6 +250,7 @@ class Tunnels(private val host: MacHost, private val scope: CoroutineScope = Cor
             at = System.currentTimeMillis()
             host.checkVpn()
             host.checkWayOut()
+            host.checkExits()
             runCatching { host.newApps.look() }
             if (now.isNotEmpty() && (now != before || slept) && (inUse || host.wall.value.up)) {
                 if (inUse) LogBus.i(null, if (slept) "This ${Os.DEVICE} was asleep, reconnecting" else "Network changed, reconnecting")

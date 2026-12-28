@@ -147,6 +147,7 @@ fun FirewallPage(host: MacHost, actions: Actions) {
 private fun Overview(vault: Vault, host: MacHost, actions: Actions) {
     val routes = vault.appRoutes
     val seen = rememberBlocked(1)
+    val whole by host.wholeMac.collectAsState()
     Scrolling {
         NewAppsNote(host)
         if (!vault.on) WallHint(vault, actions)
@@ -161,6 +162,7 @@ private fun Overview(vault: Vault, host: MacHost, actions: Actions) {
             { Limit("VPN only", "No internet without the VPN, even while it is off for all others", routes.vpnOnly, accent, TnIcons.Lock) { actions.picking = AppRoutes.VPN_ONLY } },
         )
         VpnOnlyProblem(vault)
+        if (whole) NetworkLimits(vault, actions)
         Panel {
             Setting(
                 "Newly installed apps",
@@ -234,7 +236,7 @@ private fun filtersOf(app: String, vault: Vault): String? =
     vault.appRoutes.filters[app]?.count { it.on }?.takeIf { it > 0 }?.let { if (it == 1) "1 filter" else "$it filters" }
 
 @Composable
-private fun Limit(title: String, text: String, apps: Set<String>, color: Color, icon: ImageVector, onClick: () -> Unit) = Row(
+internal fun Limit(title: String, text: String, apps: Set<String>, color: Color, icon: ImageVector, onClick: () -> Unit) = Row(
     Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick),
     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
 ) {

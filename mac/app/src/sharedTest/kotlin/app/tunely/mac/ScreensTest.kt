@@ -19,6 +19,7 @@ import app.tunely.data.AdSettings
 import app.tunely.data.AppRoutes
 import app.tunely.data.DnsSettings
 import app.tunely.data.ExitIp
+import app.tunely.data.Exit
 import app.tunely.data.Filter
 import app.tunely.data.Forward
 import app.tunely.data.ForwardType
@@ -57,6 +58,8 @@ import app.tunely.mac.ui.Over
 import app.tunely.mac.ui.Page
 import app.tunely.mac.ui.PickApps
 import app.tunely.mac.ui.PickAppsSheet
+import app.tunely.mac.ui.showCards
+import app.tunely.mac.ui.targetOf
 import app.tunely.mac.ui.RequestSheetContent
 import app.tunely.mac.ui.SheetCard
 import app.tunely.mac.ui.ShortcutChoices
@@ -250,6 +253,26 @@ class ScreensTest {
             for (part in FirewallPart.entries) draw(File(out, "firewall-${part.name.lowercase()}-$mode.png"), 900) { App(host, tunnels, first = Page.FIREWALL, part = part) }
         }
         draw(File(out, "home-rules.png"), 1000, 1240) { App(host, tunnels) }
+        // More than one network, and apps that are kept to one of them.
+        val modem = Exit("usb0", "USB network")
+        val other = Exit("eth0", "Cable", "192.168.1.9")
+        showCards = listOf(
+            Card("wlan0", "Wi-Fi", CardKind.WIFI, "192.168.1.20", 24, "192.168.1.1"), Card("eth0", "Cable", CardKind.CABLE, "192.168.1.21", 24, "192.168.1.1"),
+            Card("usb0", "USB network", CardKind.USB, "192.168.8.100", 24, "192.168.8.1"),
+        )
+        Store.setExits(modem, listOf(Here.STEAM, Here.GIT))
+        Store.setExit(Here.WEATHER, other)
+        Store.setExit(Here.SLACK, Exit("wwan0", "Mobile modem"))
+        for (mode in 1..2) {
+            Store.setTheme(mode)
+            draw(File(out, "networks-$mode.png"), 1250) { App(host, tunnels, first = Page.FIREWALL) }
+            draw(File(out, "networks-app-$mode.png"), 1100) { Look(mode) { Box(Modifier.fillMaxSize(), Alignment.Center) { SheetCard("Weather", {}) { AppSheetContent(Here.WEATHER, host, Actions(tunnels)) } } } }
+        }
+        draw(File(out, "networks-gone.png"), 1100) { Look(2) { Box(Modifier.fillMaxSize(), Alignment.Center) { SheetCard("Slack", {}) { AppSheetContent(Here.SLACK, host, Actions(tunnels)) } } } }
+        draw(File(out, "networks-pick.png")) { Look(2) { PickAppsSheet(targetOf(modem), Actions(tunnels)) {} } }
+        draw(File(out, "networks-apps.png"), 1000) { App(host, tunnels, first = Page.APPS) }
+        for (app in listOf(Here.STEAM, Here.GIT, Here.WEATHER, Here.SLACK)) Store.setApp(app, null)
+        showCards = emptyList()
         // Names that were looked up.
         Store.setDns(DnsSettings(alone = true, split = true))
         Store.setAds(AdSettings(on = true, allowed = setOf("shop.example.com"), blocked = setOf("spy.example.net")))

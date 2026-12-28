@@ -97,7 +97,7 @@ data class PortTunnel(
 
 /** Which of the phone's networks may be used: whatever there is, or only one kind and nothing without it. Android only. */
 @Serializable
-enum class NetPin { ANY, WIFI, MOBILE }
+enum class NetPin { ANY, WIFI, MOBILE, /** A network cable, or a USB modem, which Android takes for one. */ LAN }
 
 /** What the firewall does about an app that was just installed. */
 @Serializable
@@ -812,7 +812,7 @@ data class NetCopy(val path: List<String>, val net: NetPin) {
 
 /**
  * Who has no internet: [apps], or with [allBut] everybody else. Of those, [mobile] get it after all, over
- * mobile data only, [tunneled] through their VPN connections only, and the [looked] ones as usual, unless
+ * the other network that they are kept to, mostly mobile data, [tunneled] through their VPN connections only, and the [looked] ones as usual, unless
  * they are blocked: they are here to be looked at.
  */
 data class Wall(val apps: Set<String>, val allBut: Boolean, val mobile: Set<String> = emptySet(), val looked: Set<String> = emptySet(), val tunneled: Set<String> = emptySet()) {
@@ -859,7 +859,7 @@ data class RouteProfile(
             val but = listOfNotNull(
                 "$vpn ${if (vpn == 1) "uses" else "use"} the VPN".takeIf { vpn > 0 && !rest.endsWith("VPN") },
                 "$own on ${if (own == 1) "its" else "their"} own connection".takeIf { own > 0 }, "$direct direct".takeIf { direct > 0 }, "$blocked blocked".takeIf { blocked > 0 },
-                appRoutes.pinned.size.let { n -> "$n only on Wi-Fi or mobile data".takeIf { n > 0 } },
+                appRoutes.pinned.size.let { n -> "$n kept to one network".takeIf { n > 0 } },
             )
             return rest + (if (but.isEmpty()) "" else ", but " + but.joinToString(", ")) +
                 when (rules) {
@@ -874,6 +874,18 @@ data class RouteProfile(
         const val FIRST = "first"
         const val FIRST_NAME = "Default"
     }
+}
+
+/**
+ * One network of a computer, which apps can be kept to ([AppRoutes.exits]): the [card] as the system calls it, such
+ * as wlan0, en0 or Ethernet 2, and the [name] that people know it by. With a [gateway], what goes there leaves by that
+ * address in the card's network, and not by the one that the network gave.
+ */
+@Serializable
+data class Exit(val card: String, val name: String = "", val gateway: String = "") {
+    /** Two with the same one are the same, whatever their names. */
+    val id: String get() = if (gateway.isEmpty()) card else "$card>$gateway"
+    val title: String get() = name.ifEmpty { card } + if (gateway.isEmpty()) "" else " via $gateway"
 }
 
 /** What the user typed stays, switched off until it has somewhere to go, when the connection [id] is deleted. */
@@ -896,6 +908,8 @@ data class AppRoutes(
     val othersBlocked: Boolean = false,
     /** Package name → the one kind of network it may use, whichever way it goes. Read [pinned] instead. */
     val nets: Map<String, NetPin> = emptyMap(),
+    /** On a computer: an app that goes [DIRECT] → the only network it goes out by. Read [routed] instead. */
+    val exits: Map<String, Exit> = emptyMap(),
     /**
      * Apps that go through a VPN connection or nowhere, also while the VPN is off for all others.
      * Which one is in [apps], as for any other; see [settled].
@@ -909,11 +923,24 @@ data class AppRoutes(
 
     fun withNet(app: String, net: NetPin): AppRoutes = copy(nets = if (net == NetPin.ANY) nets - app else nets + (app to net))
 
+    /** The apps that go out by one network of the computer, or nowhere. */
+    val routed: Map<String, Exit> get() = if (exits.isEmpty()) exits else exits.filterKeys { apps[it] == DIRECT }
+
+    /** With [app] going out by [exit] only, around the VPN. */
+    fun withExit(app: String, exit: Exit): AppRoutes = copy(apps = apps + (app to DIRECT), exits = exits + (app to exit)).settled()
+
+    /** Makes [pkgs] the apps that go out by [exit]. Its other apps do what all others do. */
+    fun withExits(exit: Exit, pkgs: Collection<String>): AppRoutes {
+        val left = routed.filterValues { it.id == exit.id }.keys - pkgs.toSet()
+        return copy(apps = apps - left + pkgs.associateWith { DIRECT }, exits = exits - left + pkgs.associateWith { exit }).settled()
+    }
+
     /**
-     * After [apps] changed: a [vpnOnly] app that lost its connection uses the VPN's own, and never what all
+     * After [apps] changed: an app that was given another way has no network of its own any more. A [vpnOnly] app that lost its connection uses the VPN's own, and never what all
      * others do. One that was sent [DIRECT] or to [BLOCK] is not one any more.
      */
     fun settled(): AppRoutes {
+        if (exits.size != routed.size) return copy(exits = routed).settled()
         if (vpnOnly.isEmpty()) return this
         val left = vpnOnly.filterTo(LinkedHashSet()) { apps[it] != DIRECT && apps[it] != BLOCK && it !in ALWAYS_OUTSIDE }
         return copy(apps = apps + (left - apps.keys).associateWith { SiteRules.VPN }, vpnOnly = left)
@@ -963,18 +990,20 @@ data class AppRoutes(
     val firewallSummary: String
         get() {
             val wifi = kept.count { it.value == NetPin.WIFI }
-            val mobile = kept.size - wifi
+            val wired = kept.count { it.value == NetPin.LAN }
+            val mobile = kept.size - wifi - wired
             fun apps(n: Int) = if (n == 1) "1 app" else "$n apps"
             return listOfNotNull(
                 if (othersBlocked) "Only apps you chose have internet" else "${apps(blocked.size)} blocked".takeIf { blocked.isNotEmpty() },
                 "${apps(wifi)} only on Wi-Fi".takeIf { wifi > 0 }, "${apps(mobile)} only on mobile data".takeIf { mobile > 0 },
+                "${apps(wired)} only on a wired network".takeIf { wired > 0 }, "${apps(routed.size)} on a network of ${if (routed.size == 1) "its" else "their"} own".takeIf { routed.isNotEmpty() },
                 "${apps(vpnOnly.size)} only through the VPN".takeIf { vpnOnly.isNotEmpty() },
                 blocking.let { n -> (if (n == 1) "1 destination blocked" else "$n destinations blocked").takeIf { n > 0 } },
             ).joinToString(", ")
         }
 
     /** There is something here that holds without a VPN connection too. */
-    val guards: Boolean get() = othersBlocked || blocked.isNotEmpty() || kept.isNotEmpty() || blocking > 0 || vpnOnly.isNotEmpty()
+    val guards: Boolean get() = othersBlocked || blocked.isNotEmpty() || kept.isNotEmpty() || blocking > 0 || vpnOnly.isNotEmpty() || routed.isNotEmpty()
 
     /**
      * What the firewall has to do by itself while no connection has the VPN and the phone uses the network
@@ -984,8 +1013,8 @@ data class AppRoutes(
      */
     fun wall(current: NetPin, looked: Set<String> = emptySet()): Wall? {
         val away = (kept - vpnOnly).filterValues { it != current }
-        // Wi-Fi that the phone itself doesn't use is not there, or has no internet. Mobile data can be asked for.
-        val mobile = away.filterValues { it == NetPin.MOBILE }.keys
+        // Wi-Fi that the phone itself doesn't use is not there, or has no internet, unless a cable is in. The others can be asked for.
+        val mobile = away.filterValues { it != NetPin.WIFI || current == NetPin.LAN }.keys
         if (othersBlocked) return Wall(apps.filterValues { it != BLOCK }.keys - away.keys - looked - vpnOnly + ALWAYS_OUTSIDE, allBut = true, mobile, looked, vpnOnly)
         return (blocked + away.keys + looked + vpnOnly).takeIf { it.isNotEmpty() }?.let { Wall(it, allBut = false, mobile, looked, vpnOnly) }
     }

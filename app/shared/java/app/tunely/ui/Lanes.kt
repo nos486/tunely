@@ -10,7 +10,7 @@ import app.tunely.data.Vault
 enum class LaneKind { VPN, PROXY, OWN, DIRECT, BLOCKED, /** Other devices, through the proxy that is shared with them. */ SHARED }
 
 /** What an app may only use. In the graph, a station that its line goes through. */
-enum class GateRule { VPN_ONLY, WIFI, MOBILE }
+enum class GateRule { VPN_ONLY, WIFI, MOBILE, WIRED }
 
 /** The [apps] of a way that all have just these [rules]. */
 data class Gate(val rules: List<GateRule>, val apps: List<String>)
@@ -53,6 +53,7 @@ private fun AppRoutes.gate(app: String): List<GateRule> = listOfNotNull(
     when (kept[app]) {
         NetPin.WIFI -> GateRule.WIFI
         NetPin.MOBILE -> GateRule.MOBILE
+        NetPin.LAN -> GateRule.WIRED
         else -> null
     },
 )

@@ -441,7 +441,21 @@ object Store {
     fun setApp(app: String, target: String?) {
         val v = _vault.value
         val r = v.appRoutes
-        save(v.copy(appRoutes = if (target == null) r.copy(apps = r.apps - app, vpnOnly = r.vpnOnly - app) else r.copy(apps = r.apps + (app to target)).settled()))
+        save(v.copy(appRoutes = if (target == null) r.copy(apps = r.apps - app, vpnOnly = r.vpnOnly - app, exits = r.exits - app) else r.copy(apps = r.apps + (app to target), exits = r.exits - app).settled()))
+    }
+
+    /** Sends [app] out by [exit] only; see [AppRoutes.exits]. */
+    @Synchronized
+    fun setExit(app: String, exit: Exit) {
+        val v = _vault.value
+        save(v.copy(appRoutes = v.appRoutes.withExit(app, exit)))
+    }
+
+    /** Makes [pkgs] the apps that go out by [exit] only. */
+    @Synchronized
+    fun setExits(exit: Exit, pkgs: Collection<String>) {
+        val v = _vault.value
+        save(v.copy(appRoutes = v.appRoutes.withExits(exit, pkgs)))
     }
 
     /** Makes [pkgs] the apps that may only use the VPN; see [Vault.withVpnOnly]. */

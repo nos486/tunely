@@ -65,7 +65,11 @@ class Outside(private val program: File, private val network: () -> MacNetwork? 
     }
 
     companion object {
-        fun config(network: MacNetwork, port: Int, ipv6: Boolean): String = buildJsonObject {
+        /**
+         * With [from], the address that this computer has on that network, nothing can leave over another one even
+         * if the card is gone. [mark] is for Linux' rules about routes, and takes an administrator.
+         */
+        fun config(network: MacNetwork, port: Int, ipv6: Boolean, from: String? = null, mark: Int = 0): String = buildJsonObject {
             putJsonObject("log") { put("loglevel", "warning") }
             // The Mac's own DNS settings lead into the VPN, so names are asked of the network's servers.
             putJsonObject("dns") {
@@ -81,9 +85,10 @@ class Outside(private val program: File, private val network: () -> MacNetwork? 
                 }
             }
             putJsonArray("outbounds") {
-                for (tied in listOf(true, false)) addJsonObject {
+                for (tied in listOf(true, false)) if (tied || from == null) addJsonObject {
                     put("tag", if (tied) "outside" else "here")
                     put("protocol", "freedom")
+                    if (from != null) put("sendThrough", from)
                     putJsonObject("settings") {
                         // Without this, Xray refuses private addresses, which the local network has.
                         put("finalRules", buildJsonArray { addJsonObject { put("action", JsonPrimitive("allow")) } })
@@ -92,12 +97,13 @@ class Outside(private val program: File, private val network: () -> MacNetwork? 
                         putJsonObject("sockopt") {
                             put("domainStrategy", if (ipv6) "UseIP" else "UseIPv4")
                             if (tied) put("interface", network.card)
+                            if (mark != 0) put("mark", mark)
                         }
                     }
                 }
             }
             // The Mac itself can't be reached through the network card.
-            putJsonObject("routing") {
+            if (from == null) putJsonObject("routing") {
                 putJsonArray("rules") {
                     addJsonObject {
                         putJsonArray("ip") { add("127.0.0.0/8") }

@@ -12,6 +12,7 @@ import android.system.OsConstants
 import app.tunely.data.AppRoutes
 import app.tunely.data.DnsRoute
 import app.tunely.data.LogBus
+import app.tunely.data.NetPin
 import app.tunely.data.Store
 import app.tunely.geo.AdBlock
 import app.tunely.geo.GeoRules
@@ -118,7 +119,7 @@ class TunelyVpnService : VpnService() {
         if (lockdown) return Plan(wholeShape(), Carry.Direct, whole = true)
         if (wall == null || !walls) return idle()?.let { Plan(Shape(setOf(it), allBut = false), Carry.Nobody, whole = false) } ?: Plan(wholeShape(), Carry.Direct, whole = true)
         // Metered, so that apps on mobile data don't take it for Wi-Fi, and download what can wait.
-        return Plan(Shape(if (wall.allBut) apps + packageName else apps, wall.allBut, metered = wall.mobile.isNotEmpty()), if (wall.carries) Carry.Direct else Carry.Nobody, whole = false)
+        return Plan(Shape(if (wall.allBut) apps + packageName else apps, wall.allBut, metered = wall.mobile.any { Store.vault.value.appRoutes.pinned[it] == NetPin.MOBILE }), if (wall.carries) Carry.Direct else Carry.Nobody, whole = false)
     }
 
     private var idler: String? = null

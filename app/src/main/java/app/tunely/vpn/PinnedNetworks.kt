@@ -18,7 +18,7 @@ import java.net.InetAddress
 import java.net.Socket
 
 /**
- * Wi-Fi and mobile data side by side, each with a proxy that only leads out over it ([NetProxy]).
+ * Wi-Fi, mobile data and a network cable side by side, each with a proxy that only leads out over it ([NetProxy]).
  *
  * Android switches mobile data off while there is Wi-Fi, unless an app asks for it, and keeping both on
  * costs battery. So it is asked for only while something needs it: a connection that runs on it ([hold]),
@@ -32,6 +32,8 @@ object PinnedNetworks {
     private val wifi = Slot(NetPin.WIFI, NetworkCapabilities.TRANSPORT_WIFI, patienceMs = 2_000)
     /** The modem needs some seconds to go online. */
     private val mobile = Slot(NetPin.MOBILE, NetworkCapabilities.TRANSPORT_CELLULAR, patienceMs = 10_000)
+    /** A cable, or a USB modem or adapter: Android calls them all Ethernet. */
+    private val wired = Slot(NetPin.LAN, NetworkCapabilities.TRANSPORT_ETHERNET, patienceMs = 2_000)
 
     /** Told when a network comes, goes or is replaced by another of its kind. */
     @Volatile var onChange: (NetPin) -> Unit = {}
@@ -46,10 +48,11 @@ object PinnedNetworks {
         NetPin.ANY -> null
         NetPin.WIFI -> wifi
         NetPin.MOBILE -> mobile
+        NetPin.LAN -> wired
     }
 
     /** Keeps just these networks on from now on, as far as the phone has them. */
-    fun hold(nets: Set<NetPin>) = listOf(wifi, mobile).forEach { it.hold(it.net in nets) }
+    fun hold(nets: Set<NetPin>) = listOf(wifi, mobile, wired).forEach { it.hold(it.net in nets) }
 
     /** What to say while [net] is not there, or null if it is. Only right for one that is on [hold]. */
     fun missing(net: NetPin): String? = slot(net)?.takeIf { it.network == null }?.let { "Waiting for ${label(net)}" }
@@ -58,12 +61,14 @@ object PinnedNetworks {
         NetPin.ANY -> "the internet"
         NetPin.WIFI -> "Wi-Fi"
         NetPin.MOBILE -> "mobile data"
+        NetPin.LAN -> "a wired network"
     }
 
-    /** The kind of a network, or [NetPin.ANY] if it is neither. */
+    /** The kind of a network, or [NetPin.ANY] if it is none of them. */
     fun kindOf(caps: NetworkCapabilities): NetPin = when {
         caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> NetPin.WIFI
         caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> NetPin.MOBILE
+        caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> NetPin.LAN
         else -> NetPin.ANY
     }
 
@@ -106,8 +111,8 @@ object PinnedNetworks {
                 override fun onLost(n: Network) = changed(this) { up -= n }
             }
             try {
-                // Wi-Fi stays on by itself. Looking on is enough, and doesn't switch anything on.
-                if (net == NetPin.WIFI) cm.registerNetworkCallback(request, cb) else cm.requestNetwork(request, cb)
+                // Wi-Fi stays on by itself, unless a cable is in. Looking on is enough, and doesn't switch anything on.
+                if (net == NetPin.WIFI && Net.current != NetPin.LAN) cm.registerNetworkCallback(request, cb) else cm.requestNetwork(request, cb)
                 callback = cb
                 askedAt = System.nanoTime()
             } catch (e: RuntimeException) {

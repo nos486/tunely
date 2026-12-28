@@ -7,7 +7,7 @@ import java.io.File
 data class MacNetwork(val card: String, val dns: List<String>) {
     companion object {
         private val ipv4 = Regex("""\d{1,3}(\.\d{1,3}){3}""")
-        private val FALLBACK = listOf("1.1.1.1", "8.8.8.8")
+        internal val FALLBACK = listOf("1.1.1.1", "8.8.8.8")
 
         /** The DNS servers of a card, for while Tunely's own server hides them. */
         @Volatile private var last: MacNetwork? = null
@@ -24,12 +24,14 @@ data class MacNetwork(val card: String, val dns: List<String>) {
 
         private fun linux(): MacNetwork? {
             val card = defaultCard(run("ip", "-4", "route", "show", "default").output) ?: return null
-            // systemd-resolved knows them for each card, and other systems have only one list.
-            val own = runCatching { run("resolvectl", "dns", card) }.getOrNull()?.takeIf { it.code == 0 }?.output.orEmpty().substringAfter("):")
-            val dns = servers(own).ifEmpty { servers(runCatching { File("/etc/resolv.conf").readLines() }.getOrDefault(emptyList()).filter { it.startsWith("nameserver") }.joinToString(" ")) }
+            val dns = dnsOf(card).ifEmpty { servers(runCatching { File("/etc/resolv.conf").readLines() }.getOrDefault(emptyList()).filter { it.startsWith("nameserver") }.joinToString(" ")) }
             if (dns.isEmpty()) return last?.takeIf { it.card == card } ?: MacNetwork(card, FALLBACK)
             return MacNetwork(card, dns).also { last = it }
         }
+
+        /** systemd-resolved knows them for each card, and other systems have only one list. */
+        internal fun dnsOf(card: String): List<String> =
+            servers(runCatching { run("resolvectl", "dns", card) }.getOrNull()?.takeIf { it.code == 0 }?.output.orEmpty().substringAfter("):"))
 
         /** Of `default via 192.168.1.1 dev wlan0 proto dhcp metric 600` and the like, the one that Linux prefers. */
         internal fun defaultCard(routes: String): String? = routes.lineSequence().map { it.trim().split(Regex("\\s+")) }

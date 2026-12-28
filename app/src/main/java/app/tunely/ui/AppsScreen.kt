@@ -36,7 +36,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import app.tunely.data.AppRoutes
-import app.tunely.data.NetPin
 import app.tunely.data.OnNewApp
 import app.tunely.data.Store
 import androidx.compose.foundation.horizontalScroll
@@ -259,7 +258,7 @@ fun PickAppsScreen(
 
     /** Where [app] goes now, when that isn't here, or where it will go. */
     fun other(app: String): String? {
-        if (net != null) return routes.pinned[app]?.takeIf { it != net }?.let { if (it == NetPin.WIFI) "Wi-Fi only" else "Mobile data only" }
+        if (net != null) return routes.pinned[app]?.takeIf { it != net }?.title
         // A connection of its own is one it keeps.
         if (only) return when (routes.apps[app]) {
             AppRoutes.BLOCK -> "Blocked"
@@ -280,7 +279,7 @@ fun PickAppsScreen(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            BackTopBar(if (direct) DIRECT_TITLE else if (block) BLOCK_TITLE else if (only) VPN_ONLY_TITLE else if (net != null) (if (net == NetPin.WIFI) "Wi-Fi only" else "Mobile data only") else if (vpn) (if (routes.othersBlocked) "Apps with internet" else "Apps that use the VPN") else "Apps for ${profile?.displayName}", onBack) {
+            BackTopBar(if (direct) DIRECT_TITLE else if (block) BLOCK_TITLE else if (only) VPN_ONLY_TITLE else if (net != null) net.title else if (vpn) (if (routes.othersBlocked) "Apps with internet" else "Apps that use the VPN") else "Apps for ${profile?.displayName}", onBack) {
                 if (make == null) PrimaryButton(onClick = onBack) { Text("Done") }
                 else PrimaryButton(onClick = {
                     switchProfile { Store.addRoutes(make.copy(appRoutes = routes.assign(target, apps.orEmpty().map { it.pkg }.filter { it in chosen }))) }
@@ -315,7 +314,7 @@ fun PickAppsScreen(
                 val count = apps.orEmpty().count { it.pkg in chosen }
                 Caption(
                     if (everyone) "Ticked apps use the VPN" + (if (vault.onNewApp == OnNewApp.BLOCK) "" else ", and so do new ones") + ". Untick one to send it direct." + (if (ticks != null) " Saved as you leave this page." else "")
-                    else if (count == 0) "Tap the apps that should " + (if (direct) "skip the VPN" else if (block) "have no internet" else if (only) "only use the VPN" else if (net != null) "only use " + (if (net == NetPin.WIFI) "Wi-Fi" else "mobile data") else if (vpn) "use the VPN" else "use this connection")
+                    else if (count == 0) "Tap the apps that should " + (if (direct) "skip the VPN" else if (block) "have no internet" else if (only) "only use the VPN" else if (net != null) "only use " + net.words else if (vpn) "use the VPN" else "use this connection")
                     else "$count chosen" + if (ticks != null && make == null) ". Saved as you leave this page." else "",
                     Modifier.padding(start = 4.dp),
                 )

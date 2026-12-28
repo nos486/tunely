@@ -82,6 +82,7 @@ class MacHost(
     private val vpn: Vpn = Vpn(files, xrayProgram),
     private val outside: Outside = Outside(xrayProgram),
     private val meter: AppMeter = AppMeter(listOfNotNull(Updates.runningApp()?.path?.plus("/"), xrayProgram.parent) + Os.ownFolders),
+    private val exits: Exits = Exits(xrayProgram, gates = vpn::gates),
 ) : Host, KeyhanHelp {
     private val box = SecretBox(key)
     private val settings = File(files, "settings.properties")
@@ -308,6 +309,7 @@ class MacHost(
      */
     @Synchronized
     fun syncWall() {
+        syncExits()
         val to = target
         if (!wallWanted) {
             val was = front != null
@@ -332,6 +334,14 @@ class MacHost(
             down(to, why)
             LogBus.w(null, "The firewall is not on: $why")
         }
+    }
+
+    /** Opens the ways out for the apps that may only use one network, and closes those that nobody needs. */
+    private fun syncExits() = exits.sync(if (wallWanted && wholeMac.value) Store.vault.value.appRoutes.routed.values else emptyList())
+
+    /** Now and then: a network may have come or gone. */
+    fun checkExits() {
+        runCatching { exits.check() }.onFailure { LogBus.e(null, "${it.message}") }
     }
 
     /** Nothing leads here any more, and why. */
@@ -399,14 +409,15 @@ class MacHost(
         if (app != null && app == self) return DnsFront.Route(DnsFront.BY_TARGET, app = if (socksPort > 0) SiteRules.VPN else AppRoutes.DIRECT)
         val pkg = if (v.on) app ?: MacApps.OTHERS else null
         val only = v.on && app in r.vpnOnly
+        val exit = if (v.on) r.routed[app]?.let(exits::port) else null
         val own = r.apps[app].takeIf { v.on || it != AppRoutes.BLOCK }
         val target = own ?: if (v.on && r.othersBlocked) AppRoutes.BLOCK else if (r.onlyListed) AppRoutes.DIRECT else null
-        if (socksPort > 0 || target == AppRoutes.BLOCK) return DnsFront.Route(DnsFront.BY_TARGET, app = target, pkg = pkg, only = only)
+        if (socksPort > 0 || target == AppRoutes.BLOCK) return DnsFront.Route(DnsFront.BY_TARGET, app = target, pkg = pkg, only = only, exit = exit)
         if (only) {
             val id = own?.takeIf { it != SiteRules.VPN } ?: v.plan.lastOrNull()?.id
             return DnsFront.Route(id?.let { OnNet.portOf(it, NetPin.ANY) } ?: 0, app = own ?: SiteRules.VPN, pkg = pkg, only = true)
         }
-        return DnsFront.Route(DnsFront.BY_TARGET, app = if (own == AppRoutes.DIRECT) own else DnsFront.GUARDED, pkg = pkg)
+        return DnsFront.Route(DnsFront.BY_TARGET, app = if (own == AppRoutes.DIRECT) own else DnsFront.GUARDED, pkg = pkg, exit = exit)
     }
 
     private fun range(p: Profile?) = when {
@@ -427,6 +438,7 @@ class MacHost(
 
     private fun refresh(cut: Boolean = false) {
         if (!wholeMac.value) return
+        syncExits()
         val p = routed?.let { Store.profile(it.id) ?: return }
         seen = Store.vault.value
         val t = tunnel(p)
@@ -531,6 +543,7 @@ class MacHost(
         AdBlock.save()
         Requests.stopDump()
         Requests.save()
+        exits.close()
         vpn.close()
         outside.close()
     }

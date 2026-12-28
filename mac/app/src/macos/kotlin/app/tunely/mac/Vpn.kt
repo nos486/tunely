@@ -62,6 +62,9 @@ class Vpn(
         if (a.getOrNull(1) != "up") throw IOException("The VPN did not start: ${a.getOrElse(2) { "no reason given" }}")
     }
 
+    /** There are none here; see [Os.GATEWAYS]. */
+    fun gates(@Suppress("unused") all: List<Gate>) = Unit
+
     @Synchronized
     fun down() {
         if (answer() != null) tell("down")
