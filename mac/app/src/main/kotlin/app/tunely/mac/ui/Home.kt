@@ -451,7 +451,7 @@ private fun GraphCard(order: List<ChainEntry>, host: MacHost, actions: Actions, 
         val moves = seen && LocalWindowInfo.current.isWindowFocused
         // How wide the graph is, in pixels: known after it was measured once.
         var width by remember { mutableStateOf(0) }
-        val roomy = with(LocalDensity.current) { width >= 640.dp.roundToPx() }
+        val roomy = with(LocalDensity.current) { width >= 680.dp.roundToPx() }
         Box(Modifier.weight(1f).onSizeChanged { width = it.width }, contentAlignment = Alignment.Center) {
             val cards = rememberCards()
             // "VPN only", or the apps that go out by one network of the computer.

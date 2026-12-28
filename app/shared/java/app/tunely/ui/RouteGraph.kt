@@ -66,7 +66,7 @@ private val LINES = 82.dp
 private val STATIONS = 22.dp
 private val STRAIGHT = 32.dp
 /** How wide the boxes of the senders are, and the room for the lines from them. */
-private val SENDERS = 178.dp
+private val SENDERS = 214.dp
 private val SENDER_LINES = 34.dp
 /** How far the two hubs are from the middle, when the proxy has one too. */
 private val HUB_APART = 36.dp
