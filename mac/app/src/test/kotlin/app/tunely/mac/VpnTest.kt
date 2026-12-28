@@ -52,6 +52,21 @@ class VpnTest {
     /** A program that knows nothing of proxies. */
     private fun page(url: String): String = run("/usr/bin/curl", "-sS", "-m", "15", "-o", "/dev/null", "-w", "%{http_code}", url, timeoutSec = 20).output
 
+    /** Downloads 5 MB with [curl], which gets an address and says how it went. The first place at times refuses GitHub's machines. */
+    private fun download(curl: (url: String) -> String) {
+        val said = listOf(
+            "https://speed.cloudflare.com/__down?bytes=5000000",
+            "https://github.com/2dust/AndroidLibXrayLite/releases/download/v26.11.9/libv2ray.aar",
+        ).map { url ->
+            val answer = curl(url).trim()
+            println("Download: $answer from $url")
+            // The code and the size. All 5 MB, or the part of a larger file that was asked for.
+            if (Regex("20[06] 5000000").matches(answer)) return
+            "$answer from $url"
+        }
+        throw AssertionError("Nothing to count, no download worked: $said")
+    }
+
     /** curl says why before it says that there was no answer. */
     private fun refused(url: String): Boolean = page(url).endsWith("000")
 
@@ -75,7 +90,9 @@ class VpnTest {
             said("/usr/sbin/netstat", "-rn", "-f", "inet"),
         ).joinToString("\n") + listOf(File(helper, "status"), File(helper, "log"), File(dir, "server.log"), File(dir, "server.out"))
             .joinToString("") { f -> "\n== ${f.name}\n" + runCatching { f.readText().takeLast(6_000) }.getOrElse { "$it" } } +
-            "\n== Tunely\n" + LogBus.lines.value.joinToString("\n") { "${it.profileName}: ${it.text}" }
+            "\n== Tunely\n" + LogBus.lines.value.joinToString("\n") { "${it.profileName}: ${it.text}" } +
+            "\n== What it is doing\n" + Thread.getAllStackTraces().filterValues { at -> at.any { "app.tunely" in it.className } }
+                .entries.joinToString("\n") { (t, at) -> "${t.name} ${t.state}\n" + at.take(25).joinToString("\n") { "    $it" } }
     }
 
     @Test fun everyProgramGoesThroughTheConnection() {
@@ -156,7 +173,7 @@ class VpnTest {
 
             // macOS says who uses how much, and what Tunely carries is not counted again.
             val looking = CoroutineScope(Dispatchers.IO).also { it.launch { Usage.watch() } }
-            run("/usr/bin/curl", "-sS", "-m", "30", "--limit-rate", "1M", "-o", "/dev/null", "https://speed.cloudflare.com/__down?bytes=5000000", timeoutSec = 40)
+            download { url -> run("/usr/bin/curl", "-sS", "-m", "30", "--limit-rate", "1M", "-o", "/dev/null", "-L", "-r", "0-4999999", "-w", "%{http_code} %{size_download}", url, timeoutSec = 40).output }
             fun used() = Usage.history.value.days.values.flatMap { it.entries }.associate { it.key to it.value.down }
             waitFor("curl's download is counted") { (used()["/usr/bin/curl"] ?: 0) > 4_000_000 }
             looking.cancel()
