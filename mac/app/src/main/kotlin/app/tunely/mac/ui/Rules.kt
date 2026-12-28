@@ -68,7 +68,7 @@ internal fun AddRule(actions: Actions) {
     var filtering by remember { mutableStateOf(false) }
     MenuOf({
         listOf(
-            MenuChoice("A filter", "One site, address or port, for one app or for all", TnIcons.Shield) { filtering = true },
+            MenuChoice("One site, by port or by app", "Such as SSH to example.com through the VPN, and its web pages direct", TnIcons.Shield) { filtering = true },
             MenuChoice("IP addresses or sites", "Ranges and names that you type in", TnIcons.Edit) { actions.open(Over.OwnList(null)) },
             MenuChoice("A service or a country", "Such as YouTube, or sites in Iran", TnIcons.Globe) { adding = true },
             MenuChoice("An app", "Such as Telegram, under Apps", TnIcons.Apps) { actions.go(Page.APPS) },
@@ -247,7 +247,7 @@ fun OwnListPage(id: String?, actions: Actions) {
             Field("IP addresses, ranges and sites", text, { text = it }, Modifier.fillMaxWidth(), hint = "10.20.0.0/16\n5.6.7.8-5.6.7.20\ncompany.com", lines = 7)
             if (parsed.bad.isNotEmpty()) Note("Not an IPv4 address, a range or a site: ${parsed.bad.take(5).joinToString(", ")}", Status.Bad)
             else if (parsed.sites.isNotEmpty()) Note(ownSummary(OwnRule(sites = parsed.sites)), Status.Good)
-            Note("Separate them with new lines, spaces or commas. A site stands for everything under it too: company.com is also mail.company.com.")
+            Note("Separate them with new lines, spaces or commas. A site stands for everything under it too: company.com is also mail.company.com. This is for all ports. For some ports of a site only, add a filter.")
         }
         Caption("Where they go")
         Panel {

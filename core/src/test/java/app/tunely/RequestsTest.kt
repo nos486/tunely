@@ -305,6 +305,83 @@ class RequestsTest {
     }
 
     @Test
+    fun portsAreTypedAsPeopleWriteThem() {
+        assertEquals("22", Filter.parse("example.com", "22")!!.portText)
+        assertEquals(Filter("example.com", 22), Filter.parse("example.com", " 22 "))
+        assertEquals(Filter("example.com", ports = "80,443"), Filter.parse("example.com", "443 , 80"))
+        assertEquals(Filter("example.com", ports = "80,443"), Filter.parse("example.com:80,443"))
+        assertEquals(Filter(ports = "20-25,8000-8100"), Filter.parse("", "8000 - 8100، 20-22 23-25"))
+        assertEquals(Filter("example.com"), Filter.parse("example.com", ""))
+        for (bad in listOf("0", "x", "80,", "90-80", "1-70000", "80-", ",")) assertEquals(bad, bad == "80,", Filter.parse("example.com", bad) != null)
+        assertNull(Filter.parse("example.com:22", "80"))
+        assertNull(Filter.parse("", ""))
+        assertNull(Filter.problemOf("", ""))
+        assertNull(Filter.problemOf("example.com", "80, 443"))
+        assertEquals(3, listOf("a b" to "80", "example.com" to "x", "example.com:22" to "80").mapNotNull { (a, b) -> Filter.problemOf(a, b) }.distinct().size)
+        assertEquals(listOf("a.com:80,443", "Ports 80,443", "UDP ports 1-9"), listOf(Filter("a.com", ports = "80,443"), Filter(ports = "80,443"), Filter(ports = "1-9", protocol = Protocol.UDP)).map { it.label })
+        val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+        val f = Filter("a.com", ports = "80,443", target = AppRoutes.DIRECT)
+        assertEquals(f, json.decodeFromString<Filter>(json.encodeToString(Filter.serializer(), f)))
+    }
+
+    @Test
+    fun eachPortOfASiteHasItsOwnWay() {
+        val f = Filters(emptyList(), listOf(
+            Filter("example.com"), Filter("example.com", ports = "1-1000", target = "wide"),
+            Filter("example.com", ports = "80,443", target = AppRoutes.DIRECT), Filter("example.com", 22, target = SiteRules.VPN),
+        ))
+        assertEquals(listOf(SiteRules.VPN, AppRoutes.DIRECT, AppRoutes.DIRECT, "wide", AppRoutes.BLOCK), listOf(22, 80, 443, 25, 5000).map { f.find("www.example.com", null, it)?.target })
+        assertEquals(listOf("example.com"), f.sitesAt(22, true))
+        assertEquals(emptyList<String>(), f.sitesAt(5000, true))
+        // Another site was found at the same address since.
+        val ssh = Filters(emptyList(), listOf(Filter("a.com", 22, target = "x"), Filter("b.com", 22, target = "y"), Filter("c.com", target = "z")))
+        assertEquals("x" to "a.com", ssh.findAt("1.2.3.4", listOf("other.org", "a.com"), 22, true).let { it.first?.target to it.second })
+        assertEquals("y" to "b.com", ssh.findAt("1.2.3.4", listOf("b.com", "a.com"), 22, true).let { it.first?.target to it.second })
+        assertEquals(null to "other.org", ssh.findAt("1.2.3.4", listOf("other.org", "c.com", "a.com"), 80, true))
+    }
+
+    /** SSH says only the address. The site is known from the lookup before it, over IPv4. */
+    @Test
+    fun sshAndWebOfOneSiteGoTheirOwnWays() {
+        val vpn = proxy("vpn")
+        val here = echo()
+        val routes = AppRoutes().withFilter(AppRoutes.EVERY, Filter("example.com", 22, target = SiteRules.VPN))
+            .withFilter(AppRoutes.EVERY, Filter("example.com", ports = "80,${here.localPort}", target = AppRoutes.DIRECT))
+        setVault(Vault(power = true, profiles = listOf(Profile(id = "vpn")), chain = listOf(ChainEntry("vpn", vpn = true)), siteRules = emptyMap(), appRoutes = routes))
+        for (site in listOf("example.com", "neighbour.org")) DnsWire.query(site, DnsWire.TYPE_A, 7).let { q -> Requests.learn(q, DnsWire.answer(q, listOf(loopback.address), 60)) }
+        // The VPN's proxy is the usual way, and then an app that goes direct.
+        for (app in listOf(null, AppRoutes.DIRECT)) {
+            val front = DnsFront(vpn.localPort) { DnsFront.Route(vpn.localPort, app = app, pkg = "term") }.start()
+            open += AutoCloseable { front.close() }
+            assertEquals("vpn", ask(front, "127.0.0.1", 22))
+            assertEquals(SiteRules.VPN to "example.com", Requests.list().first().let { it.way to it.name })
+            assertEquals("echo hello", ask(front, "127.0.0.1", here.localPort))
+            assertEquals(AppRoutes.DIRECT to "example.com", Requests.list().first().let { it.way to it.name })
+        }
+    }
+
+    /** The app knows the address from before, or from a DNS server of its own. */
+    @Test
+    fun aSiteThatNobodyLookedUpIsFoundForItsPorts() {
+        val vpn = proxy("vpn")
+        val here = echo()
+        val routes = AppRoutes().withFilter(AppRoutes.EVERY, Filter("example.com", here.localPort, target = AppRoutes.DIRECT))
+            .withFilter(AppRoutes.EVERY, Filter("gone.example", ports = "1-65535", target = AppRoutes.BLOCK)).withFilter(AppRoutes.EVERY, Filter("all.example"))
+        setVault(Vault(power = true, profiles = listOf(Profile(id = "vpn")), chain = listOf(ChainEntry("vpn", vpn = true)), siteRules = emptyMap(), appRoutes = routes))
+        val asked = java.util.concurrent.ConcurrentLinkedQueue<String>()
+        val front = DnsFront(vpn.localPort, lookup = { name, _ ->
+            asked += name
+            if (name == "example.com") "127.0.0.1" else throw java.io.IOException("no such site")
+        }) { DnsFront.Route(vpn.localPort, pkg = "term") }.start()
+        open += AutoCloseable { front.close() }
+        assertEquals("echo hello", ask(front, "127.0.0.1", here.localPort))
+        assertEquals(AppRoutes.DIRECT to "example.com", Requests.list().first().let { it.way to it.name })
+        assertEquals("vpn", ask(front, "127.0.0.1", 23))
+        assertEquals("vpn", ask(front, "8.8.8.8", here.localPort))
+        assertEquals(setOf("example.com", "gone.example"), asked.toSet())
+    }
+
+    @Test
     fun aFilterIsKeptWithTheAppsRoutes() {
         val a = Filter("a.com", target = "office")
         val r = AppRoutes().withFilter("chat", a).withFilter("chat", Filter(port = 25)).withFilter("chat", a.copy(target = AppRoutes.BLOCK))

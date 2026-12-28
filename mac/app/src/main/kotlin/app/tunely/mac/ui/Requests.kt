@@ -481,11 +481,14 @@ internal class FilterDraft(who: String, saved: Filter?, place: String) {
     var everyone by mutableStateOf(who == AppRoutes.EVERY)
     /** Null while an app is still to be picked. */
     var app by mutableStateOf(who.takeIf { it != AppRoutes.EVERY })
-    var text by mutableStateOf(saved?.let { if (it.site.isEmpty()) if (it.port > 0) ":${it.port}" else "*" else it.copy(protocol = Protocol.ANY).label } ?: place)
+    private val first = saved ?: Filter.parse(place)
+    var text by mutableStateOf(first?.let { it.site.ifEmpty { if (it.portText.isEmpty()) "*" else "" } } ?: place)
+    var ports by mutableStateOf(first?.portText.orEmpty())
     var protocol by mutableStateOf(saved?.protocol ?: Protocol.ANY)
     var target by mutableStateOf(saved?.target ?: AppRoutes.BLOCK)
     private val on = saved?.on ?: true
-    val filter: Filter? get() = Filter.parse(text)?.copy(protocol = protocol, target = target, on = on)
+    val filter: Filter? get() = Filter.parse(text, ports)?.copy(protocol = protocol, target = target, on = on)
+    val problem: String? get() = Filter.problemOf(text, ports)
     val whose: String? get() = if (everyone) AppRoutes.EVERY else app
 }
 
@@ -494,9 +497,15 @@ private const val MAX_FOUND = 6
 @Composable
 internal fun FilterForm(d: FilterDraft, actions: Actions) {
     val vault by Store.vault.collectAsState()
-    Field("Site, address or port", d.text, { d.text = it }, Modifier.fillMaxWidth(), hint = "example.com, 1.2.3.4 or :25", mono = true)
-    if (d.text.isNotBlank() && d.filter == null) Note("Not a site, an address or a port", Status.Bad)
-    else Note("Also a range like 1.2.3.0/24, a port with it like example.com:443, or * for everything")
+    Field("Site or address", d.text, { d.text = it }, Modifier.fillMaxWidth(), hint = "example.com or 1.2.3.4", mono = true)
+    Note("With all sites under it. Also a range like 1.2.3.0/24, or * for everywhere")
+    Field("Ports (optional)", d.ports, { d.ports = it }, Modifier.fillMaxWidth(), hint = "Every port", mono = true)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Pill("Every port", d.ports.isBlank()) { d.ports = "" }
+        Filter.KNOWN_PORTS.forEach { (name, p) -> Pill("$name ${p.replace(",", ", ")}", d.filter?.portText == p) { d.ports = p } }
+    }
+    val problem = d.problem
+    if (problem != null) Note(problem, Status.Bad) else Note("Such as 22, or 80, 443, or 8000-8100. All other ports go by your other rules")
     Choice(Protocol.entries.zip(listOf("TCP and UDP", "Only TCP", "Only UDP")), d.protocol) { d.protocol = it }
 
     Caption("What happens to it")
