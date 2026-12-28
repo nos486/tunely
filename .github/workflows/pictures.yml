@@ -24,7 +24,7 @@ jobs:
       - run: |
           set -o pipefail
           chmod +x gradlew
-          ./gradlew :app:testDebugUnitTest --tests '*ScreensTest*' --tests '*QrCodeTest*' 2>&1 | tee build.log
+          ./gradlew :app:testDebugUnitTest --tests '*TempDialogTest*' 2>&1 | tee build.log
       - if: failure()
         run: |
           msg=$(grep -E "^e: |error:|What went wrong|Could not|FAILED|Error|at app.tunely" build.log | head -40 | sed ':a;N;$!ba;s/%/%25/g;s/\n/%0A/g')
