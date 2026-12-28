@@ -1,5 +1,7 @@
 package app.tunely
 
+import app.tunely.data.AppMode
+import app.tunely.data.DnsSettings
 import app.tunely.vpn.NameLog
 import app.tunely.data.DnsRoute
 import android.Manifest
@@ -97,6 +99,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.serialization.json.Json
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -139,10 +142,11 @@ class ScreensTest {
             override fun decrypt(data: ByteArray) = data
         }
         // The tests share one process, and these keep what the last one left.
-        (field(Store, "_vault") as MutableStateFlow<Vault>).value = Vault()
         Usage.clear()
         ProxyUse.clear()
         Store.init()
+        // As one from before there were modes: Advanced, and nothing turned on.
+        vaultState().value = Vault()
         GeoRules.init()
         shadowOf(ctx as Application).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
         shadowOf(ctx.getSystemService(PowerManager::class.java)).setIgnoringBatteryOptimizations(ctx.packageName, true)
@@ -158,6 +162,9 @@ class ScreensTest {
 
     @Suppress("UNCHECKED_CAST")
     private fun vpnState() = field(VpnBridge, "_state") as MutableStateFlow<VpnState>
+
+    @Suppress("UNCHECKED_CAST")
+    private fun vaultState() = field(Store, "_vault") as MutableStateFlow<Vault>
 
     private fun field(of: Any, name: String): Any? = of.javaClass.getDeclaredField(name).apply { isAccessible = true }.get(of)
 
@@ -1251,5 +1258,70 @@ class ScreensTest {
         shoot("home-empty")
         tab("VPN")
         shoot("connections-empty")
+    }
+
+    @Test fun aNewInstallAsksForTheModeAndSimpleWorksWithOneButton() {
+        ShadowVpnService.setPrepareResult(null)
+        vaultState().value = Vault.fresh()
+        install("ir.divar", "Divar", 0xFFA62626)
+        install("com.chat", "Chat", 0xFF2AABEE)
+        open()
+        shoot("mode-question")
+        tap("Simple")
+        assertEquals(AppMode.SIMPLE, Store.vault.value.mode)
+        await("Iranian sites and 1 Iranian app don't use the VPN")
+        assertEquals(mapOf("ir.divar" to AppRoutes.DIRECT), Store.vault.value.appRoutes.apps)
+        shoot("simple-empty")
+        // Nothing of Advanced is there.
+        compose.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)).assertCountEquals(0)
+        compose.onAllNodesWithText("Firewall").assertCountEquals(0)
+        tap("Add a VPN")
+        shoot("simple-add")
+        // Added from the clipboard or a file, which leads back to the button.
+        Store.upsert(v2ray)
+        settle()
+        Store.upsert(ikev2)
+        settle()
+        shoot("simple-off")
+        assertFalse(Store.vault.value.on)
+        tap("Connect")
+        assertEquals(listOf(v2ray.id), Store.vault.value.chain.map { it.id })
+        assertTrue(Store.vault.value.on)
+        val now = System.currentTimeMillis()
+        Store.putExitIp(v2ray, ExitIp("198.51.100.24", "DE", now))
+        TunnelHub.update(v2ray.id) { it.copy(phase = Phase.CONNECTED, since = now - 754_000, proxyPort = 52011) }
+        vpnState().value = VpnState(ownerId = v2ray.id, up = true)
+        shoot("simple")
+        tap("Secure DNS")
+        assertEquals(DnsSettings().route, Store.vault.value.dns.route)
+        tap("Block ads and trackers")
+        assertFalse(Store.vault.value.ads.on)
+        tap("Iran goes direct")
+        assertEquals(emptyMap<String, String>(), Store.vault.value.appRoutes.apps)
+        tap("Settings")
+        shoot("simple-settings")
+        // The other mode has its own settings, and the connection goes on.
+        tap("Advanced")
+        assertEquals(AppMode.ADVANCED, Store.vault.value.mode)
+        assertTrue(Store.vault.value.ads.on)
+        assertEquals(listOf(v2ray.id), Store.vault.value.chain.map { it.id })
+        tap("Simple")
+        assertFalse(Store.vault.value.ads.on)
+    }
+
+    @Test fun drawsSimpleInTheDark() {
+        Store.setTheme(2)
+        vaultState().value = Vault.fresh()
+        open()
+        shoot("mode-question-dark")
+        tap("Advanced")
+        assertEquals(AppMode.ADVANCED, Store.vault.value.mode)
+        assertTrue(Store.vault.value.ads.on)
+        tab("Home")
+        Store.setMode(AppMode.SIMPLE)
+        Store.upsert(v2ray)
+        settle()
+        shoot("simple-off-dark")
+        Store.setTheme(0)
     }
 }

@@ -30,6 +30,7 @@ import app.tunely.data.Profile
 import app.tunely.data.ShareLinks
 import app.tunely.data.Store
 import app.tunely.data.newId
+import app.tunely.data.simple
 import app.tunely.mac.MacHost
 import app.tunely.mac.Os
 import app.tunely.mac.Tunnels
@@ -54,6 +55,7 @@ fun ConnectionsPage(host: MacHost, actions: Actions) {
     val testing by ConnectionTests.running.collectAsState()
     val checking by IpChecks.checking.collectAsState()
     val updating by SubscriptionUpdater.updating.collectAsState()
+    val simple = vault.simple
     var search by remember { mutableStateOf("") }
     var sorting by remember { mutableStateOf(false) }
     var adding by remember { mutableStateOf(false) }
@@ -61,11 +63,11 @@ fun ConnectionsPage(host: MacHost, actions: Actions) {
     val testable = vault.profiles.filter { Tunnels.supported(it) && !it.isKeyhan }
     val count = vault.shownProfiles.size
     PageFrame(
-        "VPN", if (count == 0) "" else "$count saved" + if (vault.running.isEmpty()) "" else ", ${vault.running.size} running",
+        "VPN", if (count == 0) "" else "$count saved" + if (simple || vault.running.isEmpty()) "" else ", ${vault.running.size} running",
         actions = {
             val on = vault.vpnEntry != null
             val plan = focus(vault, host, actions.chosen)?.let { orderOf(vault, host, it) }
-            if (vault.running.isNotEmpty()) Action("Stop all", color = Status.Bad) { actions.tunnels.stopAll() }
+            if (simple) {} else if (vault.running.isNotEmpty()) Action("Stop all", color = Status.Bad) { actions.tunnels.stopAll() }
             else if (vault.hasLast) Action("Connect again") { actions.tunnels.resume() }
             if (testable.isNotEmpty()) MenuOf({
                 listOf(
@@ -74,7 +76,7 @@ fun ConnectionsPage(host: MacHost, actions: Actions) {
                 )
             }) { open -> Action("Test", icon = TnIcons.Pulse, onClick = open) }
             AddMenu(host, actions, strong = true) { adding = true }
-            if (on || plan != null) Switch(on) { if (it) actions.run(plan.orEmpty()) else actions.tunnels.disconnect() }
+            if (!simple && (on || plan != null)) Switch(on) { if (it) actions.run(plan.orEmpty()) else actions.tunnels.disconnect() }
         },
         scroll = false,
     ) {
@@ -89,8 +91,8 @@ fun ConnectionsPage(host: MacHost, actions: Actions) {
             return@PageFrame
         }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (count > 0) item(key = "order") { OrderCard(host, actions) }
-            if (count > 0) item(key = "saved") {
+            if (count > 0 && !simple) item(key = "order") { OrderCard(host, actions) }
+            if (count > 0 && !simple) item(key = "saved") {
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Box(Modifier.weight(1f)) { Caption("Saved") }
                     if (count > 1) Action(if (sorting) "Done" else "Sort") { sorting = !sorting }
@@ -102,7 +104,7 @@ fun ConnectionsPage(host: MacHost, actions: Actions) {
                 items(shown, key = { it.id }) { ConnectionRow(it, host, actions) }
                 if (shown.isEmpty() && count > 0) item { Note("Nothing matches \"${search.trim()}\"") }
             }
-            subscriptions(vault, updating, actions) { adding = true }
+            if (!simple || vault.subscriptions.isNotEmpty()) subscriptions(vault, updating, actions) { adding = true }
         }
     }
     if (adding) NewSubscription(actions) { adding = false }
@@ -164,7 +166,7 @@ private fun AddMenu(host: MacHost, actions: Actions, strong: Boolean, onSubscrip
             MenuChoice("L2TP") { actions.edit(Profile(kind = Kind.L2TP)) },
             MenuChoice("SSTP") { actions.edit(Profile(kind = Kind.SSTP)) },
         )) + listOfNotNull(
-            if (host.hasKeyhan && Store.vault.value.keyhanOn && Store.keyhan == null) MenuChoice("Keyhan", "With your company's licence file") { scope.launch { chooseLicence(null, actions)?.let(actions::edit) } } else null,
+            if (host.hasKeyhan && Store.vault.value.keyhanOn && !Store.vault.value.simple && Store.keyhan == null) MenuChoice("Keyhan", "With your company's licence file") { scope.launch { chooseLicence(null, actions)?.let(actions::edit) } } else null,
         )
     }) { open -> Action("Add", strong = strong, icon = TnIcons.Plus, onClick = open) }
 }
@@ -180,7 +182,7 @@ private fun ConnectionRow(p: Profile, host: MacHost, actions: Actions) {
     val runs = p.id in vault.running
     val state = stateOf(p, vault, statuses, route, now)
     val exit = vault.exitIps[p.id]
-    Panel(active = runs, onClick = { actions.open(Over.Details(p.id)) }, padding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)) {
+    Panel(active = runs, onClick = { if (vault.simple) actions.edit(p) else actions.open(Over.Details(p.id)) }, padding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Badge(p, exit)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
@@ -205,14 +207,14 @@ private fun ConnectionRow(p: Profile, host: MacHost, actions: Actions) {
             }
             when {
                 !runnable(p, host) -> Tag("Not in this build")
-                runs -> Action("Stop", color = Status.Bad) { actions.tunnels.stop(p.id) }
+                runs -> Action(if (vault.simple) "Disconnect" else "Stop", color = Status.Bad) { actions.tunnels.stop(p.id) }
                 else -> Action(if (vault.vpnEntry == null) "Connect" else "Switch", color = accent) { actions.use(p) }
             }
             MenuOf({ choices(p, host, actions, runs) }) { open -> IconAction(TnIcons.More, "More", onClick = open) }
         }
         val test = tests[p.id]
         if (!runs && test is TestResult.Failed) Note("Test: ${test.message}", Status.Bad, lines = 2)
-        val apps = vault.appRoutes.appsOf(p.id)
+        val apps = if (vault.simple) emptyList() else vault.appRoutes.appsOf(p.id)
         if (apps.isNotEmpty()) AppIconStack(apps, max = 10, size = 22.dp)
     }
 }
@@ -220,15 +222,16 @@ private fun ConnectionRow(p: Profile, host: MacHost, actions: Actions) {
 /** All that can be done with a connection. */
 fun choices(p: Profile, host: MacHost, actions: Actions, runs: Boolean, details: Boolean = true): List<MenuChoice?> {
     val can = runnable(p, host)
+    val simple = Store.vault.value.simple
     val hasMac = Store.vault.value.vpnEntry?.id == p.id
     return listOfNotNull(
-        if (can && !runs) MenuChoice("Start as a proxy only", "Nothing changes on this ${Os.DEVICE}", TnIcons.Servers) { actions.start(p, system = false) } else null,
+        if (can && !runs && !simple) MenuChoice("Start as a proxy only", "Nothing changes on this ${Os.DEVICE}", TnIcons.Servers) { actions.start(p, system = false) } else null,
         if (can && runs && !hasMac) MenuChoice("Use for this ${Os.DEVICE}", "All traffic goes through it", TnIcons.Laptop) { actions.start(p, system = true) } else null,
-        MenuChoice("Choose apps for it", "They always use it while the VPN is on", TnIcons.Apps) { actions.picking = p.id }.takeIf { can && host.wholeMac.value },
+        MenuChoice("Choose apps for it", "They always use it while the VPN is on", TnIcons.Apps) { actions.picking = p.id }.takeIf { can && host.wholeMac.value && !simple },
         if (runs) MenuChoice("Reconnect", icon = TnIcons.Refresh) { actions.tunnels.kick(p.id) } else null,
         if (can && !p.isKeyhan) MenuChoice("Test", icon = TnIcons.Pulse) { ConnectionTests.runFor(listOf(p)) } else null,
     ) + null + listOfNotNull(
-        if (details) MenuChoice("Details", icon = TnIcons.Logs) { actions.open(Over.Details(p.id)) } else null,
+        if (details && !simple) MenuChoice("Details", icon = TnIcons.Logs) { actions.open(Over.Details(p.id)) } else null,
         MenuChoice("Edit", icon = TnIcons.Edit) { actions.edit(p) },
         if (p.isKeyhan) null else MenuChoice("Duplicate", icon = TnIcons.Copy) {
             actions.save { Store.upsert(p.copy(id = newId(), name = "${p.displayName} copy", active = false, proxyPort = 0, subId = "")) }

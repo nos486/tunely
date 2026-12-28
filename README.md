@@ -55,6 +55,7 @@ These links always have the newest version, and Tunely tells you when a newer on
 
 ## Features
 
+- **Simple or Advanced.** Simple is one button: add a VPN and connect, with ads blocked, secure DNS and Iranian sites direct. Advanced has everything below. Switch at any time in Settings.
 - **Firewall.** Block an app, keep it to the VPN, or on Android to Wi-Fi or mobile data only. It works with a VPN or without one, and can stop newly installed apps until you decide.
 - **Live requests.** See where every app connects, as it happens. Turn any request into a filter that blocks it, allows it or sends it another way.
 - **VPN.** V2Ray, WireGuard, OpenVPN, SSH, SOCKS5, AnyConnect, IKEv2, L2TP and SSTP in one app. Stack them, so that one tunnel runs inside another.
@@ -70,6 +71,8 @@ These links always have the newest version, and Tunely tells you when a newer on
 The [guide](docs/guide.md) explains each of them in detail.
 
 ## Get started
+
+In **Simple**, add your VPN and press the button. In **Advanced**:
 
 1. **Turn the firewall on.** From then on, you choose what each app may do.
 2. **Add a connection** if you want a VPN: paste a V2Ray link or scan its QR code on Android, open an OpenVPN or WireGuard file, or type in a server.

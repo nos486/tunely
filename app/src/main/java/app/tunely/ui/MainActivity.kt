@@ -49,6 +49,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.tunely.Attention
+import app.tunely.data.AppMode
 import app.tunely.data.Kind
 import app.tunely.data.PortTunnel
 import app.tunely.data.RouteProfile
@@ -125,6 +126,8 @@ sealed interface Screen {
     data class Detail(val id: String) : Screen
     data object Logs : Screen
     data object Settings : Screen
+    /** Simple's list of connections. With [add], it asks at once for a new one. */
+    data class Connections(val add: Boolean) : Screen
     /** The proxies and ports of this phone and on servers. */
     data object Proxy : Screen
     /** The ports of the main proxy. */
@@ -165,6 +168,9 @@ fun AppRoot(start: Tab = Tab.HOME) {
     /** The same of the DNS tab. */
     var dnsPart by rememberSaveable { mutableStateOf(DnsPart.SERVER) }
     val stack = remember { mutableStateListOf<Screen>() }
+    val vault by Store.vault.collectAsState()
+    val mode = vault.mode
+    LaunchedEffect(mode) { if (mode != AppMode.ADVANCED) tab = Tab.HOME }
     val kept = rememberSaveableStateHolder()
     /** The app whose connection is being chosen. */
     var app by rememberSaveable { mutableStateOf<String?>(null) }
@@ -213,8 +219,14 @@ fun AppRoot(start: Tab = Tab.HOME) {
         }
     }
 
+    val addSubscription: (String?) -> Unit = {
+        subLink = it
+        addingSub = true
+    }
     val page = stack.lastOrNull()
-    if (page != null) Page(page, stack, go, back, show)
+    if (mode == AppMode.ASK) ModeQuestion(::useMode)
+    else if (page != null) Page(page, stack, go, back, show, addSubscription)
+    else if (mode == AppMode.SIMPLE) SimpleHome(onConnections = { go(Screen.Connections(it)) }, onSettings = { go(Screen.Settings) })
     else Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         // The bar below already keeps clear of the phone's own buttons.
         Box(Modifier.weight(1f).consumeWindowInsets(WindowInsets.navigationBars)) {
@@ -240,10 +252,7 @@ fun AppRoot(start: Tab = Tab.HOME) {
                     )
                     Tab.VPN -> ConnectionsScreen(
                         onDetails = { go(Screen.Detail(it)) }, onAdd = { go(Screen.Edit(null, it)) }, onAddSocks = { go(Screen.Edit(null, Kind.XRAY, socks = true)) },
-                        onSubscription = { go(Screen.Subscription(it)) }, onAddSubscription = {
-                            subLink = it
-                            addingSub = true
-                        },
+                        onSubscription = { go(Screen.Subscription(it)) }, onAddSubscription = addSubscription,
                         onKeyhan = { go(Screen.Keyhan) },
                     )
                     Tab.APPS -> AppsScreen(onApp = { app = it }, onPickApps = { go(Screen.PickApps(it)) }, onProfile = onProfile)
@@ -264,7 +273,7 @@ fun AppRoot(start: Tab = Tab.HOME) {
         TabBar(tab) { tab = it }
     }
 
-    app?.let {
+    app?.takeIf { mode == AppMode.ADVANCED }?.let {
         AppSheet(it, onRequests = {
             app = null
             go(Screen.Requests(it))
@@ -288,7 +297,7 @@ fun AppRoot(start: Tab = Tab.HOME) {
 }
 
 @Composable
-private fun Page(s: Screen, stack: MutableList<Screen>, go: (Screen) -> Unit, back: () -> Unit, show: (Tab) -> Unit) {
+private fun Page(s: Screen, stack: MutableList<Screen>, go: (Screen) -> Unit, back: () -> Unit, show: (Tab) -> Unit, onAddSubscription: (String?) -> Unit) {
     fun before() = stack.getOrNull(stack.lastIndex - 1)
     when (s) {
         is Screen.Edit -> {
@@ -311,6 +320,10 @@ private fun Page(s: Screen, stack: MutableList<Screen>, go: (Screen) -> Unit, ba
         })
         Screen.Logs -> LogsScreen(onBack = back)
         Screen.Settings -> SettingsScreen(onBack = back, onKeyhan = { go(Screen.Keyhan) })
+        is Screen.Connections -> ConnectionsScreen(
+            onDetails = { go(Screen.Edit(it)) }, onAdd = { go(Screen.Edit(null, it)) }, onAddSocks = { go(Screen.Edit(null, Kind.XRAY, socks = true)) },
+            onSubscription = { go(Screen.Subscription(it)) }, onAddSubscription = onAddSubscription, onKeyhan = {}, onBack = back, add = s.add,
+        )
         Screen.Proxy -> ProxyScreen(onBack = back, onMain = { go(Screen.MainProxy) }, onUser = { go(Screen.ProxyUser(it)) }, onOpen = { go(Screen.Port(it)) }, onAddServer = { go(Screen.Edit(null, Kind.SSH)) })
         Screen.MainProxy -> MainProxyScreen(onBack = back)
         is Screen.ProxyUser -> ProxyUserScreen(s.id, onBack = back)

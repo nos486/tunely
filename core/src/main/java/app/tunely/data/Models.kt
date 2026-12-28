@@ -356,9 +356,16 @@ data class Vault(
     val lastRules: Map<String, String> = emptyMap(),
     /** The reverse tunnels that were on when all were turned off together. */
     val lastTunnels: Set<String> = emptySet(),
+    /** How much of the app is in use. A file from before there was a choice is of somebody who knows all of it. */
+    val mode: AppMode = AppMode.ADVANCED,
+    /** What was set in the mode that is not in use; see [withMode]. Null until the first change of it. */
+    val other: ModeSettings? = null,
 ) {
-    /** The [tunnels] that should be up now. */
-    val wantedTunnels: List<PortTunnel> get() = tunnels.filter { t -> t.on && profiles.any { it.id == t.server && it.isSsh } }
+    /** The [tunnels] that should be up now. None in Simple, which doesn't show them. */
+    val wantedTunnels: List<PortTunnel> get() = if (simple) emptyList() else tunnels.filter { t -> t.on && profiles.any { it.id == t.server && it.isSsh } }
+
+    /** Whether other devices may use the proxy now, as [shareProxy] says. Not in Simple, which doesn't show it. */
+    val shares: Boolean get() = shareProxy && !simple && chain.isNotEmpty()
 
     /** The networks that [wantedTunnels] are kept to. */
     val tunnelNets: Set<NetPin>
@@ -397,8 +404,9 @@ data class Vault(
      * The firewall is on: it holds ([AppRoutes.blocked] and [AppRoutes.kept]), whether or not a connection
      * runs. The system's VPN is up for exactly that time. Connections come and go inside it without a word to
      * the system, and on the way to one nothing goes out. While it is off, a connection is only a proxy.
+     * In Simple, it is on together with the connection.
      */
-    val on: Boolean get() = power ?: appRoutes.keepBlocked
+    val on: Boolean get() = if (simple) chain.isNotEmpty() else power ?: appRoutes.keepBlocked
 
     /**
      * What was saved when a connection could take everybody's traffic without the firewall, or be told to stay
@@ -560,7 +568,7 @@ data class Vault(
 
     /** [plan] with [id] at its end, in the place of the one that is there now. */
     fun planWith(id: String): List<ChainEntry> =
-        plan.dropLast(1).filter { it.id != id }.map { it.copy(vpn = false) } + ChainEntry(id, vpn = true)
+        (if (simple) emptyList() else plan.dropLast(1)).filter { it.id != id }.map { it.copy(vpn = false) } + ChainEntry(id, vpn = true)
 
     /** [entries] without what can't run: what is not there any more, comes twice, or comes after a VPN. */
     fun runnable(entries: List<ChainEntry>): List<ChainEntry> {
@@ -788,6 +796,11 @@ data class Vault(
             val ids = profiles.filter { it.isKeyhan }.map { it.id }
             return top.id in ids || appRoutes.connections.any { it in ids }
         }
+
+    companion object {
+        /** A new install: nobody chose a mode yet, and the ad blocker is on in both. */
+        fun fresh() = Vault(mode = AppMode.ASK, ads = AdSettings(on = true), irSitesApart = true, moreShortcuts = true)
+    }
 }
 
 /** The ports on 127.0.0.1 that lead to the VPN's connection. Both take SOCKS5 as well as HTTP. */

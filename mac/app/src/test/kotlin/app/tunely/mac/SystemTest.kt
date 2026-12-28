@@ -124,7 +124,7 @@ class SystemTest {
         kotlin.concurrent.thread(isDaemon = true) { while (true) web.accept().use { it.getOutputStream().write("hello".toByteArray()) } }
         val files = File(dir, "out")
         app.tunely.Host.current = MacHost(files, program, { ByteArray(32) })
-        app.tunely.data.Store.init()
+        freshStore()
         var card = "no-card"
         val outside = Outside(program) { MacNetwork(card, listOf("192.0.2.1")) }
         try {

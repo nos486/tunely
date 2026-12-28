@@ -379,6 +379,7 @@ private fun AppChoice(app: AppInfo, on: Boolean, other: String?, onClick: () -> 
 /** A connection's own apps, in its settings. */
 @Composable
 fun ConnectionAppsSection(id: String, onClick: () -> Unit) {
+    if (simpleNow) return
     val vault by Store.vault.collectAsState()
     val apps = vault.appRoutes.appsOf(id)
     Panel(onClick = onClick, spacing = 8.dp) {

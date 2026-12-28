@@ -47,7 +47,7 @@ class UpdatesTest {
 
     private fun install(content: String): Updates {
         Host.current = MacHost(files, File(dir, "xray"), { ByteArray(32) }, fakeProxy(dir))
-        Store.init()
+        freshStore()
         make(app, "old")
         val new = File(dir, "new/$content").also { make(it, "new") }
         val image = File(dir, "new.tar.gz")

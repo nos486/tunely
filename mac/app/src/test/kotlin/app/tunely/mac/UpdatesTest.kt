@@ -52,7 +52,7 @@ class UpdatesTest {
     @Before fun start() {
         val host = MacHost(files, File(dir, "xray"), { ByteArray(32) }, SystemProxy(File(dir, "p.json")) { Finished(0, "") })
         Host.current = host
-        Store.init()
+        freshStore()
     }
 
     @After fun end() {

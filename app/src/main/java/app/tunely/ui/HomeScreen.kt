@@ -237,7 +237,7 @@ fun HomeScreen(
 
 /** Says so when Android may stop Tunely in the background. */
 @Composable
-private fun HealthNote(onSettings: () -> Unit) {
+internal fun HealthNote(onSettings: () -> Unit) {
     val ctx = LocalContext.current
     var tick by remember { mutableIntStateOf(0) }
     LifecycleResumeEffect(Unit) {

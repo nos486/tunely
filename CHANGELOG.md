@@ -8,6 +8,13 @@ Without a section for its version, a release stops before it builds anything.
 
 ## Next
 
+### New
+- **Simple and Advanced.** After a new install, Tunely asks how you want to use it, on every system. Change it at any time in Settings, under Mode.
+  - **Simple** has one button. Add a VPN and connect: all of the device uses it, Iranian sites go direct (on Android, Iranian apps too), ads are blocked, and names are looked up securely. Proxies, rules, tunnels and the like are out of sight.
+  - **Advanced** is Tunely as it was. If you already use Tunely, you stay in it and nothing you set changes.
+  - Each mode keeps its own settings, and your connections are in both.
+- **A new install blocks ads from the start**, in both modes.
+
 ### Better
 - **Android: the proxy and the hotspot are one thing now.** Home has one row for both, and says how they are doing. On the Proxy page, the switch and the address for the hotspot are right under the main proxy.
 - **Android: devices on your hotspot can use the VPN's proxy from the start.** It is open to the phone's own hotspot only, never to the Wi-Fi that the phone is on. If you had turned this off in an older version, turn it off once more, on the Proxy page. After that it stays off.

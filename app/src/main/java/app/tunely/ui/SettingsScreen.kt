@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import app.tunely.BuildConfig
+import app.tunely.data.simple
 import app.tunely.vpn.VpnBridge
 import kotlinx.coroutines.launch
 import app.tunely.data.ShareLinks
@@ -97,7 +98,13 @@ fun SettingsScreen(onBack: () -> Unit, onKeyhan: () -> Unit) {
         ) {
             if (updateFirst) UpdateSection()
             val dns by Store.vault.collectAsState()
-            SectionCard("Network") {
+            val simple = dns.simple
+            ModeSection(dns.mode) { mode ->
+                useMode(mode)
+                // Who answers DNS may be another one now, which is settled when the VPN starts.
+                VpnBridge.reloadDns()
+            }
+            if (!simple) SectionCard("Network") {
                 SwitchRow(
                     "Use IPv6",
                     if (dns.ipv6) "On: servers and apps may use IPv6."
@@ -108,7 +115,7 @@ fun SettingsScreen(onBack: () -> Unit, onKeyhan: () -> Unit) {
             }
 
             val speed by SpeedMeter.on.collectAsState()
-            SectionCard("Notification") {
+            if (!simple) SectionCard("Notification") {
                 SwitchRow(
                     "Show internet speed",
                     "Speed in the status bar and what the phone used today, also without a connection. " +
@@ -120,9 +127,9 @@ fun SettingsScreen(onBack: () -> Unit, onKeyhan: () -> Unit) {
                 }
             }
 
-            LocalNetworkSection(dns)
+            if (!simple) LocalNetworkSection(dns)
 
-            if (KeyhanSupport.built) KeyhanSection(dns.keyhanOn, onKeyhan)
+            if (KeyhanSupport.built && !simple) KeyhanSection(dns.keyhanOn, onKeyhan)
 
             SectionCard("Keep running") {
                 CheckRow(
@@ -145,7 +152,7 @@ fun SettingsScreen(onBack: () -> Unit, onKeyhan: () -> Unit) {
                 GhostButton(onClick = { SystemChecks.openHelpSite(ctx) }) { Text("Phone-specific tips (dontkillmyapp.com)") }
             }
 
-            SectionCard("Home") {
+            if (!simple) SectionCard("Home") {
                 ActionRow("Buttons on Home", "Which small buttons are under the firewall and the VPN", "Choose") { choosingButtons = true }
             }
 

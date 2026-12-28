@@ -85,7 +85,7 @@ class ChainTest {
         val host = MacHost(dir, program, { key }, fakeProxy(dir) { systemPort = it })
         host.setWholeMac(false)
         Host.current = host
-        Store.init()
+        freshStore()
         // This Mac's own addresses would go directly, and the web server here is one of those.
         Store.setBypassLan(false)
         // It is what leads the system's traffic to a connection.

@@ -18,6 +18,7 @@ import app.tunely.data.ChainEntry
 import app.tunely.data.LogBus
 import app.tunely.data.Profile
 import app.tunely.data.Store
+import app.tunely.data.simple
 import app.tunely.service.TunnelService
 import app.tunely.service.keepFirewall
 import app.tunely.service.keepPorts
@@ -28,8 +29,11 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.withIndex
 import kotlinx.coroutines.launch
 
+/** A connection takes the traffic of the phone. In Simple, the firewall that does it is only on once there is one. */
+private val takesTraffic: Boolean get() = Store.vault.value.let { it.on || it.simple }
+
 /** What Android asks before Tunely may be the VPN, or null. Only the firewall needs that. */
-private fun vpnQuestion(ctx: Context): Intent? = if (Store.vault.value.on) runCatching { VpnService.prepare(ctx) }.getOrNull() else null
+private fun vpnQuestion(ctx: Context): Intent? = if (takesTraffic) runCatching { VpnService.prepare(ctx) }.getOrNull() else null
 
 /**
  * Starts a connection as the VPN. With the firewall on, asks Android's permission first if it is not given
@@ -111,7 +115,7 @@ fun rememberRun(): (List<ChainEntry>) -> Unit {
     var pending by remember { mutableStateOf<List<ChainEntry>?>(null) }
     fun start(entries: List<ChainEntry>) {
         // Another app's VPN ends now. Until it has, a connection would still go through it.
-        if (Store.vault.value.on && VpnBridge.othersVpn(ctx)) scope.launch {
+        if (takesTraffic && VpnBridge.othersVpn(ctx)) scope.launch {
             OtherVpn.gone(ctx)
             runNow(ctx, entries)
         } else runNow(ctx, entries)
