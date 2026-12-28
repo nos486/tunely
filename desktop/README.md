@@ -45,4 +45,4 @@ Each is built on its own system, with Java 21 and the submodules (`git submodule
 ./gradlew --configure-on-demand :desktop:packages   # into desktop/app/build/dist
 ```
 
-The **Windows and Linux apps** workflow does this for pull requests, and tries the VPN and the installers for real. Its apps are on the run's page, under **Artifacts**.
+The **Windows and Linux apps** workflow does this for releases, or for a branch when it is run by hand, and tries the VPN and the installers for real. Its apps are on the run's page, under **Artifacts**.

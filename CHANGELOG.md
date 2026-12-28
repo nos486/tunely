@@ -16,6 +16,7 @@ Without a section for its version, a release stops before it builds anything.
 - **Android: a notification when a new version is out.** Tunely looks twice a day, also while it is closed, and the notification has a button to download it. Home shows it too, until you update.
 
 ### Better
+- Mac, Windows and Linux: a tunnel that hangs soon after the firewall is turned on is made again too. Until now, Tunely only saw it when the tunnel had worked for a while.
 - Android: the Proxy page opens from Home, where a row says how it is doing. Apps took its place in the bar at the bottom.
 - Android: Home no longer has a row for the firewall's rules, which are in the Firewall tab.
 - The limits for apps, such as Blocked and VPN only, are on the first page of the firewall, next to what new apps may do.

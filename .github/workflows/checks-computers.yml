@@ -1,0 +1,53 @@
+name: Quick checks, computers
+
+# For pull requests: compiles the apps for the Mac, Windows and Linux and runs their tests on one Linux machine.
+# The VPN is not tried for real and nothing is packed. That is for the release, or by hand: mac.yml and desktop.yml.
+on:
+  pull_request:
+    paths:
+      - 'mac/app/**'
+      - 'desktop/**'
+      - 'app/shared/**'
+      - 'app/keyhan/java/**'
+      - 'app/src/main/jni/**'
+      - 'core/**'
+      - 'gradle/**'
+      - 'gradle.properties'
+      - '*.gradle.kts'
+      - '.github/workflows/checks-computers.yml'
+
+concurrency:
+  group: checks-computers-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  computers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      TUNELY_NETSTACK: 1
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      # Without Android's tools, which this doesn't need.
+      - run: env -u ANDROID_HOME -u ANDROID_SDK_ROOT ./gradlew --configure-on-demand :mac:test :desktop:test
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: computers-reports
+          path: |
+            mac/app/build/reports/
+            mac/app/build/screens/
+            desktop/app/build/reports/
+            desktop/app/build/screens/
+          if-no-files-found: ignore
+          retention-days: 7
