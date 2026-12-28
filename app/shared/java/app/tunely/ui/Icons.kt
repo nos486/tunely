@@ -176,6 +176,16 @@ object TnIcons {
     val ArrowUp by lazy { icon("arrow-up") { line(12f, 5f, 12f, 19f); poly(6.5f, 10.5f, 12f, 5f, 17.5f, 10.5f) } }
     val Paste by lazy { icon("paste") { poly(8.5f, 5.5f, 5.5f, 5.5f, 5.5f, 20f, 18.5f, 20f, 18.5f, 5.5f, 15.5f, 5.5f); poly(8.5f, 4f, 15.5f, 4f, 15.5f, 7f, 8.5f, 7f, closed = true) } }
 
+    /** A QR code: its three corners, and some dots in the fourth. */
+    val Qr by lazy {
+        icon("qr") {
+            poly(4.5f, 4.5f, 10f, 4.5f, 10f, 10f, 4.5f, 10f, closed = true)
+            poly(14f, 4.5f, 19.5f, 4.5f, 19.5f, 10f, 14f, 10f, closed = true)
+            poly(4.5f, 14f, 10f, 14f, 10f, 19.5f, 4.5f, 19.5f, closed = true)
+            poly(14f, 16.5f, 14f, 14f, 16.5f, 14f); line(19.5f, 14f, 19.5f, 16.5f); poly(14f, 19.5f, 16.5f, 19.5f, 16.5f, 17f); line(19.5f, 19.5f, 19.5f, 19.6f)
+        }
+    }
+
     val Search by lazy { icon("search") { circle(11f, 11f, 6f); line(15.5f, 15.5f, 19.5f, 19.5f) } }
 
     /** Wi-Fi: two waves over a dot. */

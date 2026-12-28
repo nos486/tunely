@@ -73,16 +73,17 @@ private fun formatLeft(ms: Long): String {
 
 
 /**
- * Adds a subscription, or edits [initial]. Fills the link from the clipboard when it holds one.
+ * Adds a subscription, or edits [initial]. A new one starts with [link], or with the link on the clipboard.
  * [onSave] gets the name (may be blank: the server's title is used) and the link.
  */
 @Composable
-fun SubscriptionDialog(initial: Subscription?, onDismiss: () -> Unit, onSave: (name: String, url: String) -> Unit) {
+fun SubscriptionDialog(initial: Subscription?, link: String? = null, onDismiss: () -> Unit, onSave: (name: String, url: String) -> Unit) {
     val clipboard = LocalClipboardManager.current
     var url by remember {
-        mutableStateOf(initial?.url ?: clipboard.getText()?.text?.trim()?.takeIf { Subscriptions.isUrl(it) }.orEmpty())
+        mutableStateOf(initial?.url ?: link ?: clipboard.getText()?.text?.trim()?.takeIf { Subscriptions.isUrl(it) }.orEmpty())
     }
     var name by remember { mutableStateOf(initial?.name.orEmpty()) }
+    var scanning by remember { mutableStateOf(false) }
     val valid = Subscriptions.isUrl(url)
     val urlError: (@Composable () -> Unit)? =
         if (url.isNotEmpty() && !valid) ({ Text("Should start with https:// or http://") }) else null
@@ -101,6 +102,7 @@ fun SubscriptionDialog(initial: Subscription?, onDismiss: () -> Unit, onSave: (n
                     textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Mono, fontSize = Ds.textMono),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                     supportingText = urlError,
+                    trailingIcon = { IconAction(TnIcons.Qr, "Scan a QR code", { scanning = true }, tint = MaterialTheme.colorScheme.primary) },
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Field(
@@ -117,4 +119,10 @@ fun SubscriptionDialog(initial: Subscription?, onDismiss: () -> Unit, onSave: (n
         },
         dismissButton = { GhostButton(onClick = onDismiss) { Text("Cancel") } },
     )
+    if (scanning) QrScanner("Point the camera at the code of the subscription.", { scanning = false }) { text ->
+        if (Subscriptions.isUrl(text)) {
+            url = text
+            null
+        } else "This is not the code of a subscription, which is a link that starts with https://"
+    }
 }

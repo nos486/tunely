@@ -71,7 +71,7 @@ The [guide](docs/guide.md) explains each of them in detail.
 ## Get started
 
 1. **Turn the firewall on.** From then on, you choose what each app may do.
-2. **Add a connection** if you want a VPN: paste a V2Ray link, open an OpenVPN or WireGuard file, or type in a server.
+2. **Add a connection** if you want a VPN: paste a V2Ray link or scan its QR code on Android, open an OpenVPN or WireGuard file, or type in a server.
 3. **Connect.** The firewall leads your apps into the VPN. Without the firewall, the VPN is only a proxy, for the apps that you point at it.
 4. **On Android, let it run in the background.** See [Keep it alive on your phone](docs/guide.md#keep-it-alive-on-your-phone).
 
@@ -93,6 +93,7 @@ Tunely is written in Kotlin with Compose, and all systems share one core. [Worki
 | [android-direct-apps](https://github.com/arman-org/android-direct-apps) | Iranian apps; downloaded, not part of the app | GPL-3.0 |
 | [domain-list-community](https://github.com/v2fly/domain-list-community) | Domains of services, China and Russia | MIT |
 | [Loyalsoldier/geoip](https://github.com/Loyalsoldier/geoip) | Addresses of countries and services | CC BY-SA 4.0 |
+| [ZXing](https://github.com/zxing/zxing), with CameraX | Scanning QR codes on Android | Apache-2.0 |
 
 The app itself is Kotlin with Jetpack Compose (Material 3), kotlinx.serialization and WorkManager.
 

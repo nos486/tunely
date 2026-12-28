@@ -180,6 +180,11 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.work)
     implementation(libs.kotlinx.coroutines.android)
+    // Scanning QR codes: the camera, and reading the code in its picture.
+    implementation(libs.androidx.camera.camera2)
+    implementation(libs.androidx.camera.lifecycle)
+    implementation(libs.androidx.camera.view)
+    implementation(libs.zxing)
     implementation(files("libs/libv2ray.aar"))
 
     testImplementation(libs.junit)
