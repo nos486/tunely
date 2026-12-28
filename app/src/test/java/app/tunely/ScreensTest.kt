@@ -18,6 +18,11 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.VpnService
 import android.os.PowerManager
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -70,6 +75,7 @@ import app.tunely.service.TunnelStatus
 import app.tunely.service.TunnelService
 import app.tunely.ui.MainActivity
 import app.tunely.ui.netProblem
+import app.tunely.ui.qrCamera
 import app.tunely.ui.Traffic
 import app.tunely.vpn.AppMeter
 import app.tunely.vpn.Requests
@@ -1009,6 +1015,59 @@ class ScreensTest {
         assertEquals(Store.vault.value.lastChain, Store.vault.value.chain)
         val started = generateSequence { shadowOf(ctx as Application).nextStartedService }.map { it.action }.toList()
         assertTrue("$started", TunnelService.ACTION_RESTART in started)
+    }
+
+    @Test fun connectionsAndSubscriptionsAreScanned() {
+        var see: (String) -> Unit = {}
+        val camera = qrCamera
+        qrCamera = { onText, _ ->
+            see = onText
+            Box(Modifier.fillMaxSize().background(Color.DarkGray))
+        }
+        try {
+            open()
+            tab("VPN")
+            fun scan() {
+                compose.onNode(hasContentDescription("Add") and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
+                settle()
+                tap("Scan a QR code", sheet = true)
+            }
+            fun show(code: String) = compose.runOnIdle { see(code) }.also { settle() }
+
+            // Android asks first. Until it is allowed there is no picture.
+            scan()
+            compose.onAllNodesWithText("Allow the camera").onFirst().assertExists()
+            shoot("scan-permission")
+            tap("Cancel", sheet = true)
+
+            shadowOf(ctx as Application).grantPermissions(Manifest.permission.CAMERA)
+            scan()
+            shoot("scan")
+            show("WIFI:S:Home;T:WPA;P:12345678;;")
+            compose.onAllNodesWithText("There is no link or connection in this code that Tunely knows").onFirst().assertExists()
+            shoot("scan-unknown")
+            assertTrue(Store.profiles.isEmpty())
+
+            // The camera sees a code more than once before the page closes.
+            compose.runOnIdle { repeat(3) { see(v2ray.xrayLink) } }
+            settle()
+            assertEquals(listOf("Frankfurt"), Store.profiles.map { it.name })
+            compose.onAllNodesWithText("Scan a QR code").assertCountEquals(0)
+
+            scan()
+            show("https://panel.example.com/sub/abc123")
+            compose.onAllNodesWithText("Add subscription").onFirst().assertExists()
+            compose.onNode(hasText("https://panel.example.com/sub/abc123") and hasSetTextAction()).assertExists()
+            shoot("scan-subscription")
+            // The dialog has a way to scan another one.
+            tap("Scan a QR code", sheet = true)
+            show(v2ray.xrayLink)
+            assertEquals(1, Store.profiles.size)
+            show("https://panel.example.com/sub/other")
+            compose.onNode(hasText("https://panel.example.com/sub/other") and hasSetTextAction()).assertExists()
+        } finally {
+            qrCamera = camera
+        }
     }
 
     @Test fun startsEmpty() {

@@ -75,6 +75,7 @@ fun XrayEditorScreen(id: String?, newSocks: Boolean, onBack: () -> Unit, onDelet
     val socks = remember(id) { if (isNew) newSocks else p.isSocks }
     var form by remember(id) { mutableStateOf(SocksForm.of(link)) }
     var error by remember { mutableStateOf<String?>(null) }
+    var scanning by remember { mutableStateOf(false) }
     var testing by remember { mutableStateOf(false) }
     var testResult by remember { mutableStateOf<String?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -123,6 +124,14 @@ fun XrayEditorScreen(id: String?, newSocks: Boolean, onBack: () -> Unit, onDelet
         onBack()
     }
 
+    if (scanning) QrScanner("Point the camera at the code of the connection.", { scanning = false }) { text ->
+        if (XrayLinks.looksLikeLink(text) && !SocksForm.isLink(text)) {
+            link = text
+            error = null
+            null
+        } else "This is not the code of a V2Ray connection"
+    }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
@@ -146,6 +155,7 @@ fun XrayEditorScreen(id: String?, newSocks: Boolean, onBack: () -> Unit, onDelet
 
             if (socks) SocksSections(form) { form = it }
             else SectionCard("V2Ray link", action = {
+                GhostButton(onClick = { scanning = true }) { Text("Scan") }
                 GhostButton(onClick = {
                     val clip = clipboard.getText()?.text?.trim().orEmpty()
                     if (clip.isBlank()) error = "The clipboard is empty" else link = clip
@@ -159,7 +169,7 @@ fun XrayEditorScreen(id: String?, newSocks: Boolean, onBack: () -> Unit, onDelet
                 )
                 when {
                     parsed == null -> Text(
-                        "Copy the link from your provider and tap Paste.",
+                        "Copy the link from your provider and tap Paste, or scan its QR code.",
                         fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     parsed.isSuccess -> NodeSummary(parsed.getOrThrow())

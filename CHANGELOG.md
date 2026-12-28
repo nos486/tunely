@@ -6,6 +6,11 @@ Each change adds its lines under "## Next". To release, rename "## Next" to the 
 Without a section for its version, a release stops before it builds anything.
 -->
 
+## Next
+
+### New
+- **Android: scan a QR code** to add a connection or a subscription. It is under Add on the VPN page, and next to the link of a V2Ray connection or a subscription.
+
 ## 0.41.0
 
 ### New
