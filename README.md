@@ -49,7 +49,7 @@ These links always have the newest version, and Tunely tells you when a newer on
 
 <img src="docs/screens/mac-home.png" width="49%" alt="Home on the Mac: the switches of the firewall and the VPN, small buttons for the ad blocker, sharing, tunnels and rules, the graph of where traffic goes, and the apps that use the internet now."> <img src="docs/screens/mac-live.png" width="49%" alt="Live requests on the Mac: each with its app, way and size.">
 
-<img src="docs/screens/mac-proxy.png" width="49%" alt="The Proxy page on the Mac: the proxy of the VPN, sharing it on the local network, and reverse tunnels."> <img src="docs/screens/mac-vpn.png" width="49%" alt="The VPN page on the Mac, with the order of connections and the saved ones.">
+<img src="docs/screens/mac-proxy.png" width="49%" alt="The Proxy page on the Mac: a graph of the proxy's traffic, the devices that use it, and its address."> <img src="docs/screens/mac-vpn.png" width="49%" alt="The VPN page on the Mac, with the order of connections and the saved ones.">
 
 </div>
 

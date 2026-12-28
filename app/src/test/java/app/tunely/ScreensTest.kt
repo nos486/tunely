@@ -1009,14 +1009,15 @@ class ScreensTest {
         val hour = 3_600_000L
         val start = 1_000 * hour
         var looks = 0
+        // Counted from the installed version: a release has a number like 42000, and other builds have 1.
         fun look(at: Long, version: Int, fails: Boolean = false) = UpdateNotice.check(ctx, now = at, wanted = true) {
             looks++
             if (fails) throw IOException("no network")
-            Updater.Remote(version, "0.$version.0")
+            Updater.Remote(BuildConfig.VERSION_CODE + version, "0.$version.0")
         }
         // The version that is installed is no news, and a look that failed is repeated soon.
         look(start, 90, fails = true)
-        look(start, BuildConfig.VERSION_CODE)
+        look(start, 0)
         assertEquals(0, shown.size())
         look(start + hour, 90)
         assertEquals(2, looks)
