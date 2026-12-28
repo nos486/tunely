@@ -18,7 +18,7 @@ jobs:
           sudo pfctl -sr -sA; sudo pfctl -s info | head -3
           echo "pass out quick on $card route-to ($card $alt) inet proto { tcp udp } all group 21700" | sudo pfctl -a com.apple/tunely -f -
           sudo pfctl -E; sudo pfctl -a com.apple/tunely -vsr
-sudo mkdir /var/run/probe; for p in curl dig tcpdump; do sudo cp $(which $p) /var/run/probe/; done; sudo chgrp 21700 /var/run/probe/*; sudo chmod 2755 /var/run/probe/*
+          sudo mkdir /var/run/probe; for p in curl dig tcpdump; do sudo cp $(which $p) /var/run/probe/; done; sudo chgrp 21700 /var/run/probe/*; sudo chmod 2755 /var/run/probe/*
           as() { local p=$1; shift; sudo /var/run/probe/$p "$@"; }
           site=1.1.1.1
           for m in 02:00:00:00:00:99 $mac; do
