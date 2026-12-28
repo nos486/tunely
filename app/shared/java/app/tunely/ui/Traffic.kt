@@ -44,8 +44,13 @@ object Traffic {
      * theirs is taken from a second more at each end, and with something for what encryption adds. So
      * little next to much isn't seen, but nothing is seen where there is none.
      */
-    fun around(outer: Collection<String>): Long {
-        val all = of(ALL).dropLast(1).takeLast(WINDOW)
+    fun around(outer: Collection<String>): Long = rest(ALL, outer)
+
+    /** What the connection [id] carries besides that of the proxy. */
+    fun besideProxy(id: String): Long = rest(id, listOf(way(id)))
+
+    private fun rest(whole: String, outer: Collection<String>): Long {
+        val all = of(whole).dropLast(1).takeLast(WINDOW)
         if (all.isEmpty()) return 0
         val sum = all.sumOf { it.up + it.down }
         val theirs = outer.sumOf { id -> of(id).takeLast(WINDOW + 2).sumOf { it.up + it.down } }
@@ -62,6 +67,9 @@ object Traffic {
     /** The key in [of] of one user of the proxy, by its id in [ProxyUse]. */
     fun user(id: String) = " proxy/$id"
 
+    /** The same of all that the proxy sends through one connection, by the id of that. */
+    fun way(id: String) = " way/$id"
+
     /** The same of a [app.tunely.data.PortTunnel], by its id. */
     fun tunnel(id: String) = " tunnel/$id"
 
@@ -73,6 +81,7 @@ object Traffic {
         users: Map<String, Used> = ProxyUse.users.value.associate { it.id to it.used },
         tunnels: Map<String, Used> = Store.vault.value.tunnels.associate { it.id to ProxyUse.tunnelUsed(it.id) },
         now: Long = System.currentTimeMillis(),
+        ways: Map<String, Used> = ProxyUse.users.value.flatMap { it.ways.entries }.groupBy({ it.key }, { it.value.used }).mapValues { (_, u) -> u.fold(Used(), Used::plus) },
     ) {
         val ms = now - countedAt
         val first = countedAt == 0L
@@ -88,6 +97,7 @@ object Traffic {
         val all = users.mapNotNull { (id, u) -> next(user(id), u) }
         if (!first) speeds[PROXY] = (of(PROXY) + Speed(all.sumOf { it.up }, all.sumOf { it.down })).takeLast(SECONDS)
         tunnels.forEach { (id, u) -> next(tunnel(id), u) }
+        ways.forEach { (id, u) -> next(way(id), u) }
     }
 
     private var from = 0L

@@ -5,6 +5,7 @@ import app.tunely.data.ChainEntry
 import app.tunely.data.NetPin
 import app.tunely.data.Profile
 import app.tunely.data.SiteRules
+import app.tunely.data.Used
 import app.tunely.data.Vault
 import app.tunely.service.Phase
 import app.tunely.service.TunnelStatus
@@ -13,9 +14,13 @@ import app.tunely.ui.GateRule
 import app.tunely.ui.LaneKind
 import app.tunely.ui.Mood
 import app.tunely.ui.PROXY_ONLY
+import app.tunely.ui.Traffic
 import app.tunely.ui.lanesOf
 import app.tunely.ui.lanesOfWall
+import app.tunely.ui.line
+import app.tunely.ui.proxyLive
 import app.tunely.ui.stateOf
+import app.tunely.vpn.ProxyUse
 import app.tunely.vpn.VpnState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -50,6 +55,17 @@ class HomeStateTest {
         assertTrue("127.0.0.1:8080" in said(off, setOf(1080)))
         assertTrue("Another app has the ports" in said(off, setOf(1080, 8080)))
         assertTrue("127.0.0.1:9000" in said(off.copy(profiles = listOf(first, last.copy(proxyPort = 9000)))))
+    }
+
+    @Test fun whoUsesTheProxyIsToldForEachWay() {
+        Traffic.restart()
+        fun user(id: String, vararg ways: Pair<String, Int>) = ProxyUse.User(id, "", ways.sumOf { it.second }, Used(), ways.associate { (w, n) -> w to ProxyUse.Way(n, Used()) })
+        val users = listOf(user(ProxyUse.HERE, last.id to 2, own.id to 1), user("192.168.43.20", last.id to 1), user("192.168.43.31", last.id to 0))
+        assertEquals("This phone and 1 device, 4 connections", proxyLive(users)!!.line("phone"))
+        assertEquals("This phone and 1 device, 3 connections", proxyLive(users, last.id)!!.line("phone"))
+        assertEquals("This phone, 1 connection", proxyLive(users, own.id)!!.line("phone"))
+        assertEquals(null, proxyLive(users, first.id))
+        assertEquals(null, proxyLive(users.drop(2)))
     }
 
     @Test fun everyWayHasALane() {

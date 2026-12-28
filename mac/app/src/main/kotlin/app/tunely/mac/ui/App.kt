@@ -58,7 +58,9 @@ import app.tunely.ui.KeepFlags
 import app.tunely.ui.DnsPart
 import app.tunely.ui.PortMood
 import app.tunely.ui.TnIcons
+import app.tunely.ui.ProxyPart
 import app.tunely.ui.proxyLine
+import app.tunely.ui.proxyLive
 import app.tunely.ui.tunnelsMood
 import app.tunely.vpn.ProxyUse
 import app.tunely.vpn.SharedProxy
@@ -106,7 +108,7 @@ sealed interface Over {
 }
 
 /** What a page can do besides showing itself. */
-class Actions(val tunnels: Tunnels, first: Over? = null, page: Page = Page.HOME, part: FirewallPart = FirewallPart.OVERVIEW, dns: DnsPart = DnsPart.SERVER) {
+class Actions(val tunnels: Tunnels, first: Over? = null, page: Page = Page.HOME, part: FirewallPart = FirewallPart.OVERVIEW, dns: DnsPart = DnsPart.SERVER, proxy: ProxyPart = ProxyPart.PROXY) {
     internal var page by mutableStateOf(page)
         private set
     internal val over = mutableStateListOf<Over>().apply { first?.let(::add) }
@@ -116,6 +118,9 @@ class Actions(val tunnels: Tunnels, first: Over? = null, page: Page = Page.HOME,
 
     /** The same of the DNS page. */
     internal var dnsPart by mutableStateOf(dns)
+
+    /** And of the Proxy page. */
+    internal var proxyPart by mutableStateOf(proxy)
 
     /** The app whose way is being chosen. */
     internal var app by mutableStateOf<String?>(null)
@@ -158,6 +163,11 @@ class Actions(val tunnels: Tunnels, first: Over? = null, page: Page = Page.HOME,
     fun dns(to: DnsPart) {
         dnsPart = to
         go(Page.DNS)
+    }
+
+    fun proxy(to: ProxyPart) {
+        proxyPart = to
+        go(Page.PROXY)
     }
 
     fun open(o: Over) { over += o }
@@ -233,9 +243,9 @@ class Actions(val tunnels: Tunnels, first: Over? = null, page: Page = Page.HOME,
 
 /** [span] is what the page of apps shows first. */
 @Composable
-fun App(host: MacHost, tunnels: Tunnels, problem: String? = null, first: Page = Page.HOME, updates: Updates? = null, login: LoginItem? = null, over: Over? = null, span: Span = Span.LIVE, part: FirewallPart = FirewallPart.OVERVIEW, dns: DnsPart = DnsPart.SERVER) {
+fun App(host: MacHost, tunnels: Tunnels, problem: String? = null, first: Page = Page.HOME, updates: Updates? = null, login: LoginItem? = null, over: Over? = null, span: Span = Span.LIVE, part: FirewallPart = FirewallPart.OVERVIEW, dns: DnsPart = DnsPart.SERVER, proxy: ProxyPart = ProxyPart.PROXY) {
     val theme by Store.theme.collectAsState()
-    val actions = remember { Actions(tunnels, over, first, part, dns) }
+    val actions = remember { Actions(tunnels, over, first, part, dns, proxy) }
     val page = actions.page
     val vault by Store.vault.collectAsState()
     val simple = vault.simple
@@ -348,11 +358,13 @@ private fun Sidebar(page: Page, host: MacHost, actions: Actions, onGo: (Page) ->
             Line()
             Doing(wall.color, "Firewall", wall.short) { onGo(Page.FIREWALL) }
             val shared by SharedProxy.state.collectAsState()
-            val ports = proxyLine(vault, statuses, shared, "local network")
+            val users by ProxyUse.users.collectAsState()
+            val live = proxyLive(users)
+            val ports = proxyLine(vault, statuses, shared, "local network", live, Os.DEVICE)
             if (ports.isNotEmpty()) {
                 val mood = tunnelsMood(vault, statuses)
                 Line()
-                Doing(portColor(if (mood == PortMood.OFF && shared.devices > 0) PortMood.UP else mood), "Proxy", ports) { onGo(Page.PROXY) }
+                Doing(portColor(if (mood == PortMood.OFF && (live != null || shared.devices > 0)) PortMood.UP else mood), "Proxy", ports) { onGo(Page.PROXY) }
             }
         }
     }

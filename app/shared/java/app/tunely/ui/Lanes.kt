@@ -7,7 +7,7 @@ import app.tunely.data.Profile
 import app.tunely.data.SiteRules
 import app.tunely.data.Vault
 
-enum class LaneKind { VPN, PROXY, OWN, DIRECT, BLOCKED, /** Other devices, through the proxy that is shared with them. */ SHARED }
+enum class LaneKind { VPN, PROXY, OWN, DIRECT, BLOCKED }
 
 /** What an app may only use. In the graph, a station that its line goes through. */
 enum class GateRule { VPN_ONLY, WIFI, MOBILE, WIRED }
@@ -18,7 +18,7 @@ data class Gate(val rules: List<GateRule>, val apps: List<String>)
 /** One way that traffic can take, as the graph on the home screen shows it. */
 data class Lane(
     val kind: LaneKind,
-    /** The connection at its end, for all but DIRECT, BLOCKED and SHARED. */
+    /** The connection at its end, for all but DIRECT and BLOCKED. */
     val profile: Profile?,
     /** The connections before that one. */
     val via: List<String> = emptyList(),
@@ -37,13 +37,6 @@ data class Lane(
 }
 
 private const val ALL_OTHERS = "All other apps"
-
-/** With a way for the [n] devices that use the shared proxy, next to the VPN's, which they go through. */
-fun List<Lane>.withShared(n: Int): List<Lane> {
-    val top = firstOrNull()?.takeIf { it.kind == LaneKind.VPN || it.kind == LaneKind.PROXY } ?: return this
-    if (n == 0) return this
-    return listOf(top, Lane(LaneKind.SHARED, null, top.via + top.profile?.displayName.orEmpty(), devices(n))) + drop(1)
-}
 
 private fun count(n: Int) = if (n == 1) "1 app" else "$n apps"
 

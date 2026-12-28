@@ -66,6 +66,7 @@ import app.tunely.service.Phase
 import app.tunely.service.TunnelHub
 import app.tunely.service.TunnelStatus
 import app.tunely.vpn.AppRouter
+import app.tunely.vpn.ProxyUse
 import app.tunely.vpn.SharedProxy
 
 /**
@@ -130,10 +131,12 @@ fun HomeHeader(
         else HeaderRow({ Icon(TnIcons.Servers, null, Modifier.size(20.dp), tint = cs.primary) }, "Add your first connection", "A V2Ray link, an OpenVPN or WireGuard file, or a server to sign in to", -90f, "Go to VPN", onAdd)
         Line()
         val shared by SharedProxy.state.collectAsState()
+        val users by ProxyUse.users.collectAsState()
+        val live = if (vault.proxyOn) proxyLive(users) else null
         val mood = tunnelsMood(vault, statuses)
         HeaderRow(
-            { Icon(TnIcons.Proxy, null, Modifier.size(20.dp), tint = portColor(if (mood == PortMood.OFF && shared.devices > 0) PortMood.UP else mood)) }, "Proxy",
-            proxyLine(vault, statuses, shared, "hotspot").ifEmpty { "For apps, the hotspot, and reverse tunnels" }, -90f, "Open the proxy page", onProxy,
+            { Icon(TnIcons.Proxy, null, Modifier.size(20.dp), tint = portColor(if (mood == PortMood.OFF && (live != null || shared.devices > 0)) PortMood.UP else mood)) }, "Proxy",
+            proxyLine(vault, statuses, shared, "hotspot", live, "phone").ifEmpty { "For apps, the hotspot, and reverse tunnels" }, -90f, "Open the proxy page", onProxy,
         )
     }
 }

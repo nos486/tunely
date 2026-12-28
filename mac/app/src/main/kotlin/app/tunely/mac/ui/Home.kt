@@ -92,11 +92,14 @@ import app.tunely.ui.DnsPart
 import app.tunely.ui.GateRows
 import app.tunely.ui.Lane
 import app.tunely.ui.LaneKind
-import app.tunely.ui.withShared
+import app.tunely.vpn.ProxyUse
 import app.tunely.vpn.SharedProxy
 import app.tunely.ui.LaneLook
 import app.tunely.ui.LanePlace
 import app.tunely.ui.Palette
+import app.tunely.ui.ProxyLive
+import app.tunely.ui.ProxyPart
+import app.tunely.ui.ProxyRow
 import app.tunely.ui.RouteGraph
 import app.tunely.ui.ShortcutPlace
 import app.tunely.ui.ShortcutRow
@@ -107,6 +110,8 @@ import app.tunely.ui.aboutShortcut
 import app.tunely.ui.flipShortcut
 import app.tunely.ui.lanesOf
 import app.tunely.ui.lanesOfWall
+import app.tunely.ui.line
+import app.tunely.ui.proxyLive
 import app.tunely.ui.shortcutView
 import app.tunely.vpn.ProxyDoors
 import java.time.LocalDate
@@ -307,7 +312,7 @@ private fun openShortcut(key: String, actions: Actions) {
         own != null -> actions.open(Over.OwnList(own))
         Shortcuts.ruleOf(key) != null -> actions.firewall(FirewallPart.RULES)
         key == Shortcuts.ADS -> actions.dns(DnsPart.ADS)
-        else -> actions.go(Page.PROXY)
+        else -> actions.proxy(if (key == Shortcuts.TUNNELS) ProxyPart.TUNNELS else ProxyPart.PROXY)
     }
 }
 
@@ -382,8 +387,8 @@ private fun GraphCard(order: List<ChainEntry>, host: MacHost, actions: Actions, 
     val wall by host.wall.collectAsState()
     // The rules of the firewall hold already, so the graph shows what is, not what would be.
     val holds = wall.up && !otherVpn && !on && vault.appRoutes.vpnOnly.isNotEmpty()
-    val shared by SharedProxy.state.collectAsState()
-    val lanes = remember(vault, used, last, order, whole, holds, shared.devices) {
+    val users by ProxyUse.users.collectAsState()
+    val lanes = remember(vault, used, last, order, whole, holds) {
         if (holds) lanesOfWall(vault, used, last)
         else if (whole) lanesOf(vault, used, last, chain = order, gates = true)
         // The proxy settings don't tell which app asks, so rules for apps are of no use.
@@ -394,7 +399,7 @@ private fun GraphCard(order: List<ChainEntry>, host: MacHost, actions: Actions, 
                 else -> it
             }
         }
-    }.withShared(if (on) shared.devices else 0)
+    }
     val speeds by Usage.speeds.collectAsState()
     fun rate(lane: Lane): Long = when (lane.kind) {
         LaneKind.DIRECT -> maxOf(
@@ -405,7 +410,6 @@ private fun GraphCard(order: List<ChainEntry>, host: MacHost, actions: Actions, 
     }
     fun open(lane: Lane) {
         when {
-            lane.kind == LaneKind.SHARED -> actions.go(Page.PROXY)
             lane.kind == LaneKind.PROXY -> actions.open(Over.Details(lane.profile!!.id))
             !whole -> if (lane.profile != null) actions.open(Over.Details(lane.profile.id)) else actions.firewall(FirewallPart.RULES)
             // What the card shows is what opens: the rules when it has only sites.
@@ -436,11 +440,13 @@ private fun GraphCard(order: List<ChainEntry>, host: MacHost, actions: Actions, 
         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
             // Only "VPN only" is there: which network an app takes can't be told apart here.
             fun openGate() { actions.picking = AppRoutes.VPN_ONLY }
+            fun live(lane: Lane) = lane.profile?.takeIf { (statuses[it.id]?.phase ?: Phase.OFF) != Phase.OFF }?.let { proxyLive(users, it.id) }
+            fun openProxy() = actions.proxy(ProxyPart.PROXY)
             RouteGraph(
                 lanes, statuses, on = on && route.ownerId == vault.vpnEntry?.id, TnIcons.Laptop, "This ${Os.DEVICE}", rate = ::rate, moves = moves,
-                gateRate = { g -> speeds.filter { it.first in g.apps }.sumOf { it.second.total } }, onGate = { openGate() },
+                gateRate = { g -> speeds.filter { it.first in g.apps }.sumOf { it.second.total } }, onGate = { openGate() }, proxy = ::live, onProxy = ::openProxy,
             ) { lane, look, place ->
-                LaneCard(lane, look, statuses[lane.profile?.id].takeIf { lane.profile?.id in vault.running || on || holds }, vault.exitIps[lane.profile?.id], place, ::openGate) { open(lane) }
+                LaneCard(lane, look, statuses[lane.profile?.id].takeIf { lane.profile?.id in vault.running || on || holds }, vault.exitIps[lane.profile?.id], place, ::openGate, live(lane), ::openProxy) { open(lane) }
             }
         }
     }
@@ -448,7 +454,7 @@ private fun GraphCard(order: List<ChainEntry>, host: MacHost, actions: Actions, 
 
 /** One way in the graph. */
 @Composable
-private fun LaneCard(lane: Lane, look: LaneLook, st: TunnelStatus?, exit: ExitIp?, place: LanePlace, onGate: () -> Unit, onClick: () -> Unit) {
+private fun LaneCard(lane: Lane, look: LaneLook, st: TunnelStatus?, exit: ExitIp?, place: LanePlace, onGate: () -> Unit, proxy: ProxyLive?, onProxy: () -> Unit, onClick: () -> Unit) {
     val shape = RoundedCornerShape(12.dp)
     val touch = remember { MutableInteractionSource() }
     val over by touch.collectIsHoveredAsState()
@@ -468,7 +474,6 @@ private fun LaneCard(lane: Lane, look: LaneLook, st: TunnelStatus?, exit: ExitIp
                         when (lane.kind) {
                             LaneKind.DIRECT -> "Direct"
                             LaneKind.BLOCKED -> "Blocked"
-                            LaneKind.SHARED -> "Local network"
                             else -> lane.profile?.displayName.orEmpty()
                         },
                         Modifier.weight(1f, fill = false), fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -490,6 +495,13 @@ private fun LaneCard(lane: Lane, look: LaneLook, st: TunnelStatus?, exit: ExitIp
             Note(lane.sites.joinToString(", "), lines = 1)
         }
         GateRows(lane, place, { onGate() }) { AppIconStack(it, max = 16, size = 24.dp) }
+        ProxyRow(proxy, place, onProxy) { live ->
+            Column(Modifier.weight(1f)) {
+                Text("Proxy", fontWeight = FontWeight.Medium, fontSize = 12.sp, lineHeight = 16.sp)
+                Note(live.line(Os.DEVICE), lines = 2)
+            }
+            if (live.rate > 0) Text(formatBytes(live.rate) + "/s", Modifier.padding(start = 8.dp), fontFamily = Mono, fontSize = 11.5.sp, color = look.color, maxLines = 1)
+        }
     }
 }
 
@@ -526,6 +538,7 @@ private fun Proxies(host: MacHost, actions: Actions) {
     val statuses by TunnelHub.status.collectAsState()
     val route by host.route.collectAsState()
     val now by rememberNow()
+    val users by ProxyUse.users.collectAsState()
     if (vault.proxies.isEmpty()) return
     Caption("Proxies running next to it")
     Rows(*vault.proxies.mapNotNull { Store.profile(it.id) }.map { q ->
@@ -536,7 +549,7 @@ private fun Proxies(host: MacHost, actions: Actions) {
                 Dot(s.color)
                 Column(Modifier.weight(1f).clickable { actions.open(Over.Details(q.id)) }) {
                     Text(q.displayName, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Note(if (s.mood == Mood.ON) "On 127.0.0.1:$port" else s.text, lines = 1)
+                    Note(if (s.mood == Mood.ON) "On 127.0.0.1:$port" + proxyLive(users, q.id)?.let { " · " + it.line(Os.DEVICE) }.orEmpty() else s.text, lines = 1)
                 }
                 if (port > 0) IconAction(TnIcons.Copy, "Copy the address") { actions.copy("127.0.0.1:$port", "Copied 127.0.0.1:$port") }
                 IconAction(TnIcons.Power, "Stop", Status.Bad) { actions.tunnels.stop(q.id) }

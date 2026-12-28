@@ -69,7 +69,7 @@ object SharedProxy {
         (doors.keys - want.keys).forEach { doors.remove(it)?.close() }
         val taken = HashSet<Int>()
         for ((key, a) in want) if (key !in doors) try {
-            doors[key] = ProxyDoor(key.second, TunnelHub::vpnPort, { comesFrom(it, a) }, a.address).start()
+            doors[key] = ProxyDoor(key.second, TunnelHub::vpnPort, { comesFrom(it, a) }, a.address) { Store.vault.value.chain.lastOrNull()?.id }.start()
             LogBus.i(null, "Other devices can use the proxy at ${key.first}:${key.second}")
         } catch (e: IOException) {
             taken += key.second
