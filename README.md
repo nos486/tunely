@@ -23,7 +23,7 @@ Decide which apps go online, which way they go, and see every request they make.
 | **macOS** | [tunely-mac.dmg](https://github.com/nos486/tunely/releases/download/debug/tunely-mac.dmg) | macOS 13 or newer, Apple silicon |
 | **Linux** | [.deb](https://github.com/nos486/tunely/releases/download/debug/tunely-linux-x64.deb) or [.tar.gz](https://github.com/nos486/tunely/releases/download/debug/tunely-linux-x64.tar.gz) | 64-bit, such as Ubuntu 22.04 or Debian 12, or newer |
 
-These links always have the newest version, and Tunely updates itself from **Settings**. Older ones are on the [releases page](https://github.com/nos486/tunely/releases).
+These links always have the newest version, and Tunely tells you when a newer one is out and updates itself. Older ones are on the [releases page](https://github.com/nos486/tunely/releases).
 
 <details>
 <summary><b>How to install it</b></summary>
