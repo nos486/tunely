@@ -621,6 +621,7 @@ class ScreensTest {
     /** The user is abroad: Iranian apps and sites need a VPN to Iran, and nothing else does. */
     @Test fun groupsOfAppsGoTheWayTheProfileChose() {
         fill()
+        Store.setTheme(2)
         listOf(Triple("ir.divar", "Divar", 0xFFA62626), Triple("cab.snapp.passenger", "Snapp", 0xFF21AA58), Triple("com.digikala", "Digikala", 0xFFEF4056)).forEach { (pkg, name, color) -> install(pkg, name, color) }
         connect()
         open()
@@ -851,6 +852,7 @@ class ScreensTest {
         ShadowVpnService.setPrepareResult(null)
         adLists()
         fill()
+        Store.setTheme(2)
         Store.setFirewall(true)
         open()
         tab("DNS")
@@ -995,6 +997,7 @@ class ScreensTest {
     @Test fun reverseTunnelsRunBesideTheVpn() {
         ShadowVpnService.setPrepareResult(null)
         fill()
+        Store.setTheme(2)
         connect()
         val home = Profile(kind = Kind.SSH, name = "Home server", host = "home.example.com", username = "me")
         Store.upsert(home)
@@ -1333,6 +1336,7 @@ class ScreensTest {
 
     @Test fun sendsOnePortOfASiteItsOwnWay() {
         fill()
+        Store.setTheme(2)
         Store.putFilter(AppRoutes.EVERY, Filter("git.example.com", 22, target = SiteRules.VPN))
         open()
         firewall("Rules")

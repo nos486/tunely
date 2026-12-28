@@ -203,7 +203,8 @@ fun ShortcutRow(
             delay(ROUND_MS)
         }
     }
-    fun share(v: ShortcutView) = if (tight) maxOf(v.title.length, v.text.length).coerceIn(8, 12) / 8f else 1f
+    // At least 9, or "Tunnels" breaks in the middle next to longer names.
+    fun share(v: ShortcutView) = if (tight) maxOf(v.title.length, v.text.length).coerceIn(9, 12) / 9f else 1f
     Row(modifier.fillMaxWidth()) {
         shown.forEach { (k, v) ->
             key(k) { ShortcutButton(v, if (k == Shortcuts.ADS) MaterialTheme.colorScheme.error else good(), beats[k] ?: 0, size, Modifier.weight(share(v)), { if (v.does == null) onHold(k) else onTap(k) }) { onHold(k) } }
