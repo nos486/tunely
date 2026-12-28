@@ -11,7 +11,10 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
+import app.tunely.data.Store
+import app.tunely.data.Used
 import app.tunely.service.TunnelStatus
+import app.tunely.vpn.ProxyUse
 
 /** Bytes a second. */
 data class Speed(val up: Long, val down: Long)
@@ -53,12 +56,48 @@ object Traffic {
     private const val LATELY = 3
     private const val WINDOW = 6
 
+    /** All that goes through the proxies of this device, whoever sends it. */
+    const val PROXY = " proxy"
+
+    /** The key in [of] of one user of the proxy, by its id in [ProxyUse]. */
+    fun user(id: String) = " proxy/$id"
+
+    /** The same of a [app.tunely.data.PortTunnel], by its id. */
+    fun tunnel(id: String) = " tunnel/$id"
+
+    private val counted = HashMap<String, Used>()
+    private var countedAt = 0L
+
+    /** What each user of the proxy and each tunnel has used so far, by their ids. Goes with each [sample]. */
+    fun sampleProxy(
+        users: Map<String, Used> = ProxyUse.users.value.associate { it.id to it.used },
+        tunnels: Map<String, Used> = Store.vault.value.tunnels.associate { it.id to ProxyUse.tunnelUsed(it.id) },
+        now: Long = System.currentTimeMillis(),
+    ) {
+        val ms = now - countedAt
+        val first = countedAt == 0L
+        // Two close together say nothing about a second.
+        if (!first && ms < 500) return
+        countedAt = now
+        fun next(key: String, u: Used): Speed? {
+            // One that wasn't there a second ago began from nothing.
+            val old = counted.put(key, u) ?: Used()
+            if (first) return null
+            return Speed((u.up - old.up).coerceAtLeast(0) * 1000 / ms, (u.down - old.down).coerceAtLeast(0) * 1000 / ms).also { speeds[key] = (of(key) + it).takeLast(SECONDS) }
+        }
+        val all = users.mapNotNull { (id, u) -> next(user(id), u) }
+        if (!first) speeds[PROXY] = (of(PROXY) + Speed(all.sumOf { it.up }, all.sumOf { it.down })).takeLast(SECONDS)
+        tunnels.forEach { (id, u) -> next(tunnel(id), u) }
+    }
+
     private var from = 0L
 
     /** After a time without samples. The bytes are not counted then either, so those from before [now] would make a peak. */
     fun restart(now: Long = System.currentTimeMillis()) {
         from = now
         before.clear()
+        counted.clear()
+        countedAt = 0
         speeds.clear()
     }
 

@@ -65,8 +65,11 @@ import app.tunely.service.TunnelService
 import app.tunely.update.UpdateController
 import app.tunely.update.UpdateNotice
 import app.tunely.update.Updater
+import app.tunely.vpn.ProxyUse
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -126,6 +129,8 @@ sealed interface Screen {
     data object Proxy : Screen
     /** The ports of the main proxy. */
     data object MainProxy : Screen
+    /** What one user of the proxy does with it. */
+    data class ProxyUser(val id: String) : Screen
     /** A port or reverse tunnel, saved or new. */
     data class Port(val tunnel: PortTunnel) : Screen
     /** The DNS server, from another page. */
@@ -201,6 +206,8 @@ fun AppRoot(start: Tab = Tab.HOME) {
             while (seen) {
                 Traffic.sample(TunnelHub.status.value)
                 SpeedMeter.reading.value.speed.let { Traffic.sampleAll(Speed(it.up, it.down)) }
+                withContext(Dispatchers.IO) { ProxyUse.collect() }
+                Traffic.sampleProxy()
                 delay(1000)
             }
         }
@@ -304,8 +311,9 @@ private fun Page(s: Screen, stack: MutableList<Screen>, go: (Screen) -> Unit, ba
         })
         Screen.Logs -> LogsScreen(onBack = back)
         Screen.Settings -> SettingsScreen(onBack = back, onKeyhan = { go(Screen.Keyhan) })
-        Screen.Proxy -> ProxyScreen(onBack = back, onMain = { go(Screen.MainProxy) }, onOpen = { go(Screen.Port(it)) }, onAddServer = { go(Screen.Edit(null, Kind.SSH)) })
+        Screen.Proxy -> ProxyScreen(onBack = back, onMain = { go(Screen.MainProxy) }, onUser = { go(Screen.ProxyUser(it)) }, onOpen = { go(Screen.Port(it)) }, onAddServer = { go(Screen.Edit(null, Kind.SSH)) })
         Screen.MainProxy -> MainProxyScreen(onBack = back)
+        is Screen.ProxyUser -> ProxyUserScreen(s.id, onBack = back)
         is Screen.Port -> PortScreen(s.tunnel, onBack = back)
         Screen.Dns -> DnsPage(onBack = back)
         is Screen.PickApps -> PickAppsScreen(

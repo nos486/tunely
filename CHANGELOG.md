@@ -9,6 +9,8 @@ Without a section for its version, a release stops before it builds anything.
 ## Next
 
 ### New
+- **See who uses the proxy, and how much.** While the VPN is connected, the Proxy page draws a graph of the last minute for the proxy alone. Under it are this device and every device that shares the proxy, each with its speed and what it used today. Tap one for its last 7 days and the sites it connects to. Those sites are never saved.
+- Reverse tunnels and ports show the traffic that passes through them.
 - **Small buttons on Home**, on every system, under the firewall and the VPN: the ad blocker, sharing with the hotspot or the local network, all reverse tunnels, and Iran direct. A tap turns one on or off. Hold it, or right-click it on a computer, to open its settings. With **Edit** you choose up to four, also for `.ir`, your other rules and your own lists. A button that is on but does nothing yet says why, such as "Firewall off".
 - **The buttons light up when they work**: the ad blocker in red each time it blocks something, the others when something passes through them.
 - **Apps has a place of its own**: in the bar at the bottom on Android, and in the sidebar on the Mac, Windows and Linux. It opens the list of apps at once. Tap one to block it, or to choose its way.

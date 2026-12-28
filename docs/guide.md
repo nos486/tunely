@@ -62,6 +62,8 @@ They are on the **Proxy** page, which a row on **Home** opens on Android, each w
 ### Share the VPN with devices nearby
 **Share with the hotspot** on the **Proxy** page (on a computer, **Share on the local network**) lets phones, TVs and consoles use the VPN through your device's proxy. The page shows the address to enter in the other device's Wi-Fi settings, and how many devices use it now. It has no password, so everyone on that network can use it. On a phone it is open to the hotspot only, not to the Wi-Fi that the phone is on.
 
+While the VPN is connected, the same page shows the proxy's own traffic: a graph of the last minute, and what this device and each other device use now and used today. Open one to see its last 7 days and the sites it connects to. A device goes by its address, with what it seems to be, such as iPhone or TV, if it says so. Sites are kept until Tunely closes and are never saved. UDP from apps on this device isn't counted.
+
 ## The chain
 
 A connection can go through others. For example: SSH, then V2Ray A through the SSH server, then V2Ray B through V2Ray A. The last one is where the traffic comes out.

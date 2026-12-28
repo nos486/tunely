@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -49,12 +51,16 @@ import androidx.compose.ui.unit.sp
 import app.tunely.data.PortTunnel
 import app.tunely.data.ProxyPorts
 import app.tunely.data.Store
+import app.tunely.data.Used
 import app.tunely.data.Vault
 import app.tunely.service.Phase
 import app.tunely.service.TunnelHub
 import app.tunely.service.TunnelStatus
+import app.tunely.ssh.formatBytes
 import app.tunely.vpn.ProxyDoors
+import app.tunely.vpn.ProxyUse
 import app.tunely.vpn.SharedProxy
+import java.time.LocalDate
 
 private const val DEVICE = "phone"
 
@@ -67,7 +73,7 @@ fun portColor(mood: PortMood): Color = when (mood) {
 
 /** The proxies and ports of this phone, what other devices may use of them, and what is open on servers. */
 @Composable
-fun ProxyScreen(onBack: () -> Unit, onMain: () -> Unit, onOpen: (PortTunnel) -> Unit, onAddServer: () -> Unit) {
+fun ProxyScreen(onBack: () -> Unit, onMain: () -> Unit, onUser: (String) -> Unit, onOpen: (PortTunnel) -> Unit, onAddServer: () -> Unit) {
     val vault by Store.vault.collectAsState()
     val statuses by TunnelHub.status.collectAsState()
     val shared by SharedProxy.state.collectAsState()
@@ -91,6 +97,8 @@ fun ProxyScreen(onBack: () -> Unit, onMain: () -> Unit, onOpen: (PortTunnel) -> 
             Modifier.padding(pad).verticalScroll(rememberScrollState()).padding(horizontal = Ds.screen),
             verticalArrangement = Arrangement.spacedBy(Ds.gapM),
         ) {
+            ProxyTraffic(vault.proxyOn, now, onUser)
+
             Caption("On this phone", Modifier.padding(start = 4.dp))
             Rows(listOf<@Composable () -> Unit>({ MainRow(vault, statuses, onMain) }) + here.map { t -> @Composable { TunnelRow(t, vault, statuses, now) { onOpen(t) } } })
 
@@ -116,6 +124,110 @@ fun ProxyScreen(onBack: () -> Unit, onMain: () -> Unit, onOpen: (PortTunnel) -> 
         } else {
             MenuOption(TnIcons.Proxy, "Reverse tunnel", "A port or a proxy on a server that leads to this phone") { adding = false; new(true) }
             MenuOption(TnIcons.Phone, "Port on this phone", "Leads to something that a server can reach, or out through the server") { adding = false; new(false) }
+        }
+    }
+}
+
+/** How much goes through the proxy now, and who uses it today. Without the VPN, only what there was. */
+@Composable
+private fun ProxyTraffic(on: Boolean, now: Long, onUser: (String) -> Unit) {
+    val used by ProxyUse.users.collectAsState()
+    val history by ProxyUse.history.collectAsState()
+    val today = LocalDate.now().toEpochDay()
+    val users = proxyUsers(used, history, today, DEVICE)
+    if (!on && users.isEmpty()) return
+    Caption("Traffic of the proxy", Modifier.padding(start = 4.dp))
+    if (on) LivePanel(Traffic.of(Traffic.PROXY), users.fold(Used()) { sum, u -> sum + u.today })
+    if (users.isEmpty()) Muted("Nothing has used the proxy today.", Modifier.padding(horizontal = 4.dp))
+    else Rows(users.map { u -> @Composable { UserRow(u, now) { onUser(u.id) } } })
+    Spacer(Modifier.height(4.dp))
+}
+
+/** The speed now, or at the moment that is touched, over the last minute. */
+@Composable
+private fun LivePanel(speeds: List<Speed>, today: Used) {
+    val cs = MaterialTheme.colorScheme
+    var picked by remember { mutableStateOf<Int?>(null) }
+    val s = speeds.getOrNull(speeds.lastIndex - (picked ?: 0)) ?: Speed(0, 0)
+    Panel(spacing = 10.dp) {
+        Row {
+            SpeedFigure("Download", formatBytes(s.down) + "/s", cs.secondary, Modifier.weight(1f))
+            SpeedFigure("Upload", formatBytes(s.up) + "/s", Palette.Upload, Modifier.weight(1f))
+            SpeedFigure("Today", formatBytes(today.total), null, Modifier.weight(1f))
+        }
+        SpeedGraph(speeds, cs.secondary, Palette.Upload, hairline, picked, Modifier.fillMaxWidth().height(84.dp)) { picked = it }
+        Row {
+            Muted(picked?.let { if (it == 0) "Now" else "$it s ago" } ?: "Last minute", Modifier.weight(1f))
+            Muted("Up to ${formatBytes(scaleFor(speeds.maxOfOrNull { maxOf(it.up, it.down) } ?: 0))}/s")
+        }
+    }
+}
+
+@Composable
+private fun SpeedFigure(label: String, value: String, color: Color?, modifier: Modifier) = Column(modifier) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (color != null) StatusDot(color)
+        Muted(label, lines = 1)
+    }
+    Text(value, fontSize = 17.sp, lineHeight = 23.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+}
+
+@Composable
+private fun UserRow(u: ProxyUser, now: Long, onClick: () -> Unit) {
+    val speed = Traffic.lately(Traffic.user(u.id))
+    PortRow(if (u.here) TnIcons.Phone else TnIcons.Wifi, u.open > 0, u.name, "", AnnotatedString(u.line(formatAgo(u.last, now))), null, onClick) {
+        Column(horizontalAlignment = Alignment.End) {
+            Text(if (speed > 0) "${formatBytes(speed)}/s" else "Idle", fontSize = Ds.textName, fontWeight = FontWeight.Medium, color = if (speed > 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
+            Muted("${formatBytes(u.today.total)} today", lines = 1)
+        }
+        Chevron()
+    }
+}
+
+/** What one user of the proxy uses, now and in the last days, and what it connects to. */
+@Composable
+fun ProxyUserScreen(id: String, onBack: () -> Unit) {
+    val used by ProxyUse.users.collectAsState()
+    val history by ProxyUse.history.collectAsState()
+    val now = rememberNow()
+    val today = LocalDate.now().toEpochDay()
+    val user = proxyUsers(used, history, today, DEVICE).firstOrNull { it.id == id }
+    val daily = history.daily(7, today, id)
+    val sites = remember(id, now) { ProxyUse.sites(id) }
+    var picked by remember { mutableStateOf<Int?>(null) }
+    Scaffold(containerColor = MaterialTheme.colorScheme.background, topBar = { BackTopBar(proxyUserName(id, DEVICE), onBack) }) { pad ->
+        LazyColumn(contentPadding = PaddingValues(start = Ds.screen, end = Ds.screen, top = pad.calculateTopPadding() + 4.dp, bottom = pad.calculateBottomPadding() + 24.dp)) {
+            item(key = "live") {
+                Column(verticalArrangement = Arrangement.spacedBy(Ds.gapM)) {
+                    if (user != null) Muted(user.line(formatAgo(user.last, now)), Modifier.padding(start = 4.dp))
+                    LivePanel(Traffic.of(Traffic.user(id)), daily.last())
+                    Panel(spacing = 8.dp) {
+                        fun date(i: Int) = if (i == daily.lastIndex) "Today" else LocalDate.ofEpochDay(today - (daily.lastIndex - i)).format(dayFormat)
+                        val shown = picked?.let { daily[it] } ?: daily.fold(Used(), Used::plus)
+                        Row {
+                            Muted(picked?.let(::date) ?: "Last 7 days", Modifier.weight(1f))
+                            Muted("↓ ${formatBytes(shown.down)}  ↑ ${formatBytes(shown.up)}")
+                        }
+                        DayBars(daily.map { it.total }, picked, MaterialTheme.colorScheme.primary, 48.dp, describe = { "${date(it)}: ${formatBytes(daily[it].total)}" }) { picked = if (picked == it) null else it }
+                    }
+                    Caption("What it connects to", Modifier.padding(start = 4.dp, top = 8.dp))
+                    if (sites.isEmpty()) Muted("Nothing since Tunely started.", Modifier.padding(horizontal = 4.dp))
+                }
+            }
+            itemsIndexed(sites, key = { _, s -> "site ${s.name}" }) { i, s ->
+                Row(
+                    Modifier.padding(top = if (i == 0) Ds.gapM else 0.dp).groupRow(i == 0, i == sites.lastIndex).padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    StatusDot(if (s.open > 0) StatusColors.Good else StatusColors.Off)
+                    Column(Modifier.weight(1f)) {
+                        Text(s.name, fontFamily = Mono, fontSize = Ds.textMeta, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Muted(if (s.open > 0) "Open now" else formatAgo(s.at, now), lines = 1)
+                    }
+                    Muted("↓ ${formatBytes(s.used.down)}  ↑ ${formatBytes(s.used.up)}", lines = 1)
+                }
+            }
+            item(key = "hint") { Muted("The last 100 sites since Tunely started. They are not saved.", Modifier.padding(start = 4.dp, end = 4.dp, top = 14.dp)) }
         }
     }
 }
@@ -183,7 +295,7 @@ private fun TunnelRow(t: PortTunnel, vault: Vault, statuses: Map<String, TunnelS
             withStyle(SpanStyle(fontFamily = Mono, fontSize = Ds.textMono)) { append(from) }
             append(" → $to")
         },
-        portState(t, statuses, now, DEVICE), onClick,
+        portState(t, statuses, now, DEVICE).let { if (it.mood == PortMood.UP) it.copy(text = it.text + tunnelTraffic(t.id)) else it }, onClick,
     ) { Toggle(t.on, { Store.setTunnelOn(t.id, it) }) }
 }
 

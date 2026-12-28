@@ -230,6 +230,7 @@ object PhoneUsage {
     @Synchronized
     private fun forget(ctx: Context) {
         Usage.clear()
+        ProxyUse.clear()
         val day = today()
         cleared = ClearedUsage(day)
         if (UsageAccess.allowed(ctx)) cleared = ClearedUsage(day, ask(ctx, day).orEmpty())

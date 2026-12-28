@@ -141,7 +141,7 @@ fun ReportsScreen(list: LazyListState = rememberLazyListState(), onApp: (String)
         onDismissRequest = { clearing = false },
         properties = SafeDialog,
         title = { Text("Clear data usage?") },
-        text = { Text("What each app used so far is no longer shown in Tunely.") },
+        text = { Text("What each app used so far, and who used the proxy, is no longer shown in Tunely.") },
         confirmButton = {
             GhostButton(onClick = {
                 scope.launch { PhoneUsage.clear(ctx) }

@@ -11,9 +11,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -40,23 +42,39 @@ import app.tunely.data.PortTunnel
 import app.tunely.data.Profile
 import app.tunely.data.ProxyPorts
 import app.tunely.data.Store
+import app.tunely.data.Used
 import app.tunely.data.Vault
 import app.tunely.mac.Os
 import app.tunely.service.Phase
 import app.tunely.service.TunnelHub
 import app.tunely.service.TunnelStatus
+import app.tunely.ssh.formatBytes
+import app.tunely.ui.DayBars
+import app.tunely.ui.Palette
 import app.tunely.ui.PortForm
 import app.tunely.ui.PortMood
 import app.tunely.ui.PortState
+import app.tunely.ui.ProxyUser
+import app.tunely.ui.Speed
+import app.tunely.ui.SpeedGraph
 import app.tunely.ui.TnIcons
+import app.tunely.ui.Traffic
 import app.tunely.ui.devices
 import app.tunely.ui.endsOf
 import app.tunely.ui.isProxy
+import app.tunely.ui.line
 import app.tunely.ui.portState
 import app.tunely.ui.proxyLine
+import app.tunely.ui.proxyOn
+import app.tunely.ui.proxyUserName
+import app.tunely.ui.proxyUsers
+import app.tunely.ui.scaleFor
 import app.tunely.ui.titleOf
+import app.tunely.ui.tunnelTraffic
 import app.tunely.vpn.ProxyDoors
+import app.tunely.vpn.ProxyUse
 import app.tunely.vpn.SharedProxy
+import java.time.LocalDate
 
 @Composable
 internal fun portColor(mood: PortMood): Color = when (mood) {
@@ -84,6 +102,8 @@ fun ProxyPage(actions: Actions) {
             )
         }) { open -> Action("Add", strong = true, icon = TnIcons.Plus, onClick = open) }
     }) {
+        ProxyTraffic(vault.proxyOn, now, actions)
+
         Caption("On this ${Os.DEVICE}")
         Rows({ MainRow(vault, statuses, actions) }, *here.map { t -> @Composable { TunnelRow(t, vault, statuses, now, actions) } }.toTypedArray())
 
@@ -98,6 +118,98 @@ fun ProxyPage(actions: Actions) {
             Rows(*there.map { t -> @Composable { TunnelRow(t, vault, statuses, now, actions) } }.toTypedArray())
             Note("These stay up without the VPN, while Tunely is open. It can open when you log in: see Settings.")
         }
+    }
+}
+
+/** How much goes through the proxy now, and who uses it today. Without the VPN, only what there was. */
+@Composable
+private fun ProxyTraffic(on: Boolean, now: Long, actions: Actions) {
+    val used by ProxyUse.users.collectAsState()
+    val history by ProxyUse.history.collectAsState()
+    val users = proxyUsers(used, history, LocalDate.now().toEpochDay(), Os.DEVICE)
+    if (!on && users.isEmpty()) return
+    Caption("Traffic of the proxy")
+    if (on) LivePanel(Traffic.of(Traffic.PROXY), users.fold(Used()) { sum, u -> sum + u.today })
+    if (users.isEmpty()) Note("Nothing has used the proxy today.")
+    else Rows(*users.map { u -> @Composable { UserRow(u, now) { actions.open(Over.ProxyUser(u.id)) } } }.toTypedArray())
+}
+
+/** The speed now, or at the moment under the mouse, over the last minute. */
+@Composable
+private fun LivePanel(speeds: List<Speed>, today: Used) {
+    val down = MaterialTheme.colorScheme.secondary
+    var picked by remember { mutableStateOf<Int?>(null) }
+    val s = speeds.getOrNull(speeds.lastIndex - (picked ?: 0)) ?: Speed(0, 0)
+    Panel {
+        Row {
+            SpeedFigure("Download", formatBytes(s.down) + "/s", down, Modifier.weight(1f))
+            SpeedFigure("Upload", formatBytes(s.up) + "/s", Palette.Upload, Modifier.weight(1f))
+            SpeedFigure("Today", formatBytes(today.total), null, Modifier.weight(1f))
+        }
+        SpeedGraph(speeds, down, Palette.Upload, hairline, picked, Modifier.fillMaxWidth().height(96.dp)) { picked = it }
+        Row {
+            Box(Modifier.weight(1f)) { Note(picked?.let { if (it == 0) "Now" else "$it s ago" } ?: "Last minute") }
+            Note("Up to ${formatBytes(scaleFor(speeds.maxOfOrNull { maxOf(it.up, it.down) } ?: 0))}/s")
+        }
+    }
+}
+
+@Composable
+private fun SpeedFigure(label: String, value: String, color: Color?, modifier: Modifier) = Column(modifier) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (color != null) Dot(color, 7.dp)
+        Note(label, lines = 1)
+    }
+    Text(value, fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+}
+
+@Composable
+private fun UserRow(u: ProxyUser, now: Long, onClick: () -> Unit) {
+    val speed = Traffic.lately(Traffic.user(u.id))
+    PortRow(if (u.here) TnIcons.Laptop else TnIcons.Wifi, u.open > 0, u.name, "", AnnotatedString(u.line(ago(now - u.last))), null, onClick) {
+        Column(horizontalAlignment = Alignment.End) {
+            Text(if (speed > 0) "${formatBytes(speed)}/s" else "Idle", fontWeight = FontWeight.Medium, color = if (speed > 0) MaterialTheme.colorScheme.onSurface else muted)
+            Note("${formatBytes(u.today.total)} today", lines = 1)
+        }
+        Icon(TnIcons.ChevronDown, null, Modifier.size(16.dp).rotate(-90f), tint = muted)
+    }
+}
+
+/** What one user of the proxy uses, now and in the last days, and what it connects to. */
+@Composable
+internal fun ProxyUserPage(id: String, actions: Actions) {
+    val used by ProxyUse.users.collectAsState()
+    val history by ProxyUse.history.collectAsState()
+    val now by rememberNow()
+    val today = LocalDate.now().toEpochDay()
+    val user = proxyUsers(used, history, today, Os.DEVICE).firstOrNull { it.id == id }
+    val daily = history.daily(7, today, id)
+    val sites = remember(id, now) { ProxyUse.sites(id) }
+    var picked by remember { mutableStateOf<Int?>(null) }
+    PageFrame(proxyUserName(id, Os.DEVICE), user?.line(ago(now - user.last)).orEmpty(), onBack = actions::back) {
+        LivePanel(Traffic.of(Traffic.user(id)), daily.last())
+        Panel {
+            fun date(i: Int) = if (i == daily.lastIndex) "Today" else LocalDate.ofEpochDay(today - (daily.lastIndex - i)).format(dayFormat)
+            val shown = picked?.let { daily[it] } ?: daily.fold(Used(), Used::plus)
+            Row {
+                Box(Modifier.weight(1f)) { Note(picked?.let(::date) ?: "Last 7 days") }
+                Note("↓ ${formatBytes(shown.down)}  ↑ ${formatBytes(shown.up)}")
+            }
+            DayBars(daily.map { it.total }, picked, accent, 56.dp, describe = { "${date(it)}: ${formatBytes(daily[it].total)}" }) { picked = if (picked == it) null else it }
+        }
+        Caption("What it connects to")
+        if (sites.isEmpty()) Note("Nothing since Tunely started.")
+        else Rows(*sites.map { s ->
+            @Composable {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Dot(if (s.open > 0) Status.Good else Status.Off, 7.dp)
+                    Text(s.name, Modifier.weight(1f), fontFamily = Mono, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Note(if (s.open > 0) "Open now" else ago(now - s.at), lines = 1)
+                    Box(Modifier.width(170.dp), contentAlignment = Alignment.CenterEnd) { Note("↓ ${formatBytes(s.used.down)}  ↑ ${formatBytes(s.used.up)}", lines = 1) }
+                }
+            }
+        }.toTypedArray())
+        Note("The last 100 sites since Tunely started. They are not saved.")
     }
 }
 
@@ -160,7 +272,7 @@ private fun TunnelRow(t: PortTunnel, vault: Vault, statuses: Map<String, TunnelS
             withStyle(SpanStyle(fontFamily = Mono, fontSize = 11.5.sp)) { append(from) }
             append(" → $to")
         },
-        portState(t, statuses, now, Os.DEVICE), { actions.open(Over.Port(t)) },
+        portState(t, statuses, now, Os.DEVICE).let { if (it.mood == PortMood.UP) it.copy(text = it.text + tunnelTraffic(t.id)) else it }, { actions.open(Over.Port(t)) },
     ) { Switch(t.on) { on -> actions.save { Store.setTunnelOn(t.id, on) } } }
 }
 
