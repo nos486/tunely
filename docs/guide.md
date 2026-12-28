@@ -163,7 +163,7 @@ A filled button works now. One with only an edge is on, but waits for what it sa
 ### The firewall
 The **Firewall** button at the top of **Home**, and the switch in the **Firewall** tab, turn it on or off. It works with the VPN and without one. To connect or disconnect leaves it as it is, and to turn it off leaves the VPN connected, as a proxy.
 
-The **Firewall** tab has three parts: **Overview** with what it does in numbers and the limits for apps, **Rules** for sites and addresses, and **Live** with the requests as they happen. These hold with the VPN and without it. Each opens a list to tick apps in, and a tap on an app under **Apps** has them too:
+The **Firewall** tab has three parts: **Overview** with what it does in numbers and the limits for apps, **Rules** with every rule in one list, and **Live** with the requests as they happen. In **Rules**, each line says who it is about, where to, and the way out, and the rule that wins is on top: blocked apps, then filters, then direct apps, then your own lists, then apps on a connection of their own, then services, `.ir` sites and countries. These hold with the VPN and without it. Each opens a list to tick apps in, and a tap on an app under **Apps** has them too:
 
 - **Blocked** apps have no internet. With **All other apps** on **Blocked** it is the other way around: only the apps you choose have internet.
 - **Wi-Fi only** apps never use mobile data. Right after the phone changes from Wi-Fi to mobile data, it takes the firewall a moment to follow.

@@ -91,6 +91,8 @@ class FirewallLinks(
     val onRequests: (String) -> Unit,
     val onPickRequests: () -> Unit,
     val onProfile: (String?) -> Unit,
+    /** Opens a group of apps. */
+    val onGroup: (String?) -> Unit = {},
 )
 
 /** The firewall: its switch, what it does now, the limits for apps, the rules for sites and addresses, and the requests as they happen. */
@@ -116,7 +118,7 @@ fun FirewallScreen(part: FirewallPart, onPart: (FirewallPart) -> Unit, links: Fi
         kept.SaveableStateProvider(part) {
             when (part) {
                 FirewallPart.OVERVIEW -> FirewallOverview(vault, padding, onPart, links)
-                FirewallPart.RULES -> RulesList(padding, links.onAddRule, links.onRule, links.onOwnRule)
+                FirewallPart.RULES -> RulesList(padding, links.onAddRule, links.onRule, links.onOwnRule, links.onPickApps, links.onGroup)
                 FirewallPart.LIVE -> RequestsList(null, links.onRequests, links.onPickRequests, padding = padding)
             }
         }

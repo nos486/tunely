@@ -491,6 +491,10 @@ object Store {
         save(v.copy(appRoutes = v.appRoutes.copy(nets = v.appRoutes.nets.filterValues { it != net } + pkgs.associateWith { net })))
     }
 
+    /** Switches a rule of the firewall's list on or off; see [withRuleOn]. */
+    @Synchronized
+    fun setRuleOn(rule: Rule, on: Boolean) = save(_vault.value.withRuleOn(rule, on))
+
     /** Whether the requests of [app] are shown. */
     @Synchronized
     fun setWatched(app: String, on: Boolean) {

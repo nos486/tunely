@@ -16,6 +16,8 @@ Without a section for its version, a release stops before it builds anything.
   - **In Iran:** Iranian apps and sites go direct, all else through the VPN.
   - **Abroad:** Iranian apps and sites go through a VPN to Iran, all else direct. It only asks which connection leads to Iran.
 
+- **All rules of the firewall in one list**, on every system, under Firewall, Rules. Each line says who it is about, where to, and the way out: apps and groups that are blocked, direct or on a connection of their own, filters for a site or a port, your own lists, services and countries. The rule that wins is on top. What your rules do stays as it was.
+
 ### Better
 - **Iranian sites that go through a connection are looked up at its far end**, also when you use a DNS server of your own. Some of them can only be found from inside Iran.
 

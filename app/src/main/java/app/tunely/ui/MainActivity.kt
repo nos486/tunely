@@ -264,7 +264,7 @@ fun AppRoot(start: Tab = Tab.HOME) {
                             onPickApps = { go(Screen.PickApps(it)) },
                             onAddRule = { go(Screen.AddRule) }, onRule = { go(Screen.Rule(it)) }, onOwnRule = { go(Screen.OwnRule(it)) },
                             onRequests = { go(Screen.Requests(it)) }, onPickRequests = { go(Screen.PickRequests) },
-                            onProfile = onProfile,
+                            onProfile = onProfile, onGroup = { go(Screen.Group(it)) },
                         ),
                     )
                     Tab.DNS -> DnsTab(dnsPart) { dnsPart = it }
