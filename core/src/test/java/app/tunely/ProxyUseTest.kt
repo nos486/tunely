@@ -38,7 +38,11 @@ class ProxyUseTest {
     }
 
     /** It is one for the whole program, so each test starts from nothing. */
-    @Before fun start() = ProxyUse.clear()
+    @Before fun start() = until("the connections of the last test have ended") {
+        // Those that are still open stay, with what they used.
+        ProxyUse.clear()
+        ProxyUse.users.value.isEmpty()
+    }
 
     @After fun close() = opened.forEach { it.close() }
 
