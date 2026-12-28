@@ -35,7 +35,7 @@ It has a switch of its own, and stays on when the VPN is turned off. Its page ha
 - **Rules**: where sites, addresses, countries and services go, and **filters** for one site, address, range or port, of one app or of all: block, allow, direct, the VPN or one connection.
 - **Live**: every request as it happens, with its app, place, protocol, way and size. Search it, show only some, click one to make a filter of it, or save the traffic as a pcap file.
 
-What macOS doesn't let it do: it works only while Tunely is open, and needs an administrator's password once after each start. It doesn't see the local network or what comes in from outside. An app can be kept to one network, but not to another gateway in it: macOS has one for each network.
+What macOS doesn't let it do: it works only while Tunely is open, and needs an administrator's password once after each start. It doesn't see the local network or what comes in from outside. An app can be kept to one network, and to another gateway in it.
 
 For the battery, nothing passes through its tunnel while it has nothing to do. While it only has some apps to stop, all others go straight out over the network card. Only looking at everything, filters for all apps, blocked sites and **Open sites blocked by name** make all traffic pass through Tunely.
 
@@ -50,6 +50,8 @@ programs → utun (Xray, as root) → DnsFront (rules, DNS) → the connection's
 Xray knows which program each connection comes from. A small Lua script that `vpn.sh` writes gives those of a known app a login with its number, and `DnsFront` picks the way by that: block it, a proxy, or direct. The tunnel is there while the firewall is on. A new one starts next to the one before, with routes of another length for the same places, and only then the old one ends, so no program goes around both. Without a connection there is nothing behind `DnsFront`. With nothing to stop either, no program is led into the tunnel. If only some apps matter then, the script sends all others out by itself.
 
 An app that is kept to one network has an Xray of its own behind `DnsFront`, tied to that network card and to the Mac's address there (`Exits.kt`). When the card goes away, so does that Xray, and the app is refused.
+
+macOS has one table of routes for all programs. For an app with another gateway, `vpn.sh` runs that Xray itself, as a copy with a group of its own (from 21700), and gives macOS's packet filter one rule under `com.apple/tunely`: what that group sends goes to that gateway (`route-to`). Every 2 seconds it looks whether the rule still holds, and ends the Xray if it doesn't. Apple doesn't count the packet filter as an API for apps ([TN3165](https://developer.apple.com/documentation/technotes/tn3165-packet-filter-is-not-api)), so a new macOS may change it. Then such apps are blocked, and nothing else is.
 
 `app/src/macos/resources/vpn.sh` is the only part that runs as root. It starts Xray with a config of its own, sets the DNS server, takes a few known words and the paths of apps from a pipe, and puts everything back when Tunely ends, also after a crash. The VPN takes Tunely's own traffic too, so its connections leave through `Outside.kt`.
 

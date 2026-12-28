@@ -15,8 +15,8 @@ Without a section for its version, a release stops before it builds anything.
   - Each mode keeps its own settings, and your connections are in both.
 - **A new install blocks ads from the start**, in both modes.
 - **Keep an app to one network.** On the Mac, Windows and Linux, choose the Wi-Fi, cable or USB modem that an app goes out by, under Firewall or in the app's sheet. It goes around the VPN over that network only. While the network is unplugged, the app is blocked and never sent another way.
-- **Linux: send an app out by another gateway**, such as a second router in the same network.
-- **Android: Wired only**, next to Wi-Fi only and Mobile data only, for a network cable or a USB modem.
+- **Mac, Windows and Linux: send an app out by another gateway**, such as a second router in the same network. Choose the app's network, then enter the address. On Windows, other programs that use the same server at that moment go by it too.
+- **Android: Wired only**, next to Wi-Fi only and Mobile data only, for a network cable or a USB modem. The networks have the same names and places on every system.
 
 ### Better
 - **Android: the proxy and the hotspot are one thing now.** Home has one row for both, and says how they are doing. On the Proxy page, the switch and the address for the hotspot are right under the main proxy.
