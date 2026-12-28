@@ -1322,6 +1322,12 @@ class ScreensTest {
         Store.upsert(v2ray)
         settle()
         shoot("simple-off-dark")
+        val now = System.currentTimeMillis()
+        Store.putExitIp(v2ray, ExitIp("198.51.100.24", "DE", now))
+        Store.runPlan(listOf(ChainEntry(v2ray.id, vpn = true)))
+        TunnelHub.update(v2ray.id) { it.copy(phase = Phase.CONNECTED, since = now - 754_000, proxyPort = 52011) }
+        vpnState().value = VpnState(ownerId = v2ray.id, up = true)
+        shoot("simple-dark")
         Store.setTheme(0)
     }
 }
