@@ -66,10 +66,11 @@ import app.tunely.ui.safeDns
 import app.tunely.ui.setSimpleAds
 import app.tunely.ui.setSimpleDns
 import app.tunely.ui.setSimpleIran
+import app.tunely.ui.useMode as switchTo
 
 /** Uses [mode] from now on. A connection that runs goes on. */
 internal fun Actions.useMode(mode: AppMode) {
-    save { app.tunely.ui.useMode(mode) }
+    save { switchTo(mode) }
     chosen = null
     tunnels.guard()
 }
