@@ -139,6 +139,7 @@ fun HomeScreen(
         ) {
             item(key = "hero") {
                 Column(verticalArrangement = Arrangement.spacedBy(Ds.gapXl)) {
+                    UpdateNote(onSettings)
                     HomeHeader(top, vault, statuses, state, now, onChoose = { choosing = true }, onAdd = onConnections, onFirewall = onFirewall, onProxy = onProxy) {
                         if (on) TunnelService.send(ctx, TunnelService.ACTION_STOP_ALL) else run(vault.plan)
                     }

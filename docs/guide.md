@@ -197,6 +197,7 @@ By default the far end of the chain resolves names while a VPN is connected. You
 - **Check IP** finds the address each connection comes out of and shows it with the country's flag. It asks Cloudflare (`1.1.1.1/cdn-cgi/trace`), then `api.country.is`, then `ipwho.is`.
 - **Export and import** turns any connection into one `tunely://` link, or all of them into a file. Import also takes V2Ray and `wireguard://` links, base64 subscription lists, and the text of an `.ovpn` or WireGuard file. Exports include passwords and keys, so keep them private.
 - **Quick Settings tile**, a logs screen, and light and dark themes.
+- **New versions.** Tunely looks for one twice a day and tells you with a notification, on every system. On Android its **Download** button gets the APK, and Android then asks whether to install it.
 
 ## Always on
 

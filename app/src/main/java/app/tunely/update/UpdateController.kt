@@ -8,6 +8,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -21,6 +22,16 @@ sealed interface UpdateState {
     data class Failed(val message: String, val remote: Updater.Remote? = null) : UpdateState
 }
 
+/** The new version that can be downloaded or installed, or is on its way. */
+val UpdateState.newer: Updater.Remote?
+    get() = when (this) {
+        is UpdateState.Available -> remote
+        is UpdateState.Downloading -> remote
+        is UpdateState.Ready -> remote
+        is UpdateState.Failed -> remote
+        UpdateState.Idle, UpdateState.Checking, is UpdateState.UpToDate -> null
+    }
+
 /** Lives outside the screen so a download keeps going when Settings is closed or the phone rotates. */
 object UpdateController {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -30,20 +41,28 @@ object UpdateController {
 
     private val busy get() = _state.value is UpdateState.Checking || _state.value is UpdateState.Downloading
 
-    fun check() {
+    /** With [quiet], a look that fails is no news. */
+    fun check(quiet: Boolean = false) {
         if (busy) return
         job = scope.launch {
             _state.value = UpdateState.Checking
             _state.value = runCatching { Updater.fetchLatest() }.fold(
                 onSuccess = { if (Updater.isNewer(it)) UpdateState.Available(it) else UpdateState.UpToDate(it) },
-                onFailure = { UpdateState.Failed(it.message ?: "Couldn't reach GitHub") },
+                onFailure = { if (quiet) UpdateState.Idle else UpdateState.Failed(it.message ?: "Couldn't reach GitHub") },
             )
         }
     }
 
-    /** Checks once per app run, quietly, when Settings opens. */
-    fun checkIfIdle() {
-        if (_state.value == UpdateState.Idle) check()
+    /** [remote] was seen on GitHub by [UpdateNotice]. Not over a download, or one that waits to be installed. */
+    fun found(remote: Updater.Remote) {
+        if (Updater.isNewer(remote)) _state.update {
+            if (it is UpdateState.Checking || it is UpdateState.Downloading || it is UpdateState.Ready) it else UpdateState.Available(remote)
+        }
+    }
+
+    /** Checks once per app run, when Tunely or its Settings open. */
+    fun checkIfIdle(quiet: Boolean = false) {
+        if (_state.value == UpdateState.Idle) check(quiet)
     }
 
     fun download(ctx: Context, remote: Updater.Remote) {

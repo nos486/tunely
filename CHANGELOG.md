@@ -11,6 +11,7 @@ Without a section for its version, a release stops before it builds anything.
 ### New
 - **See who uses the proxy, and how much.** While the VPN is connected, the Proxy page draws a graph of the last minute for the proxy alone. Under it are this device and every device that shares the proxy, each with its speed and what it used today. Tap one for its last 7 days and the sites it connects to. Those sites are never saved.
 - Reverse tunnels and ports show the traffic that passes through them.
+- **Android: a notification when a new version is out.** Tunely looks twice a day, also while it is closed, and the notification has a button to download it. Home shows it too, until you update.
 
 ## 0.41.0
 

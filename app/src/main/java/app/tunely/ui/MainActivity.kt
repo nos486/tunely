@@ -38,6 +38,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -60,6 +61,9 @@ import app.tunely.service.SpeedMeter
 import app.tunely.service.SubscriptionUpdater
 import app.tunely.service.TunnelHub
 import app.tunely.service.TunnelService
+import app.tunely.update.UpdateController
+import app.tunely.update.UpdateNotice
+import app.tunely.update.Updater
 import app.tunely.vpn.ProxyUse
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -70,7 +74,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        if (savedInstanceState == null) NewApps.opened.value = intent.getStringExtra(NewApps.EXTRA_APP)
+        if (savedInstanceState == null) {
+            NewApps.opened.value = intent.getStringExtra(NewApps.EXTRA_APP)
+            UpdateNotice.open(this, intent)
+        }
         setContent {
             val theme by Store.theme.collectAsState()
             TunelyTheme(theme) { AppRoot() }
@@ -80,6 +87,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         intent.getStringExtra(NewApps.EXTRA_APP)?.let { NewApps.opened.value = it }
+        UpdateNotice.open(this, intent)
     }
 
     override fun onStart() {
@@ -167,6 +175,17 @@ fun AppRoot(start: Tab = Tab.HOME) {
     }
     val go: (Screen) -> Unit = { stack.add(it) }
     val back: () -> Unit = { if (stack.isNotEmpty()) stack.removeAt(stack.lastIndex) }
+    LaunchedEffect(Unit) {
+        if (Updater.watches) UpdateController.checkIfIdle(quiet = true)
+        UpdateNotice.opened.collect {
+            if (!it) return@collect
+            UpdateNotice.opened.value = false
+            // Anew, so that the update is at the top.
+            stack.remove(Screen.Settings)
+            withFrameNanos { }
+            go(Screen.Settings)
+        }
+    }
     /** Opens a routing profile, or with null makes one. */
     val onProfile: (String?) -> Unit = { go(if (it == null) Screen.NewProfile else Screen.EditProfile(it)) }
     val show: (Tab) -> Unit = {
