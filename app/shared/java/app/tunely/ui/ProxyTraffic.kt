@@ -44,12 +44,38 @@ fun proxyUsers(users: List<ProxyUse.User>, history: UsageHistory, today: Long, d
     }.sortedWith(compareBy<ProxyUser> { !it.here }.thenByDescending { it.today.total }.thenBy { it.id })
 }
 
+/** The proxy while something uses it: programs on this device ([here]), and so many others. [rate] is in bytes a second. */
+data class ProxyLive(val here: Boolean, val devices: Int, val open: Int, val rate: Long)
+
+/**
+ * What uses the proxy now, or only what goes through the connection [way], or null if nothing does. Programs close and
+ * open connections all the time, so whoever sent or received something a moment ago is still there.
+ */
+fun proxyLive(users: List<ProxyUse.User>, way: String? = null): ProxyLive? {
+    fun open(u: ProxyUse.User) = if (way == null) u.open else u.ways[way]?.open ?: 0
+    fun moved(key: String) = Traffic.of(key).takeLast(LINGER).any { it.up + it.down > 0 }
+    val key = if (way == null) Traffic.PROXY else Traffic.way(way)
+    val lately = moved(key)
+    val now = users.filter { u -> open(u) > 0 || lately && (way == null || way in u.ways) && moved(Traffic.user(u.id)) }
+    if (now.isEmpty()) return null
+    return ProxyLive(now.any { it.id == ProxyUse.HERE }, now.count { it.id != ProxyUse.HERE }, now.sumOf(::open), Traffic.lately(key))
+}
+
+/** In seconds. */
+private const val LINGER = 20
+
+/** "This phone and 2 devices, 17 connections". */
+fun ProxyLive.line(device: String): String =
+    listOfNotNull(if (here) "This $device" else null, if (devices > 0) devices(devices) else null).joinToString(" and ") + ", " + if (open == 0) "no connection now" else connections(open)
+
+private fun connections(n: Int) = if (n == 1) "1 connection" else "$n connections"
+
 /** Whether the proxy can be used now, by whomever. */
 val Vault.proxyOn: Boolean get() = chain.isNotEmpty()
 
 /** Under the name of a user: "192.168.43.20, 4 connections". */
 fun ProxyUser.line(ago: String): String = address + when {
-    open > 0 -> ", $open ${if (open == 1) "connection" else "connections"}"
+    open > 0 -> ", ${connections(open)}"
     last > 0 -> ", $ago"
     else -> ""
 }

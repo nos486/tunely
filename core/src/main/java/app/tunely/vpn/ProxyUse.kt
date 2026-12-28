@@ -34,7 +34,11 @@ object ProxyUse {
         val open: Int,
         /** Since Tunely started. */
         val used: Used,
+        /** The part of it that each connection of Tunely's took, by the id of that. */
+        val ways: Map<String, Way> = emptyMap(),
     )
+
+    data class Way(val open: Int, val used: Used)
 
     /** [name] is a name or an address. */
     data class Site(val name: String, val used: Used, val open: Int, /** When it was last opened. */ val at: Long)
@@ -50,6 +54,8 @@ object ProxyUse {
         val all = Meter()
         /** What of [all] is in [history] already. */
         var noted = Used()
+        /** The parts of [all], by the connection that took them. */
+        val ways = ConcurrentHashMap<String, Meter>()
         /** The one opened last comes last. */
         val sites = LinkedHashMap<String, Meter>(16, 0.75f, true)
     }
@@ -98,10 +104,10 @@ object ProxyUse {
     /** What [user] seems to be, also if it wasn't here since Tunely started. */
     fun kindOf(user: String): String = kinds[user].orEmpty()
 
-    /** [user] has reached [site], or something that isn't known. */
-    fun visit(user: String, site: String?, now: Long = System.currentTimeMillis()): Visit {
+    /** [user] has reached [site], or something that isn't known, through the connection with the id [way]. */
+    fun visit(user: String, site: String?, now: Long = System.currentTimeMillis(), way: String? = null): Visit {
         val guest = guests.getOrPut(user) { Guest() }
-        val at = listOfNotNull(guest.all, site?.let { siteOf(guest, it) })
+        val at = listOfNotNull(guest.all, site?.let { siteOf(guest, it) }, way?.let { guest.ways.getOrPut(it) { Meter() } })
         at.forEach {
             it.open.incrementAndGet()
             it.at = now
@@ -187,7 +193,7 @@ object ProxyUse {
             val more = Used(used.up - g.noted.up, used.down - g.noted.down)
             if (more.total > 0) new[id] = more
             g.noted = used
-            User(id, kindOf(id), g.all.open.get(), used)
+            User(id, kindOf(id), g.all.open.get(), used, g.ways.mapValues { (_, m) -> Way(m.open.get(), m.used) })
         }.sortedBy { it.id }
         if (new.isNotEmpty()) {
             val h = _history.value

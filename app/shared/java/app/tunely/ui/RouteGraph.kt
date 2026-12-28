@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
@@ -24,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -43,6 +45,7 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import app.tunely.service.Phase
@@ -61,7 +64,8 @@ private val DEVICE = 44.dp
 /**
  * The phone or the Mac, and a line from it to every way that its traffic takes. Dots run along a line
  * while something is sent or received there. It is whole but faint while nothing is, and dashed while nothing can be.
- * Apps with a rule have a line of their own, through a station for each rule ([Lane.gates]).
+ * Apps with a rule have a line of their own, through a station for each rule ([Lane.gates]). So has what uses the
+ * proxy, which runs on this device and sends all of it to the end of that line.
  */
 @Composable
 fun RouteGraph(
@@ -81,11 +85,16 @@ fun RouteGraph(
     gateRate: (Gate) -> Long = { 0 },
     /** A tap on a station. */
     onGate: (GateRule) -> Unit = {},
+    /** What the proxy sends this way now, or null while nothing uses it. */
+    proxy: (Lane) -> ProxyLive? = { null },
+    /** A tap on its station. */
+    onProxy: () -> Unit = {},
     /** One way, in the look of the app. */
     card: @Composable (Lane, LaneLook, LanePlace) -> Unit,
 ) {
     val places = remember { mutableStateMapOf<String, LanePlace>() }
-    val gated = lanes.any { it.gates.isNotEmpty() }
+    val lives = lanes.mapNotNull { lane -> proxy(lane)?.let { lane.key to it } }.toMap()
+    val gated = lives.isNotEmpty() || lanes.any { it.gates.isNotEmpty() }
     val lines = if (gated) LINES + STATIONS else LINES
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val accent = MaterialTheme.colorScheme.primary
@@ -96,7 +105,13 @@ fun RouteGraph(
     // With pauses, not with every frame of the screen: at up to 120 a second, that would cost battery
     // for dots that move this slowly.
     val gates = lanes.flatMap { lane -> lane.gates.map { GateLine(lane, it, gateLookOf(lane, it, statuses, accent, dark, gateOpen(it), gateRate(it))) } }
-    if (moves && (looks.any { it.second.busy } || gates.any { it.look.busy })) LaunchedEffect(Unit) {
+    val proxies = lanes.mapNotNull { lane -> lives[lane.key]?.let { lane to LaneLook(accent, flows = statuses[lane.profile?.id]?.phase == Phase.CONNECTED, closed = false, null, it.rate) } }
+    // What the proxy sends has a line of its own, so the ordinary one moves only for the rest.
+    // A connection that is only a proxy carries nothing else.
+    val ordinary = looks.filter { (lane, _) -> lane.open && !(lane.kind == LaneKind.PROXY && lane.key in lives) }.map { (lane, look) ->
+        lane to if (lane.key !in lives) look else LaneLook(look.color, look.flows, look.closed, look.icon, minOf(look.rate, Traffic.besideProxy(lane.key)))
+    }
+    if (moves && (looks.any { it.second.busy } || gates.any { it.look.busy } || proxies.any { it.second.busy })) LaunchedEffect(Unit) {
         while (true) {
             delay(STEP_MS)
             run.floatValue = (run.floatValue + STEP_MS / ROUND_MS) % 1f
@@ -108,8 +123,9 @@ fun RouteGraph(
             val from = Offset(DEVICE.toPx(), size.height / 2)
             // The ones that stand out are drawn last, over the others where they leave together.
             val straight = if (gated) STRAIGHT.toPx() else 0f
-            val ends = looks.filter { it.first.open }.mapNotNull { (lane, look) -> places[lane.key]?.middle(lane)?.let { it to look } } +
-                gates.mapNotNull { g -> places[g.lane.key]?.middle(g.gate)?.let { it to g.look } }
+            val ends = ordinary.mapNotNull { (lane, look) -> places[lane.key]?.middle(lane, lane.key in lives)?.let { it to look } } +
+                gates.mapNotNull { g -> places[g.lane.key]?.middle(g.gate)?.let { it to g.look } } +
+                proxies.mapNotNull { (lane, look) -> places[lane.key]?.proxyMiddle?.let { it to look } }
             ends.sortedBy { (_, l) -> if (l.busy) 2 else if (l.flows) 1 else 0 }.forEach { (y, look) -> link(from, Offset(lines.toPx(), y), straight, look, run) }
         }
         Box(
@@ -128,14 +144,22 @@ fun RouteGraph(
         }
         gates.forEach { g ->
             key(g.lane.key, g.gate.rules) {
-                Station(g.gate, g.look, onGate, Modifier.align(Alignment.TopStart).offset {
-                    // Out of sight until its row has a place.
-                    val y = places[g.lane.key]?.middle(g.gate) ?: return@offset IntOffset(-10_000, 0)
-                    IntOffset((lines - STRAIGHT / 2 - STATION / 2).roundToPx(), (y - (STATION * g.gate.rules.size).toPx() / 2).roundToInt())
-                })
+                Station(g.gate.rules.map { Mark(it.icon, it.title) { onGate(it) } }, g.look, Modifier.align(Alignment.TopStart).station(lines, g.gate.rules.size) { places[g.lane.key]?.middle(g.gate) })
+            }
+        }
+        proxies.forEach { (lane, look) ->
+            key(lane.key, "proxy") {
+                Station(listOf(Mark(TnIcons.Proxy, "Proxy", onProxy)), look, Modifier.align(Alignment.TopStart).station(lines, 1) { places[lane.key]?.proxyMiddle })
             }
         }
     }
+}
+
+/** On the straight end of its line, with room for [n] signs. */
+private fun Modifier.station(lines: Dp, n: Int, middle: () -> Float?) = offset {
+    // Out of sight until its row has a place.
+    val y = middle() ?: return@offset IntOffset(-10_000, 0)
+    IntOffset((lines - STRAIGHT / 2 - STATION / 2).roundToPx(), (y - (STATION * n).toPx() / 2).roundToInt())
 }
 
 private class GateLine(val lane: Lane, val gate: Gate, val look: LaneLook)
@@ -146,6 +170,7 @@ class LanePlace {
     private var top by mutableFloatStateOf(Float.NaN)
     private var height by mutableFloatStateOf(0f)
     private val rows = mutableStateMapOf<List<GateRule>, Offset>()
+    private var proxyRow by mutableStateOf<Offset?>(null)
     private var at: LayoutCoordinates? = null
 
     /** For the card as a whole, before what gives it a size and a look. */
@@ -157,25 +182,38 @@ class LanePlace {
 
     /** For the row in it with the apps of [gate]. */
     fun row(gate: Gate): Modifier = Modifier.onPlaced { row ->
-        val y = at?.takeIf { it.isAttached }?.localPositionOf(row, Offset.Zero)?.y ?: return@onPlaced
-        rows[gate.rules] = Offset(y, row.size.height.toFloat())
+        placeOf(row)?.let { rows[gate.rules] = it }
     }
+
+    /** For the row in it about the proxy. */
+    val proxy: Modifier = Modifier.onPlaced { row -> placeOf(row)?.let { proxyRow = it } }
+
+    /** Where a row begins in the card, and how high it is. */
+    private fun placeOf(row: LayoutCoordinates): Offset? = at?.takeIf { it.isAttached }?.localPositionOf(row, Offset.Zero)?.let { Offset(it.y, row.size.height.toFloat()) }
 
     /** The middle of a row, or null until it is known. */
     internal fun middle(gate: Gate): Float? = rows[gate.rules]?.let { top + it.x + it.y / 2 }?.takeUnless { it.isNaN() }
 
-    /** The middle of what is over the first of those rows. */
-    internal fun middle(lane: Lane): Float? = (if (lane.gates.isEmpty()) top + height / 2 else lane.gates.mapNotNull { rows[it.rules]?.x }.minOrNull()?.let { top + it / 2 })?.takeUnless { it.isNaN() }
+    internal val proxyMiddle: Float? get() = proxyRow?.let { top + it.x + it.y / 2 }?.takeUnless { it.isNaN() }
+
+    /** The middle of what is over the first of those rows. [proxy]: there is one about that. */
+    internal fun middle(lane: Lane, proxy: Boolean): Float? {
+        if (lane.gates.isEmpty() && !proxy) return (top + height / 2).takeUnless { it.isNaN() }
+        val starts = lane.gates.mapNotNull { rows[it.rules]?.x } + listOfNotNull(proxyRow?.x?.takeIf { proxy })
+        return starts.minOrNull()?.let { top + it / 2 }?.takeUnless { it.isNaN() }
+    }
 }
 
-/** A sign on a line for each rule of the apps that take it. */
+private class Mark(val icon: ImageVector, val title: String, val onClick: () -> Unit)
+
+/** The signs on a line: one for each rule of the apps that take it, or that of the proxy. */
 @Composable
-private fun Station(gate: Gate, look: LaneLook, onGate: (GateRule) -> Unit, modifier: Modifier) {
+private fun Station(marks: List<Mark>, look: LaneLook, modifier: Modifier) {
     val color = if (look.flows) look.color else Palette.bad(MaterialTheme.colorScheme.background.luminance() < 0.5f)
     Column(modifier.clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh).background(color.copy(alpha = 0.14f)).border(1.5.dp, color.copy(alpha = 0.7f), CircleShape)) {
-        gate.rules.forEach { rule ->
-            Box(Modifier.size(STATION).clickable(role = Role.Button) { onGate(rule) }, contentAlignment = Alignment.Center) {
-                Icon(rule.icon, rule.title + if (look.flows) "" else ", no connection", Modifier.size(14.dp), tint = color)
+        marks.forEach { m ->
+            Box(Modifier.size(STATION).clickable(role = Role.Button, onClick = m.onClick), contentAlignment = Alignment.Center) {
+                Icon(m.icon, m.title + if (look.flows) "" else ", no connection", Modifier.size(14.dp), tint = color)
             }
         }
     }
@@ -207,6 +245,15 @@ fun GateRows(lane: Lane, place: LanePlace, onGate: (GateRule) -> Unit, icons: @C
     }
 }
 
+/** The row of a card that the proxy's line leads to. [content] tells who uses it. */
+@Composable
+fun ProxyRow(live: ProxyLive?, place: LanePlace, onProxy: () -> Unit, content: @Composable RowScope.(ProxyLive) -> Unit) {
+    if (live != null) Row(
+        place.proxy.fillMaxWidth().heightIn(min = STATION + 2.dp).clickable(onClickLabel = "Open the proxy page", onClick = onProxy),
+        verticalAlignment = Alignment.CenterVertically,
+    ) { content(live) }
+}
+
 /** How a way looks: [flows] while traffic can take it, [closed] when it leads nowhere. [rate] is what takes it now, in bytes a second. */
 class LaneLook(val color: Color, val flows: Boolean, val closed: Boolean, val icon: ImageVector?, val rate: Long = 0) {
     /** Not for the few bytes that only keep a connection open. */
@@ -225,7 +272,6 @@ private fun lookOf(lane: Lane, statuses: Map<String, TunnelStatus>, on: Boolean,
     return when (lane.kind) {
         LaneKind.DIRECT -> LaneLook(Palette.good(dark), flows = lane.who != NOTHING, closed = false, TnIcons.Globe, rate)
         LaneKind.BLOCKED -> LaneLook(Palette.bad(dark), flows = false, closed = true, TnIcons.Close)
-        LaneKind.SHARED -> LaneLook(accent, flows = true, closed = false, TnIcons.Wifi, rate)
         LaneKind.PROXY -> LaneLook(accent, flows = up, closed = false, null, rate)
         else -> LaneLook(accent, flows = (on || !lane.open) && up && lane.who != NOTHING, closed = false, null, rate)
     }

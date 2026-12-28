@@ -80,6 +80,7 @@ import app.tunely.service.TunnelHub
 import app.tunely.service.TunnelStatus
 import app.tunely.ui.DnsPart
 import app.tunely.ui.PortForm
+import app.tunely.ui.ProxyPart
 import app.tunely.ui.ShortcutPlace
 import app.tunely.ui.Traffic
 import app.tunely.vpn.NameLog
@@ -223,6 +224,7 @@ class ScreensTest {
         proxyTraffic(System.currentTimeMillis())
         for (mode in 1..2) {
             Store.setTheme(mode)
+            draw(File(out, "proxy-tunnels-$mode.png"), 1000) { App(host, tunnels, first = Page.PROXY, proxy = ProxyPart.TUNNELS) }
             draw(File(out, "proxy-$mode.png"), 1200) { App(host, tunnels, first = Page.PROXY) }
             draw(File(out, "proxy-user-$mode.png"), 900) { App(host, tunnels, first = Page.PROXY, over = Over.ProxyUser("192.168.1.20")) }
             draw(File(out, "proxy-new-$mode.png"), 1100) { App(host, tunnels, first = Page.PROXY, over = Over.Port(PortForm.new(Store.vault.value, true))) }
@@ -412,7 +414,7 @@ class ScreensTest {
 
     /** A few users of the proxy, with what they connect to. */
     private fun useProxy() {
-        fun use(user: String, site: String, mb: Int, done: Boolean = false) = ProxyUse.visit(user, site).apply {
+        fun use(user: String, site: String, mb: Int, done: Boolean = false) = ProxyUse.visit(user, site, way = Store.vault.value.chain.last().id).apply {
             sent(mb * 40_000)
             received(mb * 1_000_000)
             if (done) cancel()
@@ -432,6 +434,7 @@ class ScreensTest {
             mapOf(ProxyUse.HERE to Used(i * 4_000L, i * 60_000L), "192.168.1.20" to Used(i * i * 700L, (0..i).sumOf { (it % 9) * (it % 7) * 60_000L + 300_000 }), "192.168.1.31" to Used()),
             mapOf("proxy" to Used((0..i).sumOf { (it % 5) * 90_000L }, i * 9_000L), "socks" to Used((0..i).sumOf { (it % 5) * 90_000L }, i * 9_000L)),
             now - (60 - i) * 1000,
+            mapOf(Store.vault.value.chain.last().id to Used(i * 4_000L + i * i * 700L, i * 60_000L + (0..i).sumOf { (it % 9) * (it % 7) * 60_000L + 300_000 })),
         )
     }
 

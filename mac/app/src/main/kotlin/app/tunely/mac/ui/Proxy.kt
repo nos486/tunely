@@ -64,7 +64,9 @@ import app.tunely.ui.endsOf
 import app.tunely.ui.isProxy
 import app.tunely.ui.line
 import app.tunely.ui.portState
+import app.tunely.ui.ProxyPart
 import app.tunely.ui.proxyLine
+import app.tunely.ui.proxyLive
 import app.tunely.ui.proxyOn
 import app.tunely.ui.proxyUserName
 import app.tunely.ui.proxyUsers
@@ -93,8 +95,10 @@ fun ProxyPage(actions: Actions) {
     val now by rememberNow()
     val (there, here) = vault.tunnels.partition { it.reverse }
     fun new(reverse: Boolean) = actions.open(Over.Port(PortForm.new(vault, reverse)))
-    PageFrame("Proxy", proxyLine(vault, statuses, shared, "local network").ifEmpty { "Ports, reverse tunnels and the local network" }, actions = {
-        MenuOf({
+    val users by ProxyUse.users.collectAsState()
+    val part = actions.proxyPart
+    PageFrame("Proxy", proxyLine(vault, statuses, shared, "local network", proxyLive(users), Os.DEVICE).ifEmpty { "Ports, reverse tunnels and the local network" }, actions = {
+        if (part == ProxyPart.TUNNELS) MenuOf({
             if (vault.profiles.none { it.isSsh }) listOf(MenuChoice("Add an SSH server first", "Reverse tunnels and ports go through one", TnIcons.Servers) { actions.edit(Profile(kind = Kind.SSH)) })
             else listOf(
                 MenuChoice("Reverse tunnel", "A port or a proxy on a server that leads here", TnIcons.Proxy) { new(true) },
@@ -102,16 +106,13 @@ fun ProxyPage(actions: Actions) {
             )
         }) { open -> Action("Add", strong = true, icon = TnIcons.Plus, onClick = open) }
     }) {
-        ProxyTraffic(vault.proxyOn, now, actions)
-
-        Caption("On this ${Os.DEVICE} and its local network")
-        Rows({ MainRow(vault, statuses, actions) }, *shareRows(vault, shared, actions).toTypedArray())
-
-        if (here.isNotEmpty()) {
-            Caption("Other ports on this ${Os.DEVICE}")
-            Rows(*here.map { t -> @Composable { TunnelRow(t, vault, statuses, now, actions) } }.toTypedArray())
+        Choice(ProxyPart.entries.map { it to it.title }, part) { actions.proxyPart = it }
+        if (part == ProxyPart.PROXY) {
+            ProxyTraffic(vault.proxyOn, now, actions)
+            Caption("On this ${Os.DEVICE} and its local network")
+            Rows({ MainRow(vault, statuses, actions) }, *shareRows(vault, shared, actions).toTypedArray())
+            return@PageFrame
         }
-
         Caption("On your servers (reverse tunnels)")
         if (there.isEmpty()) Panel {
             Note("Opens a port or a proxy on an SSH server that leads back to this ${Os.DEVICE}. So you can reach the ${Os.DEVICE}, or its network, from anywhere.")
@@ -119,6 +120,10 @@ fun ProxyPage(actions: Actions) {
         } else {
             Rows(*there.map { t -> @Composable { TunnelRow(t, vault, statuses, now, actions) } }.toTypedArray())
             Note("These stay up without the VPN, while Tunely is open. It can open when you log in: see Settings.")
+        }
+        if (here.isNotEmpty()) {
+            Caption("Ports on this ${Os.DEVICE}")
+            Rows(*here.map { t -> @Composable { TunnelRow(t, vault, statuses, now, actions) } }.toTypedArray())
         }
     }
 }

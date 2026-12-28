@@ -30,7 +30,7 @@ import app.tunely.ssh.formatBytes
 
 /** One way in the graph on the home screen, and who takes it. */
 @Composable
-fun LaneCard(lane: Lane, look: LaneLook, st: TunnelStatus?, exit: ExitIp?, place: LanePlace, onGate: (GateRule) -> Unit, onClick: () -> Unit) {
+fun LaneCard(lane: Lane, look: LaneLook, st: TunnelStatus?, exit: ExitIp?, place: LanePlace, onGate: (GateRule) -> Unit, proxy: ProxyLive?, onProxy: () -> Unit, onClick: () -> Unit) {
     val (fill, edge) = look.strength
     val shape = RoundedCornerShape(Ds.radiusM)
     val speed = if (!look.flows) null else if (lane.kind == LaneKind.DIRECT) look.rate.takeIf { look.busy } else Traffic.of(lane.profile?.id).lastOrNull()?.let { it.up + it.down }
@@ -51,7 +51,6 @@ fun LaneCard(lane: Lane, look: LaneLook, st: TunnelStatus?, exit: ExitIp?, place
                         when (lane.kind) {
                             LaneKind.DIRECT -> "Direct"
                             LaneKind.BLOCKED -> "Blocked"
-                            LaneKind.SHARED -> "Hotspot"
                             else -> lane.profile?.displayName.orEmpty()
                         },
                         Modifier.weight(1f, fill = false), fontWeight = FontWeight.Medium, fontSize = Ds.textName, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -77,5 +76,12 @@ fun LaneCard(lane: Lane, look: LaneLook, st: TunnelStatus?, exit: ExitIp?, place
             Muted(lane.sites.joinToString(", "), lines = 1)
         }
         GateRows(lane, place, onGate) { AppIconStack(it, max = 5, size = 22.dp) }
+        ProxyRow(proxy, place, onProxy) { live ->
+            Column(Modifier.weight(1f)) {
+                Text("Proxy", fontWeight = FontWeight.Medium, fontSize = Ds.textMeta)
+                Muted(live.line("phone"), lines = 2)
+            }
+            if (live.rate > 0) Text(formatBytes(live.rate) + "/s", Modifier.padding(start = 8.dp), fontFamily = Mono, fontSize = Ds.textMono, color = look.color, maxLines = 1)
+        }
     }
 }

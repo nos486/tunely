@@ -41,6 +41,8 @@ class ProxyDoor(
     private val allows: (Socket) -> Boolean = { true },
     /** For other devices, at this address of ours: they get to the internet and not to what only this device or the server itself can reach. */
     private val shared: InetAddress? = null,
+    /** The id of the connection that it leads to now, for [ProxyUse]. */
+    private val way: () -> String? = { null },
 ) {
     private val server = ServerSocket()
 
@@ -95,7 +97,7 @@ class ProxyDoor(
         // The proxy behind does the talking, so where it goes is seen only on the way.
         val peek = SocksPeek()
         var visit: ProxyUse.Visit? = null
-        join(client, s, { visit }) { b, n -> if (visit == null) peek.more(b, n)?.let { visit = ProxyUse.visit(user(client), it) } else visit?.sent(n) }
+        join(client, s, { visit }) { b, n -> if (visit == null) peek.more(b, n)?.let { visit = ProxyUse.visit(user(client), it, way = way()) } else visit?.sent(n) }
     }
 
     /** Only connections. UDP would need a port of its own, which the proxy behind opens for this device alone. */
@@ -147,7 +149,7 @@ class ProxyDoor(
 
     /** [site] has answered, and got [sent] bytes already. */
     private fun join(client: Socket, s: Socket, site: String, sent: Int = 0) {
-        val visit = ProxyUse.visit(user(client), site)
+        val visit = ProxyUse.visit(user(client), site, way = way())
         visit.sent(sent)
         try {
             join(client, s, { visit }) { _, n -> visit.sent(n) }
@@ -314,7 +316,7 @@ object ProxyDoors {
         (doors.keys - want.keys).forEach { doors.remove(it)?.close() }
         val taken = HashSet<Int>()
         for ((port, id) in want) if (port !in doors) try {
-            doors[port] = ProxyDoor(port, { leads[port]?.let(TunnelHub::get)?.proxyPort ?: 0 }, Host.current::allowsProxy).start()
+            doors[port] = ProxyDoor(port, { leads[port]?.let(TunnelHub::get)?.proxyPort ?: 0 }, Host.current::allowsProxy, way = { leads[port] }).start()
         } catch (e: IOException) {
             taken += port
             if (port !in _taken.value) LogBus.w(Store.profile(id), "The proxy at port $port can't be opened: another program has that port, or it may not be used (${e.message})")

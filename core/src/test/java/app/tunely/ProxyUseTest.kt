@@ -67,6 +67,16 @@ class ProxyUseTest {
         }
     }
 
+    @Test fun eachConnectionThatTookIt() {
+        val here = ProxyUse.visit(ProxyUse.HERE, "a.example", way = "one")
+        here.received(100)
+        val other = ProxyUse.visit(ProxyUse.HERE, "a.example", way = "two")
+        other.sent(7)
+        other.cancel()
+        assertEquals(mapOf("one" to ProxyUse.Way(1, Used(0, 100)), "two" to ProxyUse.Way(0, Used(7, 0))), user(ProxyUse.HERE)!!.ways)
+        here.cancel()
+    }
+
     @Test fun eachDeviceAndItsSites() {
         val door = door(shared = true)
         val before = ProxyUse.shared()

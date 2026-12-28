@@ -44,6 +44,7 @@ import app.tunely.data.NetPin
 import app.tunely.data.SiteRules
 import app.tunely.data.Store
 import app.tunely.data.Used
+import app.tunely.service.Phase
 import app.tunely.service.SpeedMeter
 import app.tunely.service.TunnelHub
 import app.tunely.service.TunnelService
@@ -51,7 +52,7 @@ import app.tunely.ssh.formatBytes
 import app.tunely.vpn.PhoneUsage
 import app.tunely.vpn.UsageAccess
 import app.tunely.vpn.ProxyDoors
-import app.tunely.vpn.SharedProxy
+import app.tunely.vpn.ProxyUse
 import app.tunely.vpn.VpnBridge
 import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
@@ -158,9 +159,9 @@ fun HomeScreen(
                 val routes = vault.appRoutes
                 // The rules of the firewall hold already, so the graph shows what is, not what would be.
                 val holds = vault.on && vpn.walled && !otherVpn && !vault.leads && (routes.vpnOnly.isNotEmpty() || routes.kept.isNotEmpty())
-                val shared by SharedProxy.state.collectAsState()
-                val lanes = remember(vault, used, last, opened, holds, shared.devices) {
-                    if (holds) lanesOfWall(vault, used, last, opened) else lanesOf(vault, used, last, opened, split = true, gates = true).withShared(if (on) shared.devices else 0)
+                val users by ProxyUse.users.collectAsState()
+                val lanes = remember(vault, used, last, opened, holds) {
+                    if (holds) lanesOfWall(vault, used, last, opened) else lanesOf(vault, used, last, opened, split = true, gates = true)
                 }
                 val nets = rememberNetworks()
                 val speeds = usageSpeeds()
@@ -193,7 +194,6 @@ fun HomeScreen(
                             LaneKind.VPN -> pick(SiteRules.VPN)
                             // No app can be sent there from here: each one is pointed at it in its own settings.
                             LaneKind.PROXY -> onDetails(lane.profile!!.id)
-                            LaneKind.SHARED -> onProxy()
                         }
                     }
                     fun openGate(rule: GateRule) = onPickApps(
@@ -204,12 +204,13 @@ fun HomeScreen(
                             GateRule.WIRED -> targetOf(NetPin.LAN)
                         },
                     )
+                    fun live(lane: Lane) = lane.profile?.takeIf { (statuses[it.id]?.phase ?: Phase.OFF) != Phase.OFF }?.let { proxyLive(users, it.id) }
                     RouteGraph(
                         lanes, statuses, on = on && vpn.up, TnIcons.Phone, "This phone", rate = ::rate, moves = seen,
                         gateOpen = { g -> (GateRule.WIFI !in g.rules || NetPin.WIFI in nets) && (GateRule.MOBILE !in g.rules || NetPin.MOBILE in nets) && (GateRule.WIRED !in g.rules || NetPin.LAN in nets) },
-                        gateRate = { g -> speeds.filter { it.first in g.apps }.sumOf { it.second.total } }, onGate = ::openGate,
+                        gateRate = { g -> speeds.filter { it.first in g.apps }.sumOf { it.second.total } }, onGate = ::openGate, proxy = ::live, onProxy = onProxy,
                     ) { lane, look, place ->
-                        LaneCard(lane, look, statuses[lane.profile?.id], vault.exitIps[lane.profile?.id], place, ::openGate) { open(lane) }
+                        LaneCard(lane, look, statuses[lane.profile?.id], vault.exitIps[lane.profile?.id], place, ::openGate, live(lane), onProxy) { open(lane) }
                     }
                 }
             }
