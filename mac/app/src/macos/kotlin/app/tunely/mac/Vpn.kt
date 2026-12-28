@@ -57,13 +57,25 @@ class Vpn(
      */
     @Synchronized
     fun up(names: Boolean, range: Range, beside: List<String> = emptyList(), apps: Map<Int, List<String>> = emptyMap(), card: String? = null) {
-        if (answer() == null) install()
+        if (answer() == null) {
+            install()
+            sayGates()
+        }
         val a = tell("up", listOf(if (names) "names" else "servers", "${range.ordinal + 1}") + beside + words(apps) + listOfNotNull(card?.let { "card=$it" }))
         if (a.getOrNull(1) != "up") throw IOException("The VPN did not start: ${a.getOrElse(2) { "no reason given" }}")
     }
 
-    /** There are none here; see [Os.GATEWAYS]. */
-    fun gates(@Suppress("unused") all: List<Gate>) = Unit
+    private var gates: List<Gate> = emptyList()
+    val relay: ((Gate) -> Relay)? = null
+
+    /** The helper makes these from now on, and no others. It has them as soon as it is there. */
+    @Synchronized
+    fun gates(all: List<Gate>) {
+        gates = all
+        if (answer() != null) sayGates()
+    }
+
+    private fun sayGates() = write((listOf("gates", "0") + gates.map { g -> "gate=${g.port}:${g.card.address}/${g.card.prefix}:${g.gateway}:${g.card.dns.filter { ':' !in it }.ifEmpty { listOf("1.1.1.1") }.joinToString(",")}:${g.card.name}" }).joinToString(" "))
 
     @Synchronized
     fun down() {

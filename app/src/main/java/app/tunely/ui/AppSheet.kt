@@ -188,7 +188,6 @@ private fun Firewall(app: String, vault: Vault, onRequests: () -> Unit) {
     Option("Blocked", if (own == null && way == AppRoutes.BLOCK) "Like all other apps now" else "No internet for this app", own == AppRoutes.BLOCK, icon = { WayIcon(TnIcons.Close, StatusColors.Bad) }) {
         Store.setApp(app, if (own == AppRoutes.BLOCK) null else AppRoutes.BLOCK)
     }
-    if (way != AppRoutes.BLOCK) AppNetwork(app, vault)
     if (way != AppRoutes.BLOCK) {
         val only = app in vault.appRoutes.vpnOnly
         Option(VPN_ONLY_TITLE, "Even while the VPN is off for all others. No internet without it.", only, icon = { WayIcon(TnIcons.Lock, MaterialTheme.colorScheme.primary) }) {
@@ -233,6 +232,7 @@ private fun Ways(app: String, vault: Vault) {
     ) { choose(SiteRules.VPN) }
     Option("Direct", "Around the VPN, over the phone's own internet", own == AppRoutes.DIRECT, icon = { WayIcon(TnIcons.Globe, StatusColors.Good) }) { choose(AppRoutes.DIRECT) }
     if ((without == AppRoutes.DIRECT && own == null || own == AppRoutes.DIRECT) && app !in vault.appRoutes.pinned) Lockdown()
+    if (vault.wayOfApp(app) != AppRoutes.BLOCK) AppNetwork(app, vault)
     if (vault.shownProfiles.isEmpty()) return
     Caption("Or always through one connection", Modifier.padding(start = 2.dp, top = 6.dp))
     vault.shownProfiles.forEach { p ->
@@ -261,7 +261,7 @@ private fun Lockdown() {
 }
 
 @Composable
-private fun WayIcon(icon: ImageVector, color: Color) =
+internal fun WayIcon(icon: ImageVector, color: Color) =
     Box(Modifier.size(34.dp).background(color.copy(alpha = 0.13f), RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
         Icon(icon, null, Modifier.size(18.dp), tint = color)
     }

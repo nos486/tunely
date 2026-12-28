@@ -76,15 +76,10 @@ class ExitsTest {
     @Test fun anotherGatewayIsMadeByTheHelper() {
         val told = ArrayList<List<Gate>>()
         var address: String? = card.address
-        val exits = Exits(File(dir, "xray"), { listOf(card) }, { address }) { told += it }
+        val exits = Exits(File(dir, "xray"), { listOf(card) }, { address }, gates = { told += it })
         val (second, wrong) = listOf("192.168.8.2", "10.0.0.1").map { Exit(card.name, card.title, it) }
         exits.sync(listOf(second, second.copy(name = "Modem"), wrong))
         assertEquals(-1, exits.port(wrong))
-        if (!Os.GATEWAYS) {
-            assertEquals(-1, exits.port(second))
-            assertEquals(emptyList<List<Gate>>(), told)
-            return
-        }
         assertEquals(listOf(Gate(exits.port(second), card, "192.168.8.2")), told.single())
         exits.check()
         assertEquals(1, told.size)

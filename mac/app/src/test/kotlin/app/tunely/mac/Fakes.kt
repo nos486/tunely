@@ -14,6 +14,28 @@ object Here {
     const val MAIL = "/Applications/Mail.app"
     const val GIT = "/opt/homebrew/bin/git"
 
+    /** The VPN itself, for the tests that try it for real: sudo asks nothing there. */
+    fun realVpn(dir: File, program: File) = Vpn(dir, program, admin = { command -> run("/usr/bin/sudo", "-n", "/bin/sh", "-c", command) })
+    val CURL = File("/usr/bin/curl")
+
+    fun hardwareAddress(ip: String, @Suppress("unused") card: String): String =
+        Regex("at ([0-9a-f:]+) ").find(run("/usr/sbin/arp", "-n", ip).output)!!.groupValues[1].split(':').joinToString(":") { it.padStart(2, '0') }
+
+    /** Tells the system that [ip] is at [address], without asking there. */
+    fun setNeighbour(ip: String, address: String?, @Suppress("unused") card: String) {
+        run("/usr/bin/sudo", "-n", "/usr/sbin/arp", "-d", ip)
+        if (address != null) println(run("/usr/bin/sudo", "-n", "/usr/sbin/arp", "-s", ip, address).output)
+    }
+
+    /** What the system says of traffic that leaves by the gateway [ip] of an app, or nothing. */
+    fun sentBy(ip: String): String {
+        val said = run("/usr/bin/sudo", "-n", "/sbin/pfctl", "-a", "com.apple/tunely", "-vsr").output
+        return if (ip in said && Regex("Packets: [1-9]").containsMatchIn(said)) said else ""
+    }
+
+    /** Nothing answers at an address that nobody has. The networks of GitHub's Windows and Linux machines don't care. */
+    const val STRICT = true
+
     /** An installed Tunely. */
     fun tunely(dir: File) = File(dir, "Tunely.app")
 }
@@ -54,6 +76,7 @@ class FakeHelper(dir: File) {
                 while (true) {
                     val words = from.readLine().split(' ')
                     if (words[0] == "quit") break
+                    if (words[0] !in listOf("up", "down")) continue
                     said += (words.take(1) + words.drop(2)).joinToString(" ")
                     say("${words[1]} ${words[0]}")
                 }

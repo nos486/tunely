@@ -2,11 +2,13 @@ package app.tunely.mac
 
 import app.tunely.data.Exit
 import app.tunely.data.LogBus
+import app.tunely.vpn.NetProxy
 import app.tunely.xray.freePort
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
-enum class CardKind { WIFI, CABLE, USB, MOBILE }
+/** What a network is, and its name in all of Tunely, in the order that they are shown. */
+enum class CardKind(val words: String) { WIFI("Wi-Fi"), MOBILE("Mobile data"), CABLE("Cable"), USB("USB network") }
 
 /** A network card of this computer that is on a network now, as [Cards] finds them. */
 data class Card(
@@ -36,6 +38,9 @@ data class Card(
 /** A way out by another gateway than the network's own, which [Vpn] makes: the proxy on [port], over [card] by [gateway]. */
 data class Gate(val port: Int, val card: Card, val gateway: String)
 
+/** The same where Tunely has to do it for each connection: [look] is for now and then, and [end] when it is over. */
+class Relay(val proxy: NetProxy, val look: () -> Unit, val end: () -> Unit)
+
 /**
  * The ways out over one network only, for the apps that were given one ([app.tunely.data.AppRoutes.exits]): for each, an
  * Xray that is tied to the network card and to the address that this computer has there. When the card goes away,
@@ -48,8 +53,10 @@ class Exits(
     private val address: (String) -> String? = Cards::address,
     /** Takes all [Gate]s that there should be. */
     private val gates: (List<Gate>) -> Unit = {},
+    /** Makes a [Gate] on a system where [gates] can't. It gets the port of the way out by the network's own gateway. */
+    private val relay: ((Gate) -> Relay)? = null,
 ) {
-    private class Way(val port: Int, val address: String, val xray: XrayProcess?, val gate: Gate?) {
+    private class Way(val port: Int, val address: String, val xray: XrayProcess?, val gate: Gate?, val relay: Relay? = null) {
         /** That of a gate is not ours to look after. */
         val runs get() = xray?.running != false
     }
@@ -86,12 +93,13 @@ class Exits(
                 val card = all.firstOrNull { it.name == exit.card && it.address == at }
                 when {
                     card == null -> if (missing.add(exit.id)) LogBus.w(null, "Apps that may only use ${exit.title} have no internet: this ${Os.DEVICE} isn't on that network")
-                    exit.gateway.isNotEmpty() && !(Os.GATEWAYS && card.reaches(exit.gateway)) ->
+                    exit.gateway.isNotEmpty() && !card.reaches(exit.gateway) ->
                         if (missing.add(exit.id)) LogBus.w(null, "Apps that may only use ${exit.title} have no internet: ${exit.gateway} is not in the network of ${exit.name}")
                     else -> runCatching { begin(exit, card) }.onFailure { LogBus.e(null, "The way out over ${exit.title} did not start: ${it.message}") }
                 }
             }
         }
+        ways.values.forEach { it.relay?.look?.invoke() }
         val all = ways.values.mapNotNull { it.gate }.sortedBy { it.port }
         if (all == told) return
         told = all
@@ -100,16 +108,21 @@ class Exits(
 
     private fun begin(exit: Exit, card: Card) {
         val port = ports.getOrPut(exit.id) { freePort() }
-        val xray = if (exit.gateway.isEmpty()) XrayProcess(program) { LogBus.i(null, "Xray: $it") }.apply {
+        val xray = if (exit.gateway.isEmpty() || relay != null) XrayProcess(program) { LogBus.i(null, "Xray: $it") }.apply {
             start(Outside.config(MacNetwork(card.name, card.dns), port, ipv6 = false, from = card.address))
         } else null
-        ways[exit.id] = Way(port, card.address, xray, if (xray == null) Gate(port, card, exit.gateway) else null)
+        val gate = Gate(port, card, exit.gateway)
+        val relay = if (exit.gateway.isEmpty()) null else relay?.let { make -> runCatching { make(gate) }.onFailure { xray?.stop() }.getOrThrow() }
+        ways[exit.id] = Way(relay?.proxy?.port ?: port, card.address, xray, gate.takeIf { xray == null }, relay)
         missing -= exit.id
         LogBus.i(null, "The way out over ${exit.title} is there")
     }
 
     private fun end(id: String) {
-        ways.remove(id)?.xray?.stop()
+        val way = ways.remove(id) ?: return
+        way.relay?.proxy?.close()
+        way.relay?.end?.invoke()
+        way.xray?.stop()
     }
 
     fun close() = sync(emptyList())

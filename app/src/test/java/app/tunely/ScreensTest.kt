@@ -486,11 +486,11 @@ class ScreensTest {
         assertNull(netProblem("com.video", Store.vault.value))
         tap("Wi-Fi only", sheet = true)
         shoot("app-sheet-wifi-direct")
-        tap("Default", sheet = true)
+        tap("Any network", sheet = true)
         assertEquals(emptyMap<String, NetPin>(), Store.vault.value.appRoutes.nets)
     }
 
-    @Test fun aCableIsOfferedOnceOneIsIn() {
+    @Test fun anAppIsKeptToACable() {
         fill()
         connect()
         val cm = ctx.getSystemService(ConnectivityManager::class.java)
@@ -505,7 +505,7 @@ class ScreensTest {
         tab("Reports")
         tap("Today")
         tap("Video")
-        tap("Wired", sheet = true)
+        tap("Wired only", sheet = true)
         assertEquals(NetPin.LAN, Store.vault.value.appRoutes.pinned["com.video"])
         shoot("app-sheet-wired")
     }
@@ -521,7 +521,7 @@ class ScreensTest {
         scrollTo("Paris")
         tap("Paris")
         tap("Edit")
-        tap("Wi-Fi only")
+        tap("Wi-Fi")
         shoot("edit-network")
         tap("Save")
         assertEquals(NetPin.WIFI, Store.profile(ikev2.id)!!.net)

@@ -23,12 +23,15 @@ internal object Windows {
         val isWindowsOwnVpn get() = type == PPP
     }
 
-    class Route(val isDefault: Boolean, val card: Int, val metric: Int, val gateway: String = "")
+    class Route(val isDefault: Boolean, val card: Int, val metric: Int, val gateway: String = "", val to: String = "", val length: Int = 0)
 
     private interface IpHelper : StdCallLibrary {
         fun GetAdaptersAddresses(family: Int, flags: Int, reserved: Pointer?, out: Pointer, size: IntByReference): Int
         fun GetIpForwardTable(out: Pointer?, size: IntByReference, order: Boolean): Int
         fun GetExtendedTcpTable(out: Pointer?, size: IntByReference, order: Boolean, family: Int, kind: Int, reserved: Int): Int
+        fun InitializeIpForwardEntry(row: Pointer)
+        fun CreateIpForwardEntry2(row: Pointer): Int
+        fun DeleteIpForwardEntry2(row: Pointer): Int
         fun GetBestInterface(address: Int, index: IntByReference): Int
     }
 
@@ -40,6 +43,9 @@ internal object Windows {
     /** The table of the connections, with the process of each. */
     private const val CONNECTIONS = 4
     private const val ESTABLISHED = 5
+    /** There is no other route to these addresses, so it only serves to know them by. */
+    private const val HOP_METRIC = 21700
+    private const val ERROR_OBJECT_ALREADY_EXISTS = 5010
 
     fun adapters(): List<Adapter> {
         val size = IntByReference(32 * 1024)
@@ -91,7 +97,7 @@ internal object Windows {
             when (val e = ip.GetIpForwardTable(m, size, false)) {
                 0 -> return List(m.getInt(0)) { i ->
                     val r = 4L + i * 56
-                    Route(m.getInt(r) == 0 && m.getInt(r + 4) == 0, m.getInt(r + 16), m.getInt(r + 36), ipv4(m.share(r + 12), 0))
+                    Route(m.getInt(r) == 0 && m.getInt(r + 4) == 0, m.getInt(r + 16), m.getInt(r + 36), ipv4(m.share(r + 12), 0), ipv4(m.share(r), 0), Integer.bitCount(m.getInt(r + 4)))
                 }
                 WinError.ERROR_INSUFFICIENT_BUFFER -> continue
                 WinError.ERROR_NO_DATA -> return emptyList()
@@ -100,6 +106,27 @@ internal object Windows {
         }
         return emptyList()
     }
+
+    /** Makes the route to the one address [to] by [gateway] over [card], or takes it away. Takes an administrator. */
+    fun hop(add: Boolean, to: String, gateway: String, card: Int): Boolean {
+        fun bytes(ip: String) = ip.split('.').map { it.toInt().toByte() }.toByteArray()
+        // MIB_IPFORWARD_ROW2
+        val row = Memory(104)
+        ip.InitializeIpForwardEntry(row)
+        row.setInt(8, card)
+        row.setShort(12, 2)
+        row.write(16, bytes(to), 0, 4)
+        row.setByte(40, 32)
+        row.setShort(44, 2)
+        row.write(48, bytes(gateway), 0, 4)
+        row.setInt(84, HOP_METRIC)
+        row.setInt(88, 3)
+        val e = if (add) ip.CreateIpForwardEntry2(row) else ip.DeleteIpForwardEntry2(row)
+        return e == 0 || e == if (add) ERROR_OBJECT_ALREADY_EXISTS else WinError.ERROR_NOT_FOUND
+    }
+
+    /** Takes all of them away, which only the metric tells from others. */
+    fun dropHops() = routes().filter { it.length == 32 && it.metric in HOP_METRIC..HOP_METRIC + 9999 }.forEach { hop(false, it.to, it.gateway, it.card) }
 
     /** The process whose end of a connection is at 127.0.0.1:[port], or null if there is none. */
     fun processAt(port: Int): Long? {

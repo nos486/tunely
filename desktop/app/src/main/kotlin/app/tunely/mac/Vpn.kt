@@ -14,6 +14,10 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketTimeoutException
 import java.security.SecureRandom
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 
 /**
@@ -44,7 +48,7 @@ class Vpn(
 
     val port = freePort()
     private var number = 0
-    private var line: Line? = null
+    @Volatile private var line: Line? = null
 
     /** The helper, as long as it is there. */
     private inner class Line(private val socket: Socket) {
@@ -53,6 +57,8 @@ class Vpn(
         /** Its last answer: a number, a word, and what follows it. Null when it has ended. */
         @Volatile var answer: List<String>? = listOf("0", "down")
         @Volatile var counts: Counts? = null
+        /** Those that wait to hear whether a [hop] is there, by its number. */
+        val hops = ConcurrentHashMap<Int, CompletableFuture<Boolean>>()
 
         init {
             socket.soTimeout = 0
@@ -65,6 +71,7 @@ class Vpn(
                                 answers.notifyAll()
                             }
                             l.startsWith("count ") -> counts?.say(l.removePrefix("count "))
+                            l.startsWith("hop ") -> l.split(' ').let { hops.remove(it[1].toIntOrNull())?.complete(it[2] == "yes") }
                             l == "counted" -> counts?.end()
                             l.startsWith("log ") -> LogBus.i(null, l.removePrefix("log "))
                         }
@@ -75,6 +82,7 @@ class Vpn(
                     answers.notifyAll()
                 }
                 counts?.end()
+                hops.values.forEach { it.complete(false) }
             }
         }
 
@@ -128,6 +136,27 @@ class Vpn(
     fun gates(all: List<Gate>) {
         gates = all
         if (line?.answer != null) sayGates()
+    }
+
+    /** Windows knows no rules about routes, so there each address gets one; see [Hops]. */
+    val relay: ((Gate) -> Relay)? = if (!Os.windows) null else { gate -> Hops(gate) { add, ip -> hop(add, ip, gate) }.relay() }
+
+    private val hopNumber = AtomicInteger()
+
+    /** Makes the route to [ip] by [gate], or takes it away. False if that didn't work. */
+    private fun hop(add: Boolean, ip: String, gate: Gate): Boolean {
+        val l = line ?: return false
+        val n = hopNumber.incrementAndGet()
+        val answer = CompletableFuture<Boolean>()
+        l.hops[n] = answer
+        return try {
+            l.say("hop $n ${if (add) "add" else "del"} $ip ${gate.gateway} ${encode(gate.card.name)}")
+            answer.get(HOP_SEC, TimeUnit.SECONDS)
+        } catch (_: Exception) {
+            false
+        } finally {
+            l.hops -= n
+        }
     }
 
     private fun sayGates() {
@@ -227,6 +256,7 @@ class Vpn(
     companion object {
         private const val ANSWER_SEC = 40
         private const val QUIT_SEC = 8
+        private const val HOP_SEC = 10L
         /** For the user to answer the system's question. */
         private const val ASK_SEC = 300
 

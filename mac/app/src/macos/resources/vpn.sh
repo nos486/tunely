@@ -14,7 +14,12 @@
 # in that folder. Spaces are %20 and percent signs %25.
 # With card=, all other programs go straight out over that network card, and only their DNS comes to the proxy.
 #   down <number>
+#   gates 0 [gate=<port>:<address>/<bits>:<gateway>:<DNS server>[,...]:<card>]...
 #   quit
+#
+# Each gate is a proxy on 127.0.0.1 that leads out over that card by another gateway than the network's own. These are
+# all that there should be: the others end. macOS has one table of routes for all programs, but its packet filter can
+# send what programs of one group send to another gateway, so each gate is an Xray with a group of its own.
 #
 # It answers in $dir/status: <number> <up|down|failed> [why]
 PATH=/usr/bin:/bin:/usr/sbin:/sbin
@@ -23,6 +28,7 @@ dir=$1 app=$2 pipe=$3 program=$4 sum=$5 port=$6 dns=$7
 shift 7
 routes=("$@") # each a list for the config: "1.0.0.0/8","2.0.0.0/7". Four for one tunnel, then the same for the next
 none=3 # the place of the one for a tunnel that has nothing to do
+ip='[0-9]{1,3}(\.[0-9]{1,3}){3}'
 key=State:/Network/Service/app.tunely.vpn
 
 say() { printf '%s\n' "$*" > "$dir/status.new" && mv "$dir/status.new" "$dir/status"; }
@@ -31,7 +37,7 @@ say() { printf '%s\n' "$*" > "$dir/status.new" && mv "$dir/status.new" "$dir/sta
 for old in /var/run/tunely.*; do
     [ -d "$old" ] || continue
     kill -0 "${old##*.}" 2>/dev/null && [ "$old" != "$dir" ] && continue
-    pkill -f "^$old/xray " 2>/dev/null
+    pkill -f "^$old/(gate[0-9]+/)?xray " 2>/dev/null
     rm -rf "$old"
 done
 mkdir "$dir" || exit 1
@@ -178,18 +184,92 @@ stop() {
     flush
 }
 
+anchor=com.apple/tunely # /etc/pf.conf asks all that are under com.apple
+first=21700 # the number of the first group. The gates have the ones after it
+gates=() gate_pids=() pf=
+
+gate_config() {
+    local servers=\"${4//,/\",\"}\"
+    cat <<END
+{"log":{"loglevel":"warning"},"dns":{"servers":[$servers],"queryStrategy":"UseIPv4"},
+ "inbounds":[{"listen":"127.0.0.1","port":$1,"protocol":"socks","settings":{"udp":true}}],
+ "outbounds":[{"tag":"outside","protocol":"freedom","sendThrough":"$2","settings":{"finalRules":[{"action":"allow"}]},
+  "streamSettings":{"sockopt":{"domainStrategy":"UseIPv4","interface":"$5"}}}]}
+END
+}
+
+gate_rules() {
+    local i port address bits gateway servers card
+    for i in ${gates[@]+"${!gates[@]}"}; do
+        IFS=:/ read -r port address bits gateway servers card <<< "${gates[$i]}"
+        echo "pass out quick on $card route-to ($card $gateway) inet proto { tcp udp } from any to ! $address/$bits group $((first + i)) keep state"
+    done
+}
+
+# The packet filter does what the gates need: it is on, asks our rules, and has one for TCP and one for UDP of each.
+gates_hold() {
+    pfctl -s info 2>/dev/null | grep -q 'Status: Enabled' && pfctl -sr 2>/dev/null | grep -q 'anchor "com.apple/\*"' &&
+        [ "$(pfctl -a $anchor -sr 2>/dev/null | grep -c route-to)" = $((2 * ${#gates[@]})) ]
+}
+
+end_gates() {
+    local i
+    for i in ${gate_pids[@]+"${gate_pids[@]}"}; do finish "$i"; done
+    gate_pids=()
+}
+
+begin_gates() {
+    local i port address bits gateway servers card
+    gate_rules | pfctl -a $anchor -f - 2>/dev/null
+    [ -n "$pf" ] || pf=$(pfctl -E 2>&1 | awk '/^Token/ {print $3}')
+    # Without its rule, an app would go by the usual gateway. So it doesn't go at all.
+    gates_hold || return
+    for i in "${!gates[@]}"; do
+        IFS=:/ read -r port address bits gateway servers card <<< "${gates[$i]}"
+        # A program that is marked so has that group, whoever starts it.
+        if [ ! -e "$dir/gate$i/xray" ]; then
+            mkdir -p "$dir/gate$i" && cp "$dir/xray" "$dir/gate$i/xray" && chgrp $((first + i)) "$dir/gate$i/xray" && chmod 2755 "$dir/gate$i/xray" || continue
+        fi
+        gate_config "$port" "$address" "$bits" "$servers" "$card" > "$dir/gate$i/config.json"
+        "$dir/gate$i/xray" run -c "$dir/gate$i/config.json" > "$dir/gate$i/log" 2>&1 < /dev/null 3>&- &
+        gate_pids[$i]=$!
+    done
+}
+
+# Now and then: someone else may have changed the packet filter, or one has ended by itself.
+look_at_gates() {
+    [ ${#gates[@]} -gt 0 ] || return
+    local i all=yes
+    for i in "${!gates[@]}"; do
+        [ -n "${gate_pids[$i]}" ] && kill -0 "${gate_pids[$i]}" 2>/dev/null || all=
+    done
+    [ -n "$all" ] && gates_hold && return
+    end_gates
+    begin_gates
+}
+
+drop_gates() {
+    end_gates
+    gates=()
+    [ -n "$pf" ] || return
+    pfctl -a $anchor -F rules > /dev/null 2>&1
+    pfctl -X "$pf" > /dev/null 2>&1
+    pf=
+}
+
 try() {
     starts=$((starts + 1)) since=$SECONDS
     if start; then say "$number up $name"; else say "$number failed $(tail -1 "$dir/log" | cut -c1-300)"; fi
 }
 
-trap 'stop; rm -rf "$dir"' EXIT
+trap 'drop_gates; stop; rm -rf "$dir"' EXIT
 trap 'exit 0' TERM INT HUP
 exec 3<> "$pipe" || exit 1
 say "0 down"
 
 while kill -0 "$app" 2>/dev/null; do
     if ! IFS= read -r -t 2 -u 3 line; then
+        look_at_gates
         [ -n "$wanted" ] || continue
         if ! kill -0 "$pid" 2>/dev/null; then
             # It ended by itself: again, but not forever if it never stays.
@@ -227,6 +307,13 @@ while kill -0 "$app" 2>/dev/null; do
                 fi
             done
             try
+            ;;
+        gates)
+            drop_gates
+            for word in "${words[@]:2}"; do
+                [[ $word =~ ^gate=[0-9]{4,5}:$ip/[0-9]{1,2}:$ip:$ip(,$ip)*:[a-z]+[0-9]+$ ]] && [ ${#gates[@]} -lt 50 ] && gates+=("${word#gate=}")
+            done
+            [ ${#gates[@]} -eq 0 ] || begin_gates
             ;;
         down)
             number=${words[1]} wanted=

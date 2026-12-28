@@ -1,5 +1,7 @@
 package app.tunely.ui
 
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -28,12 +30,22 @@ internal val NetPin.title: String get() = when (this) {
     else -> "Mobile data only"
 }
 
-@Composable
-private fun NetSwitch(net: NetPin, onChange: (NetPin) -> Unit) {
-    // Few phones ever have a cable, so it is only offered once one is in.
-    val wired = net == NetPin.LAN || NetPin.LAN in rememberNetworks()
-    Segmented(if (wired) listOf("Default", "Wi-Fi", "Mobile", "Wired") else listOf("Default", "Wi-Fi only", "Mobile data only"), net.ordinal, { onChange(NetPin.entries[it]) })
+/** What it is, or what it is for. */
+internal val NetPin.line: String get() = when (this) {
+    NetPin.WIFI -> "Never uses your mobile data"
+    NetPin.LAN -> "A network cable or a USB modem"
+    else -> "Also while the phone is on Wi-Fi"
 }
+
+internal val NetPin.icon: ImageVector get() = when (this) {
+    NetPin.WIFI -> GateRule.WIFI.icon
+    NetPin.LAN -> GateRule.WIRED.icon
+    else -> GateRule.MOBILE.icon
+}
+
+@Composable
+private fun NetSwitch(net: NetPin, onChange: (NetPin) -> Unit) =
+    Segmented(listOf("Default", "Wi-Fi", "Mobile", "Wired"), net.ordinal, { onChange(NetPin.entries[it]) })
 
 /** Says that something is kept to one network; nothing when it isn't. */
 @Composable
@@ -62,7 +74,16 @@ fun NetworkSection(net: NetPin, onChange: (NetPin) -> Unit) {
 @Composable
 fun AppNetwork(app: String, vault: Vault) {
     val net = vault.appRoutes.pinned[app] ?: NetPin.ANY
-    NetSwitch(net) { if (it != net) Store.setNet(app, it) }
+    val there = rememberNetworks()
+    Caption(ONE_NETWORK_TITLE, Modifier.padding(start = 2.dp, top = 6.dp))
+    NetPin.entries.forEach { n ->
+        val any = n == NetPin.ANY
+        Option(
+            if (any) ANY_NETWORK else n.title, if (any) "Whatever the phone is using" else if (n in there) n.line else "Not connected now",
+            on = n == net, icon = { WayIcon(if (any) TnIcons.Globe else n.icon, if (any) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary) },
+        ) { if (n != net) Store.setNet(app, n) }
+        if (n == net && !any) Panel { ListRow(GATEWAY_TITLE, NO_GATEWAY) }
+    }
     val problem = netProblem(app, vault)
     if (problem != null) Note(problem, Tone.Bad)
     else Muted(netNote(app, vault), Modifier.padding(horizontal = 2.dp))

@@ -30,8 +30,8 @@ object Os {
     const val BUTTONS_INSIDE = false
     val NETSTACK = if (windows) "tunely-netstack.dll" else "libtunely-netstack.so"
     val XRAY = if (windows) "xray.exe" else "xray"
-    /** An app can be led to another gateway than its network's own. Windows has one table of routes for all programs. */
-    val GATEWAYS = !windows
+    /** What to know about an app with another gateway than its network's own, if anything. See [Hops]. */
+    val GATEWAY_NOTE = if (windows) "Windows has one route to each server for all programs. So while this app is connected to a server, others that use the same one go by this gateway too." else null
     val METER = if (windows) "tunely-meter.exe" else "tunely-meter"
 
     /** The programs that come with Tunely are all in its own folder. */

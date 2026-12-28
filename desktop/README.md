@@ -36,6 +36,8 @@ A tunnel takes an administrator. `Vpn.kt` starts Tunely's own program once more 
 
 An app that is kept to one network has an Xray of its own, tied to that card (`Exits.kt`). On Linux it can also leave by another gateway than the network's own. For that, `Helper.kt` runs the Xray, marks what it sends, and adds an `ip rule` and a table of routes for the mark, both numbered from 21700. They go when the firewall is turned off.
 
+Windows has no such rules. There, `Hops.kt` makes each connection of such an app itself, after `Helper.kt` has made a route to that one address by the other gateway. The route goes 30 seconds after the last connection to it. Without it, no connection is made.
+
 On Linux, apps from Flatpak and those that run in Python can't be told apart by their program, so rules for them don't work well.
 
 ## Build it

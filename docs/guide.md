@@ -132,7 +132,7 @@ The **Firewall** tab has three parts: **Overview** with what it does in numbers 
 - **Blocked** apps have no internet. With **All other apps** on **Blocked** it is the other way around: only the apps you choose have internet.
 - **Wi-Fi only** apps never use mobile data. Right after the phone changes from Wi-Fi to mobile data, it takes the firewall a moment to follow.
 - **Mobile data only** apps go over mobile data even while the phone is on Wi-Fi.
-- **Wired only** apps use a network cable, or a USB modem or adapter that Android shows as Ethernet. It is there while one is plugged in, and for apps that have it already.
+- **Wired only** apps use a network cable, or a USB modem or adapter that Android shows as Ethernet. Without one, they wait.
 - **On a computer**, an app can be kept to one of its networks: see [below](#one-network-for-an-app-on-a-computer).
 - **VPN only** apps go through a VPN connection or nowhere, also while you have the VPN off for all others. An app uses its own connection if you gave it one, and otherwise the one that **Connect** would start. That connection then stays on for them, which takes some battery. No rule sends such an app direct, and only the local network is reached without the VPN. While there is one, no app may go around the VPN on its own.
 - The firewall uses Android's VPN for this, so Android asks for that permission and shows the VPN key while the firewall is on. Another VPN app that you start takes over from it.
@@ -144,10 +144,13 @@ The **Firewall** tab has three parts: **Overview** with what it does in numbers 
 While the firewall is on, Android's VPN stays up. To connect, disconnect or switch to another connection doesn't end it, and nothing goes out while a connection is starting: apps that use the VPN have no internet until it is there, or until you turn the VPN off.
 
 #### One network for an app, on a computer
-A computer can be on several networks at once: Wi-Fi, a cable, a USB modem or a phone. With more than one, **Firewall → Overview** lists them under **Apps on one network only**. Pick the apps for each there, or open an app and choose its network.
+A computer can be on several networks at once: Wi-Fi, a cable, a USB modem or a phone. **Firewall → Overview** lists them under **Apps on one network only**. Pick the apps for each there, or open an app and choose its network.
 
 - The app goes around the VPN, over that network only. While it is unplugged or off, the app has no internet. It is never sent another way, and works again when the network is back.
-- **Another gateway** in the same network, such as a second router, can be entered in the app's sheet. That is only possible on Linux. Windows and macOS have one gateway for each network, for all programs, and Android doesn't let apps choose one.
+- **Another gateway** in the same network, such as a second router, can be entered in the app's sheet, under its network. If that gateway can't be used, the app is blocked.
+  - On the Mac and Linux, only that app goes by it.
+  - Windows has one route to each server for all programs. So while the app is connected to a server, other programs that use the same one go by that gateway too, and the names of sites are looked up by the usual one.
+  - Android always sends what apps send to the network's own gateway, also when it comes from Tunely. Only a rooted phone can change that. If the other gateway has a proxy, SSH or a VPN server, add it as a connection and choose that for the app: then it goes out by it.
 - Such apps use IPv4 only. Addresses in the local network are not the firewall's business, so they are reached as always. Without a VPN, the names of sites are still looked up over the main network.
 
 ### Requests of an app
