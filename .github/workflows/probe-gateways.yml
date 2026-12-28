@@ -11,14 +11,15 @@ jobs:
     timeout-minutes: 8
     steps:
       - run: |
+          set +e
           card=$(route -n get default | awk '/interface:/{print $2}'); gw=$(route -n get default | awk '/gateway:/{print $2}')
           ip=$(ipconfig getifaddr $card); mac=$(arp -n $gw | awk '{print $4}'); echo "$card $ip $gw $mac"; ifconfig $card | grep inet
           alt=${gw%.*}.77
           sudo pfctl -sr -sA; sudo pfctl -s info | head -3
           echo "pass out quick on $card route-to ($card $alt) inet proto { tcp udp } all group 21700" | sudo pfctl -a com.apple/tunely -f -
           sudo pfctl -E; sudo pfctl -a com.apple/tunely -vsr
-          as() { sudo perl -e '$( = 21700; $) = "21700 21700"; exec @ARGV' "$@"; }
-          as id; sudo sudo -g '#21700' id
+sudo mkdir /var/run/probe; for p in curl dig tcpdump; do sudo cp $(which $p) /var/run/probe/; done; sudo chgrp 21700 /var/run/probe/*; sudo chmod 2755 /var/run/probe/*
+          as() { local p=$1; shift; sudo /var/run/probe/$p "$@"; }
           site=1.1.1.1
           for m in 02:00:00:00:00:99 $mac; do
             sudo arp -d $alt; sudo arp -s $alt $m; arp -n $alt
@@ -42,17 +43,13 @@ jobs:
           $mac = (Get-NetNeighbor -InterfaceIndex $i -IPAddress $gw).LinkLayerAddress
           "$i $($ip.IPAddress)/$($ip.PrefixLength) $gw $mac"
           $alt = ($gw -replace '\.\d+$', '.177')
-          foreach ($m in '02-00-00-00-00-99', $mac) {
-            Remove-NetNeighbor -InterfaceIndex $i -IPAddress $alt -Confirm:$false -ErrorAction SilentlyContinue
-            New-NetNeighbor -InterfaceIndex $i -IPAddress $alt -LinkLayerAddress $m -State Permanent | Out-Null
-            route add 1.1.1.1 mask 255.255.255.255 $alt metric 1 if $i
-            Find-NetRoute -RemoteIPAddress 1.1.1.1 | Select-Object NextHop, InterfaceIndex -Last 1
-            "--- $m : by the other gateway, bound, and another site"
-            curl.exe -s -m 6 -o NUL -w '%{http_code}\n' http://1.1.1.1/
-            curl.exe -s -m 6 -o NUL -w '%{http_code}\n' --interface $ip.IPAddress http://1.1.1.1/
-            curl.exe -s -m 6 -o NUL -w '%{http_code}\n' http://1.0.0.1/
-            route delete 1.1.1.1
-          }
+          New-NetNeighbor -InterfaceIndex $i -IPAddress $alt -LinkLayerAddress '02-00-00-00-00-99' -State Permanent | Out-Null
+          route add 1.1.1.1 mask 255.255.255.255 $alt metric 1 if $i
+          pktmon start --capture --pkt-size 0 --comp nics -f $env:TEMP\p.etl | Out-Null
+          curl.exe -s -m 6 -o NUL -w '%{http_code}\n' --interface $ip.IPAddress http://1.1.1.1/
+          curl.exe -s -m 6 -o NUL -w '%{http_code}\n' http://1.0.0.1/
+          pktmon stop | Out-Null; pktmon etl2txt $env:TEMP\p.etl -o $env:TEMP\p.txt | Out-Null
+          Select-String -Path $env:TEMP\p.txt -Pattern '> 1\.[01]\.[01]\.1\.80' | Select-Object -First 12 | ForEach-Object { $_.Line }
           exit 0
   android:
     runs-on: ubuntu-latest
