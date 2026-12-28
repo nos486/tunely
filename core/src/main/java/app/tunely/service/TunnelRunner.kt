@@ -15,6 +15,7 @@ import app.tunely.ssh.LocalSocksServer
 import app.tunely.tunnel.VpnConfigException
 import app.tunely.tunnel.vpnLink
 import app.tunely.vpn.DnsResolver
+import app.tunely.vpn.ProxyUse
 import app.tunely.vpn.Socks5Client
 import app.tunely.xray.XrayLinks
 import app.tunely.xray.XrayConfigException
@@ -190,7 +191,7 @@ class TunnelRunner(
                 Kind.XRAY -> XrayLink(profile, proxyPort, viaPort, serverIp) { ms -> TunnelHub.update(key) { it.copy(latencyMs = ms) } }
                 Kind.KEYHAN -> Host.current.keyhan(profile, proxyPort) { dns -> TunnelHub.update(key) { it.copy(dns = dns) } }
                 Kind.OPENVPN, Kind.ANYCONNECT, Kind.L2TP, Kind.SSTP, Kind.WIREGUARD, Kind.IKEV2 -> vpnLink(profile, proxyPort, viaPort, viaSsh, ask = true)
-                Kind.SSH -> TunnelSession(profile, chain, viaPort) { n -> TunnelHub.update(key) { it.copy(hopsOk = n) } }
+                Kind.SSH -> TunnelSession(profile, chain, viaPort, tunnel?.let { ProxyUse.tunnelMeter(it.id) }) { n -> TunnelHub.update(key) { it.copy(hopsOk = n) } }
             }
             current = session
             var kicked = false

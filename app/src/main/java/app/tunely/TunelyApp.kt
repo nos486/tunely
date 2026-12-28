@@ -13,6 +13,7 @@ import app.tunely.data.Store
 import app.tunely.data.Usage
 import app.tunely.service.WatchdogWorker
 import app.tunely.ssh.JschSetup
+import app.tunely.vpn.ProxyUse
 import java.util.concurrent.TimeUnit
 
 class TunelyApp : Application() {
@@ -32,6 +33,7 @@ class TunelyApp : Application() {
         app.tunely.geo.GeoRules.init()
         app.tunely.geo.AdBlock.init()
         Usage.init()
+        ProxyUse.init()
 
         // If the last run went down with a crash (often Keyhan's native library), surface what
         // Android kept about it so it shows on the Logs screen and can be shared.
