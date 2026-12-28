@@ -23,7 +23,23 @@ class ShortcutsTest {
     @Test
     fun oldFilesGetTheUsualButtons() {
         assertEquals(Shortcuts.DEFAULT, Json.decodeFromString(Vault.serializer(), "{}").shortcuts)
-        assertEquals(Shortcuts.MAX, Shortcuts.DEFAULT.size)
+        assertTrue(Shortcuts.DEFAULT.size <= Shortcuts.MAX)
+        // The four of old get the new one, once: whoever takes it out again is left alone.
+        val old = Vault(shortcuts = listOf(Shortcuts.ADS, Shortcuts.SHARE, Shortcuts.TUNNELS, Shortcuts.rule(SiteRules.IRAN)))
+        assertEquals(Shortcuts.DEFAULT, old.withMoreShortcuts().shortcuts)
+        assertEquals(old.shortcuts, old.withMoreShortcuts().copy(shortcuts = old.shortcuts).withMoreShortcuts().shortcuts)
+        assertEquals(listOf(Shortcuts.ADS), Vault(shortcuts = listOf(Shortcuts.ADS)).withMoreShortcuts().shortcuts)
+    }
+
+    @Test
+    fun aPhoneSharesWithItsHotspotUnlessToldNotTo() {
+        assertTrue(Vault().withSharing(ownNetwork = true).shareProxy)
+        // A computer would share with a network that isn't its own.
+        assertEquals(false, Vault().withSharing(ownNetwork = false).shareProxy)
+        val off = Vault().withSharing(ownNetwork = true).flipped(Shortcuts.SHARE)
+        assertEquals(false, off.withSharing(ownNetwork = true).shareProxy)
+        val saved = Json.encodeToString(Vault.serializer(), off)
+        assertEquals(false, Json.decodeFromString(Vault.serializer(), saved).withSharing(ownNetwork = true).shareProxy)
     }
 
     @Test

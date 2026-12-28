@@ -285,7 +285,7 @@ private fun Hero(p: Profile, order: List<ChainEntry>, host: MacHost, actions: Ac
     }
 }
 
-/** The small buttons, as on Android, and a sheet to choose them. */
+/** The small buttons, as on Android. [ShortcutsSheet] is where they are chosen. */
 @Composable
 private fun SmallButtons(host: MacHost, actions: Actions) {
     val vault by Store.vault.collectAsState()
@@ -294,13 +294,11 @@ private fun SmallButtons(host: MacHost, actions: Actions) {
     val ads by AdBlock.status.collectAsState()
     val whole by host.wholeMac.collectAsState()
     val seen by Attention.watched.collectAsState()
-    var editing by remember { mutableStateOf(false) }
     val place = ShortcutPlace(computer = true, wall = if (!vault.on) "Firewall off" else if (wallState(vault, host).problem != null) "Not working" else null, whole = whole)
     ShortcutRow(
         vault, statuses, shared, ads, place, seen, size = 38.dp, tight = true,
-        onTap = { key -> actions.save { flipShortcut(key) } }, onHold = { key -> openShortcut(key, actions) }, onEdit = { editing = true },
+        onTap = { key -> actions.save { flipShortcut(key) } }, onHold = { key -> openShortcut(key, actions) },
     )
-    if (editing) Sheet("Buttons on Home", { editing = false }, { Action("Done", strong = true) { editing = false } }) { ShortcutChoices(vault, statuses, shared, ads, place, actions) }
 }
 
 private fun openShortcut(key: String, actions: Actions) {
@@ -310,6 +308,18 @@ private fun openShortcut(key: String, actions: Actions) {
         Shortcuts.ruleOf(key) != null -> actions.firewall(FirewallPart.RULES)
         key == Shortcuts.ADS -> actions.dns(DnsPart.ADS)
         else -> actions.go(Page.PROXY)
+    }
+}
+
+/** Chooses the small buttons on the home page. */
+@Composable
+internal fun ShortcutsSheet(actions: Actions, onClose: () -> Unit) {
+    val vault by Store.vault.collectAsState()
+    val statuses by TunnelHub.status.collectAsState()
+    val shared by SharedProxy.state.collectAsState()
+    val ads by AdBlock.status.collectAsState()
+    Sheet("Buttons on Home", onClose, { Action("Done", strong = true, onClick = onClose) }) {
+        ShortcutChoices(vault, statuses, shared, ads, ShortcutPlace(computer = true, wall = null), actions)
     }
 }
 
@@ -330,7 +340,7 @@ internal fun ShortcutChoices(vault: Vault, statuses: Map<String, TunnelStatus>, 
             WayIcon(v.icon, if (on) accent else muted)
             Column(Modifier.weight(1f)) {
                 Text(v.title, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Note(aboutShortcut(k, computer = true, Os.DEVICE), lines = 1)
+                Note(aboutShortcut(k, Os.DEVICE), lines = 1)
             }
             if (on) Icon(TnIcons.Check, null, Modifier.size(16.dp), tint = accent)
         }

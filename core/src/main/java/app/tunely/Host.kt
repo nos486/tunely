@@ -59,6 +59,9 @@ interface Host {
     /** This device's own addresses on the networks it may share its proxy with: a phone's hotspot, a computer's local network. The most likely one first. */
     fun sharedAddresses(): List<InterfaceAddress> = emptyList()
 
+    /** [sharedAddresses] are only on networks that this device makes itself, where its owner lets others in. */
+    val sharesOwnNetwork: Boolean get() = false
+
     companion object {
         lateinit var current: Host
     }

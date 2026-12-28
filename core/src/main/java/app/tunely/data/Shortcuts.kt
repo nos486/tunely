@@ -5,7 +5,7 @@ object Shortcuts {
     /** The ad blocker. */
     const val ADS = "ads"
 
-    /** The proxy for other devices, [Vault.shareProxy]. */
+    /** The proxy for other devices, [Vault.shareProxy]. Only on a computer: on a phone that is a part of the proxy, which has a row of its own. */
     const val SHARE = "share"
 
     /** All reverse tunnels together. */
@@ -14,8 +14,8 @@ object Shortcuts {
     private const val RULE = "rule:"
     private const val OWN = "own:"
 
-    /** So many fit in a row, with the button to change them. */
-    const val MAX = 4
+    /** So many fit in a row. */
+    const val MAX = 6
 
     /** The rule for a country or a service, by its key in [SiteRules]. */
     fun rule(key: String) = RULE + key
@@ -26,11 +26,12 @@ object Shortcuts {
     fun ruleOf(shortcut: String): String? = shortcut.takeIf { it.startsWith(RULE) }?.removePrefix(RULE)
     fun ownOf(shortcut: String): String? = shortcut.takeIf { it.startsWith(OWN) }?.removePrefix(OWN)
 
-    val DEFAULT = listOf(ADS, SHARE, TUNNELS, rule(SiteRules.IRAN))
+    internal val OLD_DEFAULT = listOf(ADS, SHARE, TUNNELS, rule(SiteRules.IRAN))
+    val DEFAULT = OLD_DEFAULT + rule(SiteRules.IR_SITES)
 
     /** All that there could be a button for. */
     fun all(v: Vault): List<String> =
-        (DEFAULT + rule(SiteRules.IR_SITES) + v.rules.keys.map(::rule) + v.shortcuts.filter { ruleOf(it) != null } + v.ownRules.map { own(it.id) }).distinct()
+        (DEFAULT + v.rules.keys.map(::rule) + v.shortcuts.filter { ruleOf(it) != null } + v.ownRules.map { own(it.id) }).distinct()
 }
 
 /** Whether what the button [key] is for is on, or null if that is gone. */
@@ -53,7 +54,7 @@ fun Vault.flipped(key: String): Vault {
     val on = shortcutOn(key) ?: return this
     return when (key) {
         Shortcuts.ADS -> copy(ads = ads.copy(on = !on))
-        Shortcuts.SHARE -> copy(shareProxy = !on)
+        Shortcuts.SHARE -> copy(shareProxy = !on, shareChosen = true)
         Shortcuts.TUNNELS -> {
             val all = tunnels.filter { it.reverse }
             // One that the user had off stays off when the others come back: it may open something to the world.

@@ -24,7 +24,7 @@ import java.util.concurrent.ConcurrentHashMap
 
 /**
  * With [Vault.shareProxy], the main proxy also for devices on the phone's hotspot or the computer's local
- * network. They come out at the VPN's connection, and get nothing while there is none. It listens only at the
+ * network. They come out at the VPN's connection, and find nothing while none runs. It listens only at the
  * addresses that [Host.sharedAddresses] gives, never at all of them.
  */
 object SharedProxy {
@@ -48,7 +48,7 @@ object SharedProxy {
     /** Keeps it as it should be, until it is cancelled. */
     suspend fun watch(): Unit = watching.withLock {
         try {
-            Store.vault.map { v -> v.proxyPorts.takeIf { v.shareProxy } }.distinctUntilChanged().collectLatest { ports ->
+            Store.vault.map { v -> v.proxyPorts.takeIf { v.shareProxy && v.chain.isNotEmpty() } }.distinctUntilChanged().collectLatest { ports ->
                 if (ports == null) return@collectLatest close()
                 while (true) {
                     // A hotspot comes and goes without a word to other programs.

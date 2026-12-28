@@ -34,9 +34,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -65,6 +62,7 @@ import app.tunely.data.Vault
 import app.tunely.geo.AdBlock
 import app.tunely.service.IpChecks
 import app.tunely.service.Phase
+import app.tunely.service.TunnelHub
 import app.tunely.service.TunnelStatus
 import app.tunely.vpn.AppRouter
 import app.tunely.vpn.SharedProxy
@@ -123,8 +121,10 @@ fun HomeHeader(
             if (vault.chain.size > 1) Way(vault, statuses)
         }
         Line()
-        Buttons(vault, statuses, broken, onShortcut)
-        Line()
+        if (vault.shortcuts.any { it != Shortcuts.SHARE }) {
+            Buttons(vault, statuses, broken, onShortcut)
+            Line()
+        }
         if (p != null) HeaderRow({ Badge(p, vault.exitIps[p.id], 28.dp) }, p.displayName, p.address, 0f, "Choose another", onChoose)
         else HeaderRow({ Icon(TnIcons.Servers, null, Modifier.size(20.dp), tint = cs.primary) }, "Add your first connection", "A V2Ray link, an OpenVPN or WireGuard file, or a server to sign in to", -90f, "Go to VPN", onAdd)
         Line()
@@ -132,24 +132,32 @@ fun HomeHeader(
         val mood = tunnelsMood(vault, statuses)
         HeaderRow(
             { Icon(TnIcons.Proxy, null, Modifier.size(20.dp), tint = portColor(if (mood == PortMood.OFF && shared.devices > 0) PortMood.UP else mood)) }, "Proxy",
-            proxyLine(vault, statuses, shared, "hotspot").ifEmpty { "Reverse tunnels, ports, and the hotspot" }, -90f, "Open the proxy page", onProxy,
+            proxyLine(vault, statuses, shared, "hotspot").ifEmpty { "For apps, the hotspot, and reverse tunnels" }, -90f, "Open the proxy page", onProxy,
         )
     }
 }
 
-/** The small buttons, and the page to choose them. */
+/** The small buttons. [ShortcutsSheet] is where they are chosen. */
 @Composable
 private fun Buttons(vault: Vault, statuses: Map<String, TunnelStatus>, broken: Boolean, onOpen: (String) -> Unit) {
     val shared by SharedProxy.state.collectAsState()
     val ads by AdBlock.status.collectAsState()
     val seen by Attention.watched.collectAsState()
-    var editing by remember { mutableStateOf(false) }
     val place = ShortcutPlace(computer = false, wall = if (!vault.on) "Firewall off" else if (broken) "Not working" else null)
     ShortcutRow(
-        vault, statuses, shared, ads, place, seen, onTap = ::flipShortcut, onHold = onOpen, onEdit = { editing = true },
+        vault, statuses, shared, ads, place, seen, onTap = ::flipShortcut, onHold = onOpen,
         modifier = Modifier.padding(horizontal = 6.dp, vertical = 5.dp),
     )
-    if (editing) MenuSheet("Buttons on Home", { editing = false }) {
+}
+
+/** Chooses the small buttons on the home page. */
+@Composable
+internal fun ShortcutsSheet(vault: Vault, onDismiss: () -> Unit) {
+    val statuses by TunnelHub.status.collectAsState()
+    val shared by SharedProxy.state.collectAsState()
+    val ads by AdBlock.status.collectAsState()
+    val place = ShortcutPlace(computer = false, wall = null)
+    MenuSheet("Buttons on Home", onDismiss) {
         Muted("Choose up to ${Shortcuts.MAX}. On Home, hold a button to open its settings.", Modifier.padding(start = 2.dp))
         val all = Shortcuts.all(vault).mapNotNull { k -> shortcutView(k, vault, statuses, shared, ads, place)?.let { k to it } }
         val chosen = vault.shortcuts.filter { k -> all.any { it.first == k } }
@@ -158,7 +166,7 @@ private fun Buttons(vault: Vault, statuses: Map<String, TunnelStatus>, broken: B
                 val on = k in chosen
                 val free = on || chosen.size < Shortcuts.MAX
                 ListRow(
-                    v.title, aboutShortcut(k, computer = false, "phone"),
+                    v.title, aboutShortcut(k, "phone"),
                     Modifier.toggleable(on, enabled = free, role = Role.Switch) { Store.setShortcuts(if (it) chosen + k else chosen - k) }.alpha(if (free) 1f else 0.4f).padding(horizontal = 14.dp, vertical = 9.dp),
                     leading = { Icon(v.icon, null, Modifier.size(20.dp), tint = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant) },
                     trailing = { CheckMark(on) },

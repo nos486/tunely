@@ -346,8 +346,12 @@ data class Vault(
     val tunnels: List<PortTunnel> = emptyList(),
     /** Devices on this one's hotspot, or on a computer's local network, may use [proxyPorts]; see [app.tunely.vpn.SharedProxy]. */
     val shareProxy: Boolean = false,
+    /** The user chose [shareProxy]. Until then it is as [withSharing] has it. */
+    val shareChosen: Boolean = false,
     /** The small buttons on the home page, by what [Shortcuts] calls them. */
     val shortcuts: List<String> = Shortcuts.DEFAULT,
+    /** False in a file from when a row had four of them; see [withMoreShortcuts]. */
+    val moreShortcuts: Boolean = false,
     /** Rules that were turned off → where their sites went, for when they come back. */
     val lastRules: Map<String, String> = emptyMap(),
     /** The reverse tunnels that were on when all were turned off together. */
@@ -467,6 +471,13 @@ data class Vault(
         fun Map<String, String>.split() = this[SiteRules.IRAN]?.let { mapOf(SiteRules.IR_SITES to it) + this } ?: this
         return copy(irSitesApart = true, siteRules = rules.split(), savedRoutes = savedRoutes.map { it.copy(siteRules = it.siteRules.split()) })
     }
+
+    /** On a network of the device's own ([app.tunely.Host.sharesOwnNetwork]) the proxy is shared, unless the user chose otherwise. */
+    fun withSharing(ownNetwork: Boolean): Vault = if (shareChosen || !ownNetwork) this else copy(shareProxy = true)
+
+    /** Whoever never changed the small buttons gets the ones that there are now. */
+    fun withMoreShortcuts(): Vault =
+        if (moreShortcuts) this else copy(moreShortcuts = true, shortcuts = if (shortcuts == Shortcuts.OLD_DEFAULT) Shortcuts.DEFAULT else shortcuts)
 
     /** Those of the [iranian] apps to suggest sending direct: nothing is chosen for them, and the user wasn't asked yet. */
     fun directToSuggest(iranian: Set<String>): Set<String> =

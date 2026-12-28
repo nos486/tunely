@@ -61,6 +61,7 @@ fun SettingsScreen(onBack: () -> Unit, onKeyhan: () -> Unit) {
     val notifOk = remember(tick) { SystemChecks.notificationsAllowed(ctx) }
     val batteryOk = remember(tick) { SystemChecks.ignoringBattery(ctx) }
     var helpOpen by remember { mutableStateOf(false) }
+    var choosingButtons by remember { mutableStateOf(false) }
     var advancedOpen by remember { mutableStateOf(false) }
     /** Whoever comes here for the new version sees it at once. It doesn't move while the page is open. */
     val updateFirst = remember { Updater.supported && UpdateController.state.value.newer != null }
@@ -144,6 +145,10 @@ fun SettingsScreen(onBack: () -> Unit, onKeyhan: () -> Unit) {
                 GhostButton(onClick = { SystemChecks.openHelpSite(ctx) }) { Text("Phone-specific tips (dontkillmyapp.com)") }
             }
 
+            SectionCard("Home") {
+                ActionRow("Buttons on Home", "Which small buttons are under the firewall and the VPN", "Choose") { choosingButtons = true }
+            }
+
             SectionCard("Theme") {
                 Segmented(listOf("System", "Light", "Dark"), theme, { Store.setTheme(it) })
             }
@@ -178,6 +183,10 @@ fun SettingsScreen(onBack: () -> Unit, onKeyhan: () -> Unit) {
             }
             Spacer(Modifier.height(24.dp))
         }
+    }
+    if (choosingButtons) {
+        val vault by Store.vault.collectAsState()
+        ShortcutsSheet(vault) { choosingButtons = false }
     }
 }
 

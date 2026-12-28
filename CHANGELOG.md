@@ -6,6 +6,13 @@ Each change adds its lines under "## Next". To release, rename "## Next" to the 
 Without a section for its version, a release stops before it builds anything.
 -->
 
+## Next
+
+### Better
+- **Android: the proxy and the hotspot are one thing now.** Home has one row for both, and says how they are doing. On the Proxy page, the switch and the address for the hotspot are right under the main proxy.
+- **Android: devices on your hotspot can use the VPN's proxy from the start.** It is open to the phone's own hotspot only, never to the Wi-Fi that the phone is on. If you had turned this off in an older version, turn it off once more, on the Proxy page. After that it stays off.
+- **More room for the small buttons on Home**: up to six, and `.ir` sites is a new one. Edit no longer takes a place among them. Choose them in Settings, under Buttons on Home.
+
 ## 0.42.0
 
 ### New
