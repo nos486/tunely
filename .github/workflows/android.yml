@@ -1,8 +1,9 @@
 name: Android CI
 
 # Makes the releases, for Android, Windows, Linux and the Mac. Each system is built and tested, with the VPN
-# tried for real on computers (desktop.yml and mac.yml). Only when all of them are good is anything published.
-# If GitHub has no Mac free, mac-retry.yml queues that part again, and the release waits for it.
+# tried for real on computers (desktop.yml and mac.yml), and is published as soon as it is good (publish.yml).
+# If GitHub has no Mac free, mac-retry.yml queues that part again, and it is added to the release later.
+# To run a version again adds only what its release doesn't have yet.
 # All are built only for versions, so pushes to main cost nothing. Two ways to make one:
 #  - push a tag like v1.2.3, or create a release with that tag on GitHub
 #  - Actions > Android CI > Run workflow, and type the version (1.2.3); the tag is made for you
@@ -161,82 +162,35 @@ jobs:
     with:
       version: ${{ needs.build.outputs.version }}
 
-  # Waits for all of them. One that fails leaves the last release as it is.
-  publish:
-    needs: [build, mac, desktop]
+  # Each system is published when it is ready. Android makes the release, and the others add their files to it.
+  # One that fails or still waits for a machine keeps its last version behind the fixed links.
+  publish-android:
+    needs: build
     if: needs.build.outputs.version != ''
-    runs-on: ubuntu-latest
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
-      VERSION: ${{ needs.build.outputs.version }}
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: tunely-{android,mac,windows,linux}-${{ needs.build.outputs.version }}
-          merge-multiple: true
-          path: out
-      - name: Publish release
-        run: |
-          tag="v$VERSION"
-          # What changed is in CHANGELOG.md.
-          .github/scripts/release-notes.sh "$VERSION" > "$RUNNER_TEMP/notes.md"
-          printf '\n---\nWhich file is for you, and how to install it: [README](https://github.com/%s#readme)\n' \
-            "$GITHUB_REPOSITORY" >> "$RUNNER_TEMP/notes.md"
+    uses: ./.github/workflows/publish.yml
+    with:
+      version: ${{ needs.build.outputs.version }}
+      systems: android
 
-          cd out
-          mkdir fixed
-          cp "tunely-$tag.apk" fixed/tunely-debug.apk
-          for app in mac.dmg:mac windows-x64.msi:windows linux-x64.deb:linux-deb linux-x64.tar.gz:linux; do
-            file="tunely-$tag-${app%%:*}"
-            # The installed app reads this to know whether a newer version is out, and checks its download with it.
-            printf '{"version":"%s","sha256":"%s","size":%s}\n' \
-              "$VERSION" "$(sha256sum "$file" | cut -d ' ' -f 1)" "$(stat -c %s "$file")" > "${app##*:}.json"
-            cat "${app##*:}.json"
-            cp "$file" "fixed/tunely-${app%%:*}"
-          done
-          cp ./*.json fixed/
+  # If only one of the two is good, that one is published.
+  publish-desktop:
+    needs: [build, publish-android, desktop]
+    if: ${{ !cancelled() && needs.publish-android.result == 'success' }}
+    uses: ./.github/workflows/publish.yml
+    with:
+      version: ${{ needs.build.outputs.version }}
+      systems: windows linux
 
-          # The versioned release. It may already exist if it was made on GitHub.
-          if gh release view "$tag" >/dev/null 2>&1; then
-            gh release upload "$tag" "tunely-$tag"* ./*.json --clobber
-            if [ -z "$(gh release view "$tag" --json body --jq .body)" ]; then
-              gh release edit "$tag" --notes-file "$RUNNER_TEMP/notes.md"
-            fi
-          else
-            gh release create "$tag" "tunely-$tag"* ./*.json \
-              --target "$GITHUB_SHA" --title "Tunely $tag" --notes-file "$RUNNER_TEMP/notes.md" --latest
-          fi
-
-          # The fixed "debug" release: its links never change and the apps check it for updates.
-          # A newer version may have been released while this one waited for a Mac. Then they stay with it.
-          newest=$(gh release download debug --pattern version.json --output - | jq -re .versionCode) || newest=0
-          if [ "$newest" -gt "$(jq -re .versionCode version.json)" ]; then
-            echo "::notice::A newer version is out already, so the fixed links stay with it"
-            exit 0
-          fi
-          gh release delete debug --yes --cleanup-tag || true
-          gh release create debug fixed/* \
-            --target "$GITHUB_SHA" \
-            --prerelease \
-            --latest=false \
-            --title "Latest build ($tag)" \
-            --notes "Same files as [$tag](https://github.com/${GITHUB_REPOSITORY}/releases/tag/$tag). These links always point to the newest version.
-
-          **Android:** download **tunely-debug.apk** below and open it on your phone (allow installing from unknown sources).
-
-          **Mac with Apple silicon, macOS 13 or newer:** download **tunely-mac.dmg**, drag Tunely to Applications, and run this once in Terminal: \`xattr -cr /Applications/Tunely.app\`
-
-          **Windows 10 or 11, 64-bit (x64):** download **tunely-windows-x64.msi** and open it. Windows may warn that it doesn't know the publisher: choose **More info**, then **Run anyway**.
-
-          **Linux, 64-bit (x64):** on Debian, Ubuntu and Mint, download **tunely-linux-x64.deb** and install it with \`sudo apt install ./tunely-linux-x64.deb\`. On others, unpack **tunely-linux-x64.tar.gz** and open \`tunely/bin/tunely\`.
-
-          Installed copies update themselves from Settings > Updates."
+  publish-mac:
+    needs: [build, publish-android, mac]
+    uses: ./.github/workflows/publish.yml
+    with:
+      version: ${{ needs.build.outputs.version }}
+      systems: mac
 
   # Only the last few releases stay on the page.
   clean:
-    needs: publish
+    needs: publish-android
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5

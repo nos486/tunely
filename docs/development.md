@@ -51,9 +51,10 @@ Merging into `main` builds nothing. A release is made by hand, when enough has c
 1. In [`CHANGELOG.md`](../CHANGELOG.md), rename `## Next` to the version, like `## 0.41.0`, and get that into `main`. This is the text of the release, and without it nothing is built.
 2. Open **Actions → Android CI → Run workflow**, type the version and run it. The tag is created for you. To push a tag does the same: `git tag v0.41.0 && git push origin v0.41.0`.
 
-- All systems are built and tested first, with the VPN tried for real on Windows, Linux and the Mac. Only when all of that is good, everything is published at once. If a part fails, nothing is, and the last release stays as it is.
-- If GitHub has no Mac free, that part is queued again by itself for about two hours, and the release waits for it. After that, open the run and choose **Re-run failed jobs**.
-- The same files go to the **debug** release, whose links never change. The README links there, and the apps look there for updates, so it must stay.
+- Each system is built and tested, with the VPN tried for real on Windows, Linux and the Mac, and published as soon as it is good. Android comes first and makes the release; the others add their files to it. Until then, the release says which are still to come.
+- A system that fails or still waits keeps its last version behind the fixed links, so the README and the updates in the app never lead to a file that isn't there. To run the version again adds only what is missing.
+- If GitHub has no Mac free, that part is queued again by itself for about two hours, and the others don't wait for it. After that, open the run and choose **Re-run failed jobs**.
+- The same files go to the **debug** release, whose links never change, each system on its own. The README links there, and the apps look there for updates, so it must stay.
 - Only the last 5 versions stay on the releases page. Each release deletes the older ones, with `.github/scripts/clean-releases.sh`. Their tags stay.
 - Tags must look like `vMAJOR.MINOR.PATCH`; the apps treat a higher number as newer.
 
