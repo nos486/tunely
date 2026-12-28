@@ -77,6 +77,8 @@ class DnsFront(
     private val dnsHere: Boolean = false,
     /** Whether apps are told IPv6 addresses. */
     private val ipv6: () -> Boolean = { Net.ipv6 },
+    /** Finds an address of a site through the proxy on a port, for rules about addresses and for filters. */
+    private val lookup: (name: String, port: Int) -> String? = { name, port -> DnsResolver.lookupThrough(name, port).first },
     /** Picks the proxy for the client on a given port when apps have connections of their own; 0 refuses it, unless a rule sends it elsewhere, and [BLOCKED] always. See also [CHOSEN], [ONLY_DNS] and [BY_TARGET]. */
     private val route: ((clientPort: Int) -> Route)? = null,
 ) {
@@ -121,6 +123,8 @@ class DnsFront(
         private const val LOOKUP_MS = 3_000L
         private const val HELLO_MS = 500
         private const val MAX_FOUND = 5_000
+        /** As many are asked for at once to find out whose address it is. */
+        private const val MAX_SITES = 16
         private const val DNS_THREADS = 64
         private const val DNS_WAITING = 512
         /** With its header. The VPN's interface carries smaller ones, and there may be thousands of these buffers. */
@@ -276,31 +280,48 @@ class DnsFront(
      * Null when there is no answer in time, and then only rules for names hold.
      */
     private fun addressOf(name: String, up: Int, keyhan: TunnelStatus?): String? {
-        if (up == 0) return null
+        val f = if (up == 0) null else lookingUp(name, up, keyhan)
+        return f?.let { answerOf(it, name, up, LOOKUP_MS) }
+    }
+
+    /** The question for [addressOf], asked now or before. Null when too many wait already. */
+    private fun lookingUp(name: String, up: Int, keyhan: TunnelStatus?): Found? {
         val now = System.currentTimeMillis()
         if (found.size > MAX_FOUND) found.values.removeIf { it.until < now }
-        val f = try {
+        return try {
             found.compute(name to up) { _, old ->
                 old?.takeIf { it.until > now } ?: Found(
                     dnsPool.submit(Callable {
-                        if (keyhan == null) DnsResolver.lookupThrough(name, up).first
+                        if (keyhan == null) lookup(name, up)
                         else keyhan.dns.firstNotNullOfOrNull { DnsResolver.lookupAt("tcp://$it", name, up) }
                     }),
                     now + FOUND_MS,
                 )
             }!!
         } catch (_: RejectedExecutionException) {
-            return null
+            null
         }
-        return try {
-            f.answer.get(LOOKUP_MS, TimeUnit.MILLISECONDS)?.takeIf { ':' !in it }
+    }
+
+    private fun answerOf(f: Found, name: String, up: Int, waitMs: Long): String? =
+        try {
+            f.answer.get(waitMs, TimeUnit.MILLISECONDS)?.takeIf { ':' !in it }
         } catch (_: TimeoutException) {
             null
         } catch (_: ExecutionException) {
             // Not kept for long: the connection may just have been starting.
-            found.replace(name to up, f, Found(f.answer, minOf(f.until, now + FAILED_MS)))
+            found.replace(name to up, f, Found(f.answer, minOf(f.until, System.currentTimeMillis() + FAILED_MS)))
             null
         }
+
+    /**
+     * Which site with a filter for [port] is at [address], when no name was looked up here for it: the app
+     * remembers it from before, or asked a DNS server of its own. SSH and the like never say the name.
+     */
+    private fun siteAt(address: String, port: Int, filters: Filters): String? {
+        val end = System.currentTimeMillis() + LOOKUP_MS
+        return filters.sitesAt(port, tcp = true).take(MAX_SITES).mapNotNull { s -> lookingUp(s, upstreamPort, null)?.let { s to it } }
+            .firstOrNull { (s, f) -> answerOf(f, s, upstreamPort, (end - System.currentTimeMillis()).coerceAtLeast(0)) == address }?.first
     }
 
     /** [req] to the IPv4 address [to] instead, such as Keyhan's own DNS server for the VPN's stand-in one. */
@@ -487,11 +508,18 @@ class DnsFront(
         val filters = Filters.of(pkg)
         val literal = Socks5Client.isIpLiteral(req.host)
         val ip = req.host.takeIf { literal }
-        val name = if (literal) Requests.nameAt(req.host) else req.host
+        val names = if (literal) Requests.namesAt(req.host) else listOf(req.host)
+        var name = names.firstOrNull()
         // Its first message tells the name better than an address does, which many sites may share.
         val waits = literal && req.port == tlsPort && filters?.needsName(ip, req.port, true) == true
         val looksUp = !literal && filters?.needsAddress(name, req.port, true) == true
-        var filter = if (waits) null else filters?.find(name, ip, req.port)
+        var filter = if (waits || filters == null) null else if (!literal) filters.find(name, ip, req.port) else {
+            val site = if (names.isEmpty() && keyhan == null && upstreamPort != 0 && app != AppRoutes.BLOCK && req.port != tlsPort) siteAt(req.host, req.port, filters) else null
+            val (found, by) = filters.findAt(req.host, listOfNotNull(site) + names, req.port, true)
+            if (by != name) by?.let { live?.named(it) }
+            name = by
+            found
+        }
         if (!looksUp && filter?.target == AppRoutes.BLOCK) {
             live?.refuse(Requests.Why.DENIED)
             return refuse(client, out)
@@ -553,7 +581,7 @@ class DnsFront(
         Socks5.replySuccess(out)
         val first = TlsHello.read(client, HELLO_MS)
         val name = TlsHello.serverName(first)
-        val filter = chosen ?: filters?.find(name ?: Requests.nameAt(req.host), req.host, req.port)
+        val filter = chosen ?: if (name != null) filters?.find(name, req.host, req.port) else filters?.findAt(req.host, Requests.namesAt(req.host), req.port, true)?.first
         if (filter?.target == AppRoutes.BLOCK) {
             live?.sent(first, first.size)
             live?.refuse(Requests.Why.DENIED)
@@ -840,7 +868,7 @@ class DnsFront(
             var address: String? = null
 
             fun look() {
-                filter = filters?.find(live.name, live.ip, live.port, tcp = false)
+                filter = live.filter(filters)
             }
         }
 

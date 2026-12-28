@@ -143,10 +143,13 @@ private fun FilterEditor(who: String, saved: Filter?, place: String, onDone: () 
     /** Null while an app is still to be picked. */
     var whose by remember { mutableStateOf<String?>(who) }
     var app by remember { mutableStateOf(who.takeIf { it != AppRoutes.EVERY }) }
-    var text by remember { mutableStateOf(saved?.copy(protocol = Protocol.ANY)?.let { if (it.site.isEmpty()) if (it.port > 0) ":${it.port}" else "*" else it.label } ?: place) }
+    val first = remember { saved ?: Filter.parse(place) }
+    var text by remember { mutableStateOf(first?.let { it.site.ifEmpty { if (it.portText.isEmpty()) "*" else "" } } ?: place) }
+    var ports by remember { mutableStateOf(first?.portText.orEmpty()) }
     var protocol by remember { mutableStateOf(saved?.protocol ?: Protocol.ANY) }
     var target by remember { mutableStateOf(saved?.target ?: AppRoutes.BLOCK) }
-    val typed = Filter.parse(text)?.copy(protocol = protocol, target = target)
+    val problem = Filter.problemOf(text, ports)
+    val typed = Filter.parse(text, ports)?.copy(protocol = protocol, target = target)
 
     fun save() {
         val to = whose ?: return
@@ -163,9 +166,18 @@ private fun FilterEditor(who: String, saved: Filter?, place: String, onDone: () 
         Text(if (saved == null) "New filter" else "Change the filter", fontWeight = FontWeight.SemiBold, fontSize = Ds.textTitle)
         Field(
             value = text, onValueChange = { text = it }, modifier = Modifier.fillMaxWidth(), singleLine = true,
-            label = { Text("Site, address or port") }, placeholder = { Text("example.com, 1.2.3.4 or :25") },
-            supportingText = { Text(if (text.isNotBlank() && typed == null) "Not a site, an address or a port" else "Also a range like 1.2.3.0/24, a port with it like example.com:443, or * for everything") },
+            label = { Text("Site or address") }, placeholder = { Text("example.com or 1.2.3.4") },
+            supportingText = { Text("With all sites under it. Also a range like 1.2.3.0/24, or * for everywhere") },
         )
+        Field(
+            value = ports, onValueChange = { ports = it }, modifier = Modifier.fillMaxWidth(), singleLine = true,
+            label = { Text("Ports (optional)") }, placeholder = { Text("Every port") },
+            supportingText = { Text(problem ?: "Such as 22, or 80, 443, or 8000-8100. All other ports go by your other rules") },
+        )
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Pill("Every port", ports.isBlank()) { ports = "" }
+            Filter.KNOWN_PORTS.forEach { (name, p) -> Pill("$name ${p.replace(",", ", ")}", typed?.portText == p) { ports = p } }
+        }
         Segmented(listOf("TCP and UDP", "Only TCP", "Only UDP"), protocol.ordinal, { protocol = Protocol.entries[it] })
 
         Caption("What happens to it", Modifier.padding(start = 2.dp, top = 6.dp))

@@ -89,6 +89,7 @@ object Requests {
     const val KEEP_DAYS = 30
     private const val SAVE_MS = 10 * 60_000L
     private const val NAMES = 5_000
+    private const val NAMES_EACH = 8
     private const val NAME_MS = 60 * 60_000L
     private const val MAX_SAYS = 300
     private val HTTP = Regex("(GET|POST|PUT|HEAD|DELETE|OPTIONS|PATCH|CONNECT) (\\S+) HTTP/1\\.[01]")
@@ -114,6 +115,8 @@ object Requests {
             private set
         @Volatile var ip: String? = host.takeIf(Socks5Client::isIpLiteral)
             private set
+        /** Its [name] is only what was last found at the address. */
+        @Volatile private var guessed = ip != null
         private val up = AtomicLong()
         private val down = AtomicLong()
         @Volatile private var state = State.OPEN
@@ -131,6 +134,7 @@ object Requests {
 
         /** The site's name turned out to be [name]. */
         fun named(name: String) {
+            guessed = false
             this.name = name
         }
 
@@ -184,7 +188,13 @@ object Requests {
             dump?.end(this, to != State.DONE)
         }
 
-        internal fun filter(): Filter? = Filters.of(app)?.find(name, ip, port, tcp)
+        internal fun filter(by: Filters? = Filters.of(app)): Filter? {
+            val at = ip
+            if (by == null || !guessed || at == null) return by?.find(name, ip, port, tcp)
+            val (filter, site) = by.findAt(at, namesAt(at), port, tcp)
+            if (site != null) name = site
+            return filter
+        }
 
         internal val open: Boolean get() = state == State.OPEN
 
@@ -239,20 +249,29 @@ object Requests {
 
     // ---- Names ----
 
-    private val names = ConcurrentHashMap<String, Pair<String, Long>>()
+    /** By address: the sites that were found there and until when that holds, the newest first. */
+    private val names = ConcurrentHashMap<String, List<Pair<String, Long>>>()
 
     /** Notes which site the addresses in a DNS [answer] belong to, for connections that only say the address. */
     fun learn(query: ByteArray, answer: ByteArray) {
         if (!Store.vault.value.looks) return
         val name = DnsWire.questionName(query)?.takeIf { it.isNotEmpty() } ?: return
         val now = System.currentTimeMillis()
-        if (names.size > NAMES) names.values.removeIf { it.second < now }
+        if (names.size > NAMES) names.values.removeIf { it.first().second < now }
         if (names.size > NAMES) names.clear()
-        DnsWire.addresses(answer).forEach { names[it] = name to now + NAME_MS }
+        DnsWire.addresses(answer).forEach { a ->
+            names.compute(a) { _, old -> (listOf(name to now + NAME_MS) + old.orEmpty().filter { it.first != name && it.second > now }).take(NAMES_EACH) }
+        }
     }
 
     /** The site that was last found at [address], if any. */
-    fun nameAt(address: String): String? = names[address]?.takeIf { it.second > System.currentTimeMillis() }?.first
+    fun nameAt(address: String): String? = namesAt(address).firstOrNull()
+
+    /** The sites that were found at [address] of late, the newest first. */
+    fun namesAt(address: String): List<String> {
+        val now = System.currentTimeMillis()
+        return names[address].orEmpty().filter { it.second > now }.map { it.first }
+    }
 
     // ---- Counts ----
 

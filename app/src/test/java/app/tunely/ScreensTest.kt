@@ -1236,6 +1236,24 @@ class ScreensTest {
         shoot("rules-filters")
     }
 
+    @Test fun sendsOnePortOfASiteItsOwnWay() {
+        fill()
+        Store.putFilter(AppRoutes.EVERY, Filter("git.example.com", 22, target = SiteRules.VPN))
+        open()
+        firewall("Rules")
+        await("git.example.com:22")
+        scrollTo("Add a rule")
+        tap("Add a rule")
+        tap("One site, by port or by app")
+        compose.onNode(hasText("Site or address") and hasSetTextAction()).performSemanticsAction(SemanticsActions.SetText) { it(AnnotatedString("git.example.com")) }
+        settle()
+        tap("Web 80, 443", sheet = true)
+        tap("Direct", sheet = true)
+        shoot("filter-ports")
+        tap("Save", sheet = true)
+        assertEquals(Filter("git.example.com", ports = "80,443", target = AppRoutes.DIRECT), Store.vault.value.appRoutes.filters[AppRoutes.EVERY]!!.last())
+    }
+
     @Test fun choosesAnotherConnectionWhileOff() {
         fill()
         open()
