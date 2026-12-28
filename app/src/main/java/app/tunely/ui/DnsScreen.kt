@@ -168,6 +168,7 @@ internal fun DnsTest(settings: DnsSettings, ready: Boolean) {
  */
 @Composable
 fun ConnectionDnsSection(own: Boolean, onOwnChange: (Boolean) -> Unit, draft: DnsDraft, onOpenGlobal: () -> Unit) {
+    if (simpleNow) return
     SectionCard("DNS") {
         SwitchRow(
             "Own DNS settings",

@@ -16,7 +16,9 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import app.tunely.Host
 import app.tunely.data.AdSettings
+import app.tunely.data.AppMode
 import app.tunely.data.AppRoutes
+import app.tunely.data.ChainEntry
 import app.tunely.data.DnsSettings
 import app.tunely.data.ExitIp
 import app.tunely.data.Exit
@@ -51,6 +53,7 @@ import app.tunely.mac.ui.FilterForm
 import app.tunely.mac.ui.FirewallPart
 import app.tunely.mac.ui.KeyhanEditor
 import app.tunely.mac.ui.Look
+import app.tunely.mac.ui.ModeQuestion
 import app.tunely.mac.ui.NewProfile
 import app.tunely.mac.ui.Option
 import app.tunely.mac.ui.OtherVpnBanner
@@ -100,7 +103,7 @@ class ScreensTest {
             meter = AppMeter(emptyList(), { ProcessBuilder("sleep", "100").start() }), vpn = FakeHelper(dir).vpn)
         host.setWholeMac(false)
         Host.current = host
-        Store.init()
+        freshStore()
         GeoRules.init()
         val day = LocalDate.now().toEpochDay()
         val apps = listOf(Here.CHROME to 900, Here.TELEGRAM to 420, AppMeter.SYSTEM to 60, Here.SLACK to 35, Here.GIT to 4)
@@ -354,6 +357,34 @@ class ScreensTest {
         assertEquals(WallState(), host.wall.value)
         draw(File(out, "home-empty.png")) { App(host, tunnels) }
         draw(File(out, "firewall-off.png")) { App(host, tunnels, first = Page.FIREWALL) }
+        // Simple, from its first question on.
+        for (theme in 1..2) {
+            Store.setTheme(theme)
+            draw(File(out, "mode-question-$theme.png")) { Look(theme) { ModeQuestion {} } }
+        }
+        Store.setMode(AppMode.SIMPLE)
+        draw(File(out, "simple-empty.png")) { App(host, tunnels) }
+        list.take(3).forEach(Store::upsert)
+        Store.putExitIp(list[1], ExitIp("198.51.100.24", "DE", System.currentTimeMillis()))
+        Store.setPlan(listOf(ChainEntry(list[1].id, vpn = true)))
+        assertEquals(false, Store.vault.value.on)
+        draw(File(out, "simple-off.png")) { App(host, tunnels) }
+        // One connection is all it takes: the firewall comes with it.
+        Store.runPlan(listOf(ChainEntry(list[1].id, vpn = true)))
+        assertEquals(true, Store.vault.value.on)
+        TunnelHub.update(list[1].id) { it.copy(phase = Phase.CONNECTED, since = System.currentTimeMillis() - 750_000, proxyPort = 52012) }
+        host.follow(list[1], 52012)
+        host.syncWall()
+        for (theme in 1..2) {
+            Store.setTheme(theme)
+            draw(File(out, "simple-$theme.png")) { App(host, tunnels) }
+        }
+        draw(File(out, "simple-vpn.png")) { App(host, tunnels, first = Page.VPN) }
+        draw(File(out, "simple-edit.png")) { App(host, tunnels, over = Over.Edit(list[0])) }
+        draw(File(out, "simple-settings.png")) { App(host, tunnels, first = Page.SETTINGS) }
+        list.forEach { Store.removeFrom(it.id) }
+        host.follow(null, 0)
+        host.syncWall()
         host.close()
     }
 

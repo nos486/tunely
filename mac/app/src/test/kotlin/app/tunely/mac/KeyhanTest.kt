@@ -53,7 +53,7 @@ class KeyhanTest {
 
     @Test fun signsInAsksAndRemembers() {
         Host.current = MacHost(dir, File(dir, "none/xray"), { ByteArray(32) })
-        Store.init()
+        freshStore()
         Store.setKeyhanOn(true)
         Store.upsert(profile)
         val k = link(

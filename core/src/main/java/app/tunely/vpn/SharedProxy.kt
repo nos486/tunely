@@ -48,7 +48,7 @@ object SharedProxy {
     /** Keeps it as it should be, until it is cancelled. */
     suspend fun watch(): Unit = watching.withLock {
         try {
-            Store.vault.map { v -> v.proxyPorts.takeIf { v.shareProxy && v.chain.isNotEmpty() } }.distinctUntilChanged().collectLatest { ports ->
+            Store.vault.map { v -> v.proxyPorts.takeIf { v.shares } }.distinctUntilChanged().collectLatest { ports ->
                 if (ports == null) return@collectLatest close()
                 while (true) {
                     // A hotspot comes and goes without a word to other programs.

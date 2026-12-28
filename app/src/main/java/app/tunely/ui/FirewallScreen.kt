@@ -41,6 +41,7 @@ import app.tunely.data.OnNewApp
 import app.tunely.data.SiteRules
 import app.tunely.data.Store
 import app.tunely.data.Vault
+import app.tunely.data.simple
 import app.tunely.vpn.VpnBridge
 import java.util.Locale
 import kotlinx.coroutines.delay
@@ -58,6 +59,7 @@ internal fun firewallProblem(vault: Vault): String? {
         late = missing
     }
     return if (!missing || !late) null
+    else if (vault.simple) (if (vpn.takenAway) "Another VPN app is on, and Android allows only one at a time." else "Android has to allow the VPN first. Until then, nothing goes through it.")
     else if (vpn.takenAway) "The firewall is not working: another VPN app is on, and Android allows only one at a time."
     else "The firewall is not working yet. Android has to allow it: it asks as if for a VPN."
 }

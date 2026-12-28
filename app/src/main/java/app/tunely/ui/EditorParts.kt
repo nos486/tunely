@@ -23,7 +23,7 @@ import app.tunely.vpn.AppRouter
 @Composable
 fun RowScope.EditorActions(isNew: Boolean, onStatus: () -> Unit, onDelete: () -> Unit, save: @Composable () -> Unit) {
     if (!isNew) {
-        IconAction(TnIcons.Pulse, "Status", onStatus)
+        if (!simpleNow) IconAction(TnIcons.Pulse, "Status", onStatus)
         IconAction(TnIcons.Trash, "Delete", onDelete, tint = StatusColors.Bad)
     }
     save()
@@ -35,6 +35,7 @@ fun RowScope.EditorActions(isNew: Boolean, onStatus: () -> Unit, onDelete: () ->
  */
 @Composable
 fun RunningStrip(id: String, onClick: () -> Unit) {
+    if (simpleNow) return
     val vault by Store.vault.collectAsState()
     val statuses by TunnelHub.status.collectAsState()
     val position = vault.chain.indexOfFirst { it.id == id }

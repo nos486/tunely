@@ -52,6 +52,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.tunely.Attention
@@ -206,16 +207,17 @@ private fun SwitchTile(title: String, icon: ImageVector, mood: Mood, color: Colo
 }
 
 @Composable
-private fun PowerRing(mood: Mood, color: Color, icon: ImageVector) {
+internal fun PowerRing(mood: Mood, color: Color, icon: ImageVector, size: Dp = 72.dp) {
     // Only while there is something to wait for: it draws the ring again all the time.
     val turn = if (mood == Mood.BUSY) rememberInfiniteTransition(label = "turn").animateFloat(0f, 360f, infiniteRepeatable(tween(1_400, easing = LinearEasing)), label = "turn") else null
     val off = MaterialTheme.colorScheme.onSurfaceVariant
     val ink by animateColorAsState(if (mood == Mood.OFF) off else color, tween(400), label = "ink")
     val track = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
     val face = MaterialTheme.colorScheme.surfaceContainerHigh
-    Box(Modifier.size(72.dp), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
-            val w = 3.5.dp.toPx()
+            val size = this.size
+            val w = 3.5.dp.toPx() * (size.width / 72.dp.toPx()).coerceAtMost(1.7f)
             val at = Offset(w * 2, w * 2)
             val box = Size(size.width - w * 4, size.height - w * 4)
             if (mood != Mood.OFF) drawCircle(Brush.radialGradient(0.72f to ink.copy(alpha = 0.28f), 1f to Color.Transparent), size.width / 2)
@@ -228,13 +230,13 @@ private fun PowerRing(mood: Mood, color: Color, icon: ImageVector) {
                 else -> drawArc(ink, 0f, 360f, false, at, box, style = Stroke(w))
             }
         }
-        Icon(icon, null, Modifier.size(26.dp), tint = ink)
+        Icon(icon, null, Modifier.size(size * 0.36f), tint = ink)
     }
 }
 
 /** A line of the card that leads somewhere. [turn] is how far its arrow is turned from pointing down. */
 @Composable
-private fun HeaderRow(leading: @Composable () -> Unit, title: String, text: String, turn: Float, does: String, onClick: () -> Unit) {
+internal fun HeaderRow(leading: @Composable () -> Unit, title: String, text: String, turn: Float, does: String, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = does, onClick = onClick).heightIn(min = 52.dp).padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -250,7 +252,7 @@ private fun HeaderRow(leading: @Composable () -> Unit, title: String, text: Stri
 
 /** Where the traffic comes out. A tap looks again. */
 @Composable
-private fun ExitLine(p: Profile) {
+internal fun ExitLine(p: Profile) {
     val vault by Store.vault.collectAsState()
     val checking by IpChecks.checking.collectAsState()
     val errors by IpChecks.errors.collectAsState()

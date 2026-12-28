@@ -39,12 +39,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.tunely.Attention
+import app.tunely.data.AppMode
 import app.tunely.data.ChainEntry
 import app.tunely.data.PortTunnel
 import app.tunely.data.Profile
 import app.tunely.data.RouteProfile
 import app.tunely.data.Store
 import app.tunely.data.Usage
+import app.tunely.data.simple
 import app.tunely.mac.LoginItem
 import app.tunely.mac.MacHost
 import app.tunely.mac.Os
@@ -231,6 +233,8 @@ fun App(host: MacHost, tunnels: Tunnels, problem: String? = null, first: Page = 
     val theme by Store.theme.collectAsState()
     val actions = remember { Actions(tunnels, over, first, part, dns) }
     val page = actions.page
+    val vault by Store.vault.collectAsState()
+    val simple = vault.simple
     LaunchedEffect(actions.message) {
         if (actions.message.isNotEmpty()) {
             delay(4_000)
@@ -253,7 +257,10 @@ fun App(host: MacHost, tunnels: Tunnels, problem: String? = null, first: Page = 
 
     Look(theme) {
         Box(Modifier.fillMaxSize()) {
-            Row(Modifier.fillMaxSize()) {
+            if (vault.mode == AppMode.ASK) Column {
+                if (problem != null) Box(Modifier.padding(start = 28.dp, end = 28.dp, top = 30.dp)) { Banner("Saved connections can't be opened, and new ones can't be saved. $problem", Status.Bad) }
+                ModeQuestion(actions::useMode)
+            } else Row(Modifier.fillMaxSize()) {
                 Sidebar(page, host, actions, actions::go)
                 Box(Modifier.fillMaxHeight().width(1.dp).background(hairline))
                 Column(Modifier.weight(1f)) {
@@ -272,7 +279,7 @@ fun App(host: MacHost, tunnels: Tunnels, problem: String? = null, first: Page = 
                         is Over.Port -> PortPage(o.tunnel, actions)
                         is Over.Requests -> RequestsPage(o.app, host, actions)
                         null -> when (page) {
-                            Page.HOME -> HomePage(host, actions)
+                            Page.HOME -> if (simple) SimpleHome(host, actions) else HomePage(host, actions)
                             Page.VPN -> ConnectionsPage(host, actions)
                             Page.APPS -> AppsPage(host, actions)
                             Page.PROXY -> ProxyPage(actions)
@@ -320,10 +327,13 @@ private fun Sidebar(page: Page, host: MacHost, actions: Actions, onGo: (Page) ->
             Image(TunnelIcon.painter(accent), null, Modifier.size(22.dp))
             Text("Tunely", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
         }
-        ProfileMenu(actions)
-        Column(Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) { (Page.entries - Page.SETTINGS).forEach { SideItem(it, it == page) { onGo(it) } } }
+        val simple = vault.simple
+        if (!simple) ProfileMenu(actions)
+        Column(Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) { (if (simple) listOf(Page.HOME, Page.VPN) else Page.entries - Page.SETTINGS).forEach { SideItem(it, it == page) { onGo(it) } } }
         Spacer(Modifier.weight(1f))
         Box(Modifier.padding(bottom = 8.dp)) { SideItem(Page.SETTINGS, page == Page.SETTINGS) { onGo(Page.SETTINGS) } }
+        // Home says it all.
+        if (simple) return@Column
         val top = vault.vpnEntry?.let { Store.profile(it.id) }
         val state = stateOf(top, vault, statuses, route)
         val more = vault.proxies.size

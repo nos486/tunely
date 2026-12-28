@@ -34,6 +34,7 @@ import app.tunely.data.Profile
 import app.tunely.data.Store
 import app.tunely.data.Used
 import app.tunely.geo.AdBlock
+import app.tunely.geo.IranianApps
 import app.tunely.ssh.formatBytes
 import app.tunely.ui.MainActivity
 import app.tunely.ui.tunnelsLine
@@ -134,6 +135,8 @@ class TunnelService : Service() {
         scope.launch {
             VpnBridge.state.collect { updateNotification() }
         }
+        // Another list of Iranian apps came.
+        scope.launch(Dispatchers.IO) { IranianApps.version.drop(1).collect { IranDirect.sync(applicationContext) } }
         scope.launch { ProxyDoors.watch() }
         scope.launch { SharedProxy.watch() }
         // They start with the first of these. Before that, the networks they may be kept to are asked for.

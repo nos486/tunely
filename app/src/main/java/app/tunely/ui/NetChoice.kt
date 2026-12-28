@@ -44,6 +44,7 @@ fun NetTag(net: NetPin) {
 /** In a connection's settings: which network it connects over. */
 @Composable
 fun NetworkSection(net: NetPin, onChange: (NetPin) -> Unit) {
+    if (simpleNow) return
     SectionCard("Network") {
         NetSwitch(net, onChange)
         Muted(

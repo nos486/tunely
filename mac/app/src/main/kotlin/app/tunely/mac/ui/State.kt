@@ -13,6 +13,7 @@ import app.tunely.data.ChainEntry
 import app.tunely.data.Kind
 import app.tunely.data.Profile
 import app.tunely.data.Vault
+import app.tunely.data.simple
 import app.tunely.mac.Os
 import app.tunely.mac.SystemRoute
 import app.tunely.service.Phase
@@ -24,9 +25,9 @@ import kotlinx.coroutines.flow.collectLatest
 /** The connection with this Mac's traffic. */
 val Vault.vpnEntry: ChainEntry? get() = chain.lastOrNull()?.takeIf { it.vpn }
 
-/** [Vault.plan] with [p] at its end, as what has the Mac's traffic. Keyhan carries no other connection, and goes through none. */
+/** [Vault.plan] with [p] at its end, as what has the Mac's traffic. Keyhan carries no other connection, and goes through none. In Simple there is only one. */
 fun Vault.planTo(p: Profile): List<ChainEntry> {
-    val before = if (p.isKeyhan) emptyList() else plan.dropLast(1).filter { e -> e.id != p.id && shownProfiles.any { it.id == e.id && !it.isKeyhan } }
+    val before = if (p.isKeyhan || simple) emptyList() else plan.dropLast(1).filter { e -> e.id != p.id && shownProfiles.any { it.id == e.id && !it.isKeyhan } }
     return before.map { it.copy(vpn = false) } + ChainEntry(p.id, vpn = true)
 }
 

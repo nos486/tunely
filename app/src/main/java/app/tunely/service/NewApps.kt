@@ -37,6 +37,7 @@ object NewApps {
     /** Looks for apps installed since the last time. Not on the main thread. */
     @Synchronized
     fun check(ctx: Context) {
+        IranDirect.sync(ctx)
         val prefs = ctx.getSharedPreferences("new-apps", Context.MODE_PRIVATE)
         val vault = Store.vault.value
         val now = System.currentTimeMillis()

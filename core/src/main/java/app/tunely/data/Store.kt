@@ -40,7 +40,7 @@ object Store {
     @Synchronized
     private fun load() {
         if (!file.exists()) {
-            _vault.value = _vault.value.withSharing(Host.current.sharesOwnNetwork)
+            _vault.value = Vault.fresh().withSharing(Host.current.sharesOwnNetwork)
             return
         }
         try {
@@ -71,7 +71,7 @@ object Store {
     @Synchronized
     private fun save(next: Vault) {
         // Said from the start: "never chosen" is only how old files look. So are .ir in Iran's rule and the row of four buttons, which load() has seen to.
-        val v = next.copy(power = next.power ?: next.on, irSitesApart = true, moreShortcuts = true).withPortsApart()
+        val v = next.copy(power = next.power ?: if (next.mode == AppMode.ADVANCED) next.on else null, irSitesApart = true, moreShortcuts = true).withPortsApart()
         _vault.value = v
         val bytes = Host.current.encrypt(json.encodeToString(Vault.serializer(), v).encodeToByteArray())
         val tmp = File(file.path + ".tmp")
@@ -192,6 +192,21 @@ object Store {
         save(_vault.value.copy(power = on))
     }
 
+    /** See [Vault.withMode]. */
+    @Synchronized
+    fun setMode(mode: AppMode) = save(_vault.value.withMode(mode))
+
+    /** See [Vault.withIranDirect]. */
+    @Synchronized
+    fun setIranDirect(on: Boolean) = save(_vault.value.withIranDirect(on))
+
+    /** See [Vault.withIranianApps]. */
+    @Synchronized
+    fun setIranianApps(apps: Set<String>) {
+        val next = _vault.value.withIranianApps(apps)
+        if (next != _vault.value) save(next)
+    }
+
     /** See [Vault.proxyPorts]. */
     @Synchronized
     fun setProxyPorts(ports: ProxyPorts) {
@@ -210,7 +225,7 @@ object Store {
         save(v.copy(
             chain = emptyList(),
             proxies = emptyList(),
-            lastChain = if (v.running.isEmpty()) v.lastChain else v.chain,
+            lastChain = if (v.running.isEmpty()) v.lastChain else if (v.simple) v.chain.takeLast(1) else v.chain,
             lastProxies = if (v.running.isEmpty()) v.lastProxies else v.proxies,
             profiles = v.profiles.map { it.copy(active = false) },
         ))
@@ -296,6 +311,7 @@ object Store {
             exitIps = v.exitIps - id,
             paused = v.paused - id,
             tunnels = v.tunnels.filter { it.server != id },
+            other = v.other?.without(id),
         ))
     }
 

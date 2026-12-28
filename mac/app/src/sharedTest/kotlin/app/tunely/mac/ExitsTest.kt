@@ -26,7 +26,7 @@ class ExitsTest {
 
     init {
         Host.current = MacHost(dir, File(dir, "xray"), { ByteArray(32) }, vpn = FakeHelper(dir).vpn)
-        Store.init()
+        freshStore()
     }
 
     @Test fun aGatewayIsAnotherAddressInTheSameNetwork() {

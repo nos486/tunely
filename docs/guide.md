@@ -4,6 +4,12 @@ Everything Tunely does, in detail. For what it is and how to install it, see the
 
 [The firewall and the VPN](#the-firewall-and-the-vpn) · [Connections](#connections) · [The chain](#the-chain) · [Routing](#routing) · [Everyday tools](#everyday-tools) · [Always on](#always-on) · [Security](#security) · [Keyhan Enterprise VPN](#keyhan-enterprise-vpn) · [Server setup](#server-setup) · [Keep it alive on your phone](#keep-it-alive-on-your-phone)
 
+## Simple or Advanced
+A new install asks which one you want. **Settings → Mode** changes it at any time. Each mode keeps its own settings, your connections are in both, and one that is connected stays so when you switch.
+
+- **Simple** has one button, which turns on the VPN for the whole device and all it needs. Under it are three switches, all on from the start: **Block ads and trackers**, **Iran goes direct** and **Secure DNS**. Iranian sites don't use the VPN then, and on Android neither do the Iranian apps on the phone, including those installed later. There is one connection at a time, and no proxies, rules or tunnels.
+- **Advanced** is all of Tunely, and what the rest of this guide is about. Whoever used Tunely before there were modes is in Advanced.
+
 ## The firewall and the VPN
 
 The same on every system:

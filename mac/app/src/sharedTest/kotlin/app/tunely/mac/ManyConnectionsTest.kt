@@ -56,7 +56,7 @@ class ManyConnectionsTest {
 
     @Test fun theFrontCarriesThousandsAtOnce() {
         Host.current = MacHost(dir, program, { ByteArray(32) })
-        Store.init()
+        freshStore()
         // A proxy that sends every datagram back.
         val echo = DatagramSocket(InetSocketAddress(here, 0))
         thread(isDaemon = true) {
@@ -106,7 +106,7 @@ class ManyConnectionsTest {
         assumeTrue("no Xray", program.isFile)
         val host = MacHost(dir, program, { ByteArray(32) })
         Host.current = host
-        Store.init()
+        freshStore()
         val web = HttpServer.create(InetSocketAddress(here, 0), 0)
         web.createContext("/") { x -> x.sendResponseHeaders(200, 5); x.responseBody.use { it.write("hello".toByteArray()) } }
         web.start()

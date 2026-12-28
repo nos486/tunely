@@ -20,6 +20,7 @@ import app.tunely.service.VpnTestResult
 import app.tunely.service.testVpn
 import app.tunely.tunnel.VpnConfigException
 import app.tunely.tunnel.at
+import app.tunely.ui.simpleNow
 import app.tunely.wireguard.WgConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -132,12 +133,13 @@ fun VpnEditor(saved: Profile, actions: Actions, onClose: () -> Unit) {
             Kind.OPENVPN -> OpenVpnForm(p, { problem = it }) { p = it }
             else -> ServerForm(p, address, { address = it }) { p = it }
         }
-        Caption("More")
+        val simple = simpleNow
+        if (!simple) Caption("More")
         Panel {
             Field("Name", p.name, { p = p.copy(name = it) }, Modifier.fillMaxWidth(), hint = "Optional")
-            Field("Port of its proxy on this ${Os.DEVICE}", proxyPort, { proxyPort = it }, Modifier.fillMaxWidth(), hint = "The main proxy's")
+            if (!simple) Field("Port of its proxy on this ${Os.DEVICE}", proxyPort, { proxyPort = it }, Modifier.fillMaxWidth(), hint = "The main proxy's")
         }
-        OwnDnsPanel(ownDns)
+        if (!simple) OwnDnsPanel(ownDns)
     }
 
     result?.let { r ->
