@@ -21,6 +21,7 @@ Paths are under `core/src/main/java/app/tunely/` or, marked *app*, under `app/sr
 | Blocked names | `vpn/SplitHello.kt` | Cuts the first TLS message in two for sites that a network blocks by name |
 | Rules | `data/OwnRule.kt`, `geo/OwnRules.kt`, `data/SiteRules.kt`, `geo/GeoRules.kt`, `geo/GeoDat.kt` | Decides where your own lists of sites and IP ranges, and a country's or service's sites go; reads and updates the lists |
 | Data usage | `data/Usage.kt`, *app* `vpn/AppMeter.kt`, `vpn/PhoneUsage.kt`, `jni/tunely-meter.c` | What each app uses now and used on each day. The VPN engine counts, and Android's own counts add what goes around the VPN; nothing polls while no screen shows it |
+| Use of the proxy | `vpn/ProxyUse.kt`, `ui/ProxyTraffic.kt` in `app/shared` | Who uses the proxy, how much and for what, and what passes through each reverse tunnel and port. Counted where it passes; read each second only while a screen shows it |
 | Internet speed | *app* `service/SpeedMeter.kt` | The phone's speed and today's use, from the system's own counts, in the notification. Looks only while the screen is on |
 | Another app's VPN | *app* `vpn/OtherVpn.kt`, `ui/OtherVpnUi.kt` | Notices it, narrows down whose it can be, and takes its place. Android tells when a VPN comes or goes, and it only listens while **Home** is on the screen |
 | Keeping connections up | `service/TunnelRunner.kt`, *app* `service/TunnelService.kt` | Runs the chain, watches each connection and reconnects it |
