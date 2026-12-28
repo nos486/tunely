@@ -1339,6 +1339,13 @@ class ScreensTest {
         await("git.example.com:22")
         scrollTo("Add a rule")
         tap("Add a rule")
+        shoot("rule-new")
+        tap("Anywhere")
+        tap("Apps")
+        compose.onAllNodesWithText("Only over this network").onFirst().assertExists()
+        shoot("rule-new-apps")
+        tap("Everyone")
+        tap("Sites and addresses")
         tap("One site, by port or by app")
         compose.onNode(hasText("Site or address") and hasSetTextAction()).performSemanticsAction(SemanticsActions.SetText) { it(AnnotatedString("git.example.com")) }
         settle()

@@ -522,9 +522,10 @@ private fun LaneCard(lane: Lane, look: LaneLook, st: TunnelStatus?, exit: ExitIp
             if (speed != null) Text(formatBytes(speed) + "/s", fontFamily = Mono, fontSize = 11.5.sp, color = look.color, maxLines = 1)
         }
         if (lane.apps.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AppIconStack(lane.apps, max = 16, size = 24.dp)
             // Beside the rows of single networks, this one says what the rest takes.
-            if (lane.kind == LaneKind.DIRECT && lane.gates.isNotEmpty()) Text(ANY_NETWORK, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1)
+            val named = lane.kind == LaneKind.DIRECT && lane.gates.isNotEmpty()
+            Box(if (named) Modifier.width((28 * minOf(lane.apps.size, 6) + if (lane.apps.size > 6) 22 else 0).dp) else Modifier) { AppIconStack(lane.apps, max = if (named) 6 else 16, size = 24.dp) }
+            if (named) Text(ANY_NETWORK, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1)
         }
         if (lane.sites.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Icon(TnIcons.Route, "Sites", Modifier.size(13.dp), tint = muted)
@@ -533,7 +534,7 @@ private fun LaneCard(lane: Lane, look: LaneLook, st: TunnelStatus?, exit: ExitIp
         GateRows(lane, place, onGate) { gate ->
             val open = gateOpen(gate)
             val rate = gateRate(gate)
-            AppIconStack(gate.apps, max = 6, size = 24.dp)
+            Box(Modifier.width((28 * minOf(gate.apps.size, 6) + if (gate.apps.size > 6) 22 else 0).dp)) { AppIconStack(gate.apps, max = 6, size = 24.dp) }
             Text(gate.title, Modifier.padding(start = 8.dp), fontWeight = FontWeight.Medium, fontSize = 12.sp, lineHeight = 16.sp, color = if (open) Color.Unspecified else Status.Bad, maxLines = 1)
             Box(Modifier.weight(1f).padding(start = 6.dp)) {
                 Note(if (open) gate.detail else "not connected, no internet", if (open) muted else Status.Bad, lines = 1)

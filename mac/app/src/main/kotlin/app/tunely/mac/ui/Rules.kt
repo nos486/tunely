@@ -146,7 +146,7 @@ internal fun RulesPart(actions: Actions) {
                             val g = rule.group
                             val icons = g?.apps?.toList() ?: rule.apps
                             Row(Modifier.alpha(dim), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                                if (icons.isEmpty()) WayIcon(TnIcons.Apps, muted, 26.dp) else AppIconStack(icons, max = 3, size = 24.dp)
+                                if (icons.isEmpty()) WayIcon(TnIcons.Apps, muted, 26.dp) else Box(Modifier.width((28 * minOf(icons.size, 3) + if (icons.size > 3) 22 else 0).dp)) { AppIconStack(icons, max = 3, size = 24.dp) }
                                 Column {
                                     Text(
                                         g?.name ?: if (rule.everyone) "Everyone" else rule.apps.take(2).joinToString(", ") { MacApps.name(it) } + if (rule.apps.size > 2) " and ${rule.apps.size - 2} more" else "",
