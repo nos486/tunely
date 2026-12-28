@@ -68,6 +68,14 @@ They are on the **Proxy** page, which a row on **Home** opens on Android, each w
 ### Share the VPN with devices nearby
 Phones, TVs and consoles near you can use the VPN through your device's proxy. A phone shares it with its hotspot from the start: turn that off with **Devices on the hotspot** on the **Proxy** page. A computer shares nothing until you turn on **Devices on the local network** there. The page shows the address to enter in the other device's Wi-Fi settings, and how many devices use it now. It has no password, so everyone on that network can use it. On a phone it is open to the hotspot only, not to the Wi-Fi that the phone is on.
 
+On Android, **Hotspot** on the same page turns one on, and shows its name and password. Android lets no app turn on the phone's regular hotspot, so this is one of Tunely's own:
+- Its devices have internet only through the proxy. Apps that ignore the proxy have none.
+- Android makes up a new name and password each time.
+- It goes off when Tunely is closed. While the VPN is connected, Tunely keeps running in the background.
+- The first time, Android asks for the permission for nearby devices. On Android 11 and 12 that is the one for the location, and Location has to be on.
+
+For a hotspot with a name of your choice, use the phone's regular one. The line under the switch opens its settings, and the proxy's address appears on the page when it is on.
+
 While the VPN is connected, the same page shows the proxy's own traffic: a graph of the last minute, and what this device and each other device use now and used today. Open one to see its last 7 days and the sites it connects to. A device goes by its address, with what it seems to be, such as iPhone or TV, if it says so. Sites are kept until Tunely closes and are never saved. UDP from apps on this device isn't counted.
 
 ## The chain
