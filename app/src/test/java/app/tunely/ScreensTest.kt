@@ -18,6 +18,7 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.VpnService
 import android.os.PowerManager
+import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -73,6 +74,7 @@ import app.tunely.service.SpeedMeter
 import app.tunely.service.TunnelHub
 import app.tunely.service.TunnelStatus
 import app.tunely.service.TunnelService
+import app.tunely.ui.ConnectionsScreen
 import app.tunely.ui.MainActivity
 import app.tunely.ui.netProblem
 import app.tunely.ui.qrCamera
@@ -1054,17 +1056,29 @@ class ScreensTest {
             assertEquals(listOf("Frankfurt"), Store.profiles.map { it.name })
             compose.onAllNodesWithText("Scan a QR code").assertCountEquals(0)
 
+            // Into the page of a new V2Ray connection.
+            compose.onNode(hasContentDescription("Add") and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
+            settle()
+            tap("V2Ray", sheet = true)
+            tap("Scan")
+            show("https://panel.example.com/sub/abc123")
+            compose.onAllNodesWithText("This is not the code of a V2Ray connection").onFirst().assertExists()
+            show("trojan://secret@nl.example.com:443#Amsterdam")
+            compose.onNode(hasText("trojan://secret@nl.example.com:443#Amsterdam") and hasSetTextAction()).assertExists()
+            shoot("scan-v2ray")
+
+            // The link of a subscription goes to its dialog. That is not opened here: under Robolectric,
+            // Compose never comes to rest while a dialog has a text field in it, not even a plain one.
+            val links = mutableListOf<String?>()
+            compose.runOnUiThread {
+                activity.setContent { ConnectionsScreen(onDetails = {}, onAdd = {}, onAddSocks = {}, onSubscription = {}, onAddSubscription = { links += it }, onKeyhan = {}) }
+            }
+            settle()
             scan()
             show("https://panel.example.com/sub/abc123")
-            compose.onAllNodesWithText("Add subscription").onFirst().assertExists()
-            compose.onNode(hasText("https://panel.example.com/sub/abc123") and hasSetTextAction()).assertExists()
-            shoot("scan-subscription")
-            // The dialog has a way to scan another one.
-            tap("Scan a QR code", sheet = true)
-            show(v2ray.xrayLink)
+            assertEquals(listOf<String?>("https://panel.example.com/sub/abc123"), links)
+            compose.onAllNodesWithText("Scan a QR code").assertCountEquals(0)
             assertEquals(1, Store.profiles.size)
-            show("https://panel.example.com/sub/other")
-            compose.onNode(hasText("https://panel.example.com/sub/other") and hasSetTextAction()).assertExists()
         } finally {
             qrCamera = camera
         }
