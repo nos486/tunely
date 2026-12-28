@@ -129,7 +129,7 @@ sealed interface Screen {
     /** Simple's list of connections. With [add], it asks at once for a new one. */
     data class Connections(val add: Boolean) : Screen
     /** The proxies and ports of this phone and on servers. */
-    data object Proxy : Screen
+    data class Proxy(val part: ProxyPart = ProxyPart.PROXY) : Screen
     /** The ports of the main proxy. */
     data object MainProxy : Screen
     /** What one user of the proxy does with it. */
@@ -235,7 +235,7 @@ fun AppRoot(start: Tab = Tab.HOME) {
                     Tab.HOME -> HomeScreen(
                         onDetails = { go(Screen.Detail(it)) }, onApp = { app = it }, onPickApps = { go(Screen.PickApps(it)) }, onSites = { go(Screen.Sites(it)) },
                         onConnections = { show(Tab.VPN) }, onApps = { show(Tab.REPORTS) }, onSettings = { go(Screen.Settings) }, onLogs = { go(Screen.Logs) }, onProfile = onProfile,
-                        onProxy = { go(Screen.Proxy) },
+                        onProxy = { go(Screen.Proxy()) },
                         onShortcut = { key ->
                             val rule = Shortcuts.ruleOf(key)
                             val own = Shortcuts.ownOf(key)
@@ -246,7 +246,8 @@ fun AppRoot(start: Tab = Tab.HOME) {
                                     dnsPart = DnsPart.ADS
                                     show(Tab.DNS)
                                 }
-                                else -> go(Screen.Proxy)
+                                key == Shortcuts.TUNNELS -> go(Screen.Proxy(ProxyPart.TUNNELS))
+                                else -> go(Screen.Proxy())
                             }
                         },
                     )
@@ -314,7 +315,7 @@ private fun Page(s: Screen, stack: MutableList<Screen>, go: (Screen) -> Unit, ba
                 else -> EditorScreen(id = s.id, onBack = back, onDeleted = onDeleted, onDetails = onDetails, onOpenDns = onOpenDns, onApps = onApps)
             }
         }
-        is Screen.Detail -> DetailScreen(id = s.id, onBack = back, onProxy = { go(Screen.Proxy) }, onUsage = { show(Tab.REPORTS) }, onEdit = {
+        is Screen.Detail -> DetailScreen(id = s.id, onBack = back, onProxy = { go(Screen.Proxy()) }, onUsage = { show(Tab.REPORTS) }, onEdit = {
             val editor = if (Store.profile(s.id)?.isKeyhan == true) Screen.Keyhan else Screen.Edit(s.id)
             if (before() == editor) back() else go(editor)
         })
@@ -324,7 +325,10 @@ private fun Page(s: Screen, stack: MutableList<Screen>, go: (Screen) -> Unit, ba
             onDetails = { go(Screen.Edit(it)) }, onAdd = { go(Screen.Edit(null, it)) }, onAddSocks = { go(Screen.Edit(null, Kind.XRAY, socks = true)) },
             onSubscription = { go(Screen.Subscription(it)) }, onAddSubscription = onAddSubscription, onKeyhan = {}, onBack = back, add = s.add,
         )
-        Screen.Proxy -> ProxyScreen(onBack = back, onMain = { go(Screen.MainProxy) }, onUser = { go(Screen.ProxyUser(it)) }, onOpen = { go(Screen.Port(it)) }, onAddServer = { go(Screen.Edit(null, Kind.SSH)) })
+        is Screen.Proxy -> ProxyScreen(
+            // Kept with the page, so that "back" from a tunnel leads to where it was.
+            s.part, { stack[stack.lastIndex] = Screen.Proxy(it) }, onBack = back, onMain = { go(Screen.MainProxy) }, onUser = { go(Screen.ProxyUser(it)) }, onOpen = { go(Screen.Port(it)) }, onAddServer = { go(Screen.Edit(null, Kind.SSH)) },
+        )
         Screen.MainProxy -> MainProxyScreen(onBack = back)
         is Screen.ProxyUser -> ProxyUserScreen(s.id, onBack = back)
         is Screen.Port -> PortScreen(s.tunnel, onBack = back)

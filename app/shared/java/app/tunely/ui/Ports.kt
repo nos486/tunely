@@ -10,11 +10,15 @@ import app.tunely.data.Profile
 import app.tunely.data.Vault
 import app.tunely.service.Phase
 import app.tunely.service.TunnelStatus
+import app.tunely.ssh.formatBytes
 import app.tunely.vpn.SharedProxy
 
 /*
  * What the Proxy page says, on every system: [device] is "phone", "Mac" or "PC".
  */
+
+/** What the Proxy page is made of: what is on this device, and what goes through an SSH server. */
+enum class ProxyPart(val title: String) { PROXY("Proxy"), TUNNELS("Tunnels") }
 
 enum class PortMood { OFF, BUSY, UP, BAD }
 
@@ -102,12 +106,15 @@ fun tunnelsMood(vault: Vault, statuses: Map<String, TunnelStatus>): PortMood {
     }
 }
 
-/** Under the title of the page, and in its row on the home page. [network] is "hotspot" or "local network". */
-fun proxyLine(vault: Vault, statuses: Map<String, TunnelStatus>, shared: SharedProxy.State, network: String): String = listOf(
+/** Under the title of the page, and in its row on the home page. [network] is "hotspot" or "local network", and [live] what uses the proxy now. */
+fun proxyLine(vault: Vault, statuses: Map<String, TunnelStatus>, shared: SharedProxy.State, network: String, live: ProxyLive?, device: String): String = listOf(
+    live?.let { it.line(device) + if (it.rate > 0) ", ${formatBytes(it.rate)}/s" else "" }.orEmpty(),
     tunnelsLine(vault, statuses),
     when {
         !vault.shareProxy || vault.chain.isEmpty() -> ""
         shared.taken.isNotEmpty() -> "port in use on the $network"
+        // Who uses it says more than whether it is there.
+        live != null -> ""
         shared.addresses.isEmpty() -> if (network == "hotspot") "hotspot off" else "no $network"
         shared.devices > 0 -> "${devices(shared.devices)} on the $network"
         else -> "shared with the $network"

@@ -255,7 +255,7 @@ class ScreensTest {
 
     /** A few users of the proxy, with what they connect to. */
     private fun useProxy() {
-        fun use(user: String, site: String, mb: Int, done: Boolean = false) = ProxyUse.visit(user, site).apply {
+        fun use(user: String, site: String, mb: Int, done: Boolean = false) = ProxyUse.visit(user, site, way = v2ray.id).apply {
             sent(mb * 40_000)
             received(mb * 1_000_000)
             if (done) cancel()
@@ -275,6 +275,7 @@ class ScreensTest {
             mapOf(ProxyUse.HERE to Used(i * 4_000L, i * 60_000L), "192.168.43.20" to Used(i * i * 700L, (0..i).sumOf { (it % 9) * (it % 7) * 60_000L + 300_000 }), "192.168.43.31" to Used()),
             mapOf("proxy" to Used((0..i).sumOf { (it % 5) * 90_000L }, i * 9_000L), "socks" to Used((0..i).sumOf { (it % 5) * 90_000L }, i * 9_000L)),
             now - (60 - i) * 1000,
+            mapOf(v2ray.id to Used(i * 4_000L + i * i * 700L, i * 60_000L + (0..i).sumOf { (it % 9) * (it % 7) * 60_000L + 300_000 })),
         )
     }
 
@@ -948,11 +949,21 @@ class ScreensTest {
         useProxy()
         open()
         compose.onAllNodesWithText("2 up").onFirst().assertExists()
-        compose.onAllNodesWithText("2 reverse tunnels up, 2 devices on the hotspot").onFirst().assertExists()
-        compose.onAllNodesWithText("Hotspot").onFirst().assertExists()
+        // In the row under the buttons, and in the graph, where the way of the proxy goes on to the VPN.
+        compose.onAllNodesWithText("This phone and 1 device, 4 connections, 2 reverse tunnels up").onFirst().assertExists()
+        compose.onAllNodesWithText("This phone and 1 device, 4 connections").onFirst().assertExists()
         shoot("home-proxy")
-        tap("Proxy")
+        compose.onAllNodes(hasScrollToNodeAction()).onFirst().performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 500f) }
+        shoot("home-proxy-graph")
+        compose.onAllNodes(hasScrollToNodeAction()).onFirst().performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, -500f) }
+        settle()
+        compose.onAllNodes(hasText("Tunnels") and hasClickAction()).onFirst().performSemanticsAction(SemanticsActions.OnLongClick)
+        settle()
         compose.onAllNodesWithText("Up for 12 days").onFirst().assertExists()
+        shoot("proxy-tunnels")
+        tap("Back")
+        tap("Proxy")
+        compose.onAllNodesWithText("Up for 12 days").assertCountEquals(0)
         compose.onAllNodesWithText("192.168.43.1 : 8080").onFirst().assertExists()
         compose.onAllNodesWithText("Traffic of the proxy").onFirst().assertExists()
         // The one that used the most comes right after the phone itself.
@@ -962,6 +973,7 @@ class ScreensTest {
         compose.onAllNodesWithText("video.example.com").onFirst().assertExists()
         shoot("proxy-user")
         tap("Back")
+        tap("Tunnels")
         tap("Add")
         shoot("proxy-add")
         tap("Reverse tunnel", sheet = true)
@@ -982,6 +994,9 @@ class ScreensTest {
         Store.clearChain()
         assertEquals(4, Store.vault.value.wantedTunnels.size)
         settle()
+        // The page is still at the part that the new one was made from.
+        compose.onAllNodesWithText("Add").onFirst().assertExists()
+        tap("Proxy")
         compose.onAllNodesWithText("Off until the VPN is connected").onFirst().assertExists()
         listOf(port, proxy, database, made).forEach { t -> TunnelHub.update(t.key) { TunnelStatus() } }
         (field(SharedProxy, "_state") as MutableStateFlow<SharedProxy.State>).value = SharedProxy.State()
@@ -1003,9 +1018,10 @@ class ScreensTest {
                 failed = onFailed
             }
         }
+        var regular = false
         // Whatever has an address will do.
         Host.current = object : Host by host {
-            override fun sharedAddresses() = java.net.NetworkInterface.getByInetAddress(java.net.InetAddress.getByName("127.0.0.1")).interfaceAddresses.filter { it.address is java.net.Inet4Address }
+            override fun sharedAddresses() = if (!regular && !Hotspot.state.value.ready) emptyList() else java.net.NetworkInterface.getByInetAddress(java.net.InetAddress.getByName("127.0.0.1")).interfaceAddresses.filter { it.address is java.net.Inet4Address }
         }
         try {
             shadowOf(ctx as Application).grantPermissions(Manifest.permission.NEARBY_WIFI_DEVICES)
@@ -1040,7 +1056,7 @@ class ScreensTest {
             val shared = field(SharedProxy, "_state") as MutableStateFlow<SharedProxy.State>
             shared.value = SharedProxy.State(listOf("192.168.49.1"))
             settle()
-            compose.onAllNodesWithText("This phone shares a network already").assertCountEquals(0)
+            compose.onAllNodesWithText("The phone's regular hotspot is on").assertCountEquals(0)
             shared.value = SharedProxy.State()
             compose.onAllNodesWithText("AndroidShare_4821").assertCountEquals(0)
             // Turned off before it was there: it goes as soon as it comes.
@@ -1059,6 +1075,20 @@ class ScreensTest {
             settle()
             assertEquals(3, closed)
             compose.onAllNodesWithText("Android turned the hotspot off.").onFirst().assertExists()
+            // The phone's regular one: the same switch says whether its devices may use the proxy.
+            Hotspot.stop()
+            regular = true
+            settle(6_000)
+            compose.onAllNodesWithText("The phone's regular hotspot is on").onFirst().assertExists()
+            compose.onAllNodesWithText("127.0.0.1 : 8080").onFirst().assertExists()
+            shoot("proxy-hotspot-regular")
+            tap("Its devices can use the proxy")
+            assertFalse(Store.vault.value.shareProxy)
+            compose.onAllNodesWithText("Its devices can't use the proxy").onFirst().assertExists()
+            compose.onAllNodesWithText("127.0.0.1 : 8080").assertCountEquals(0)
+            tap("Its devices can use the proxy")
+            assertTrue(Store.vault.value.shareProxy)
+            assertFalse(Hotspot.state.value.on)
         } finally {
             Hotspot.stop()
             Hotspot.maker = android

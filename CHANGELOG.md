@@ -6,6 +6,15 @@ Each change adds its lines under "## Next". To release, rename "## Next" to the 
 Without a section for its version, a release stops before it builds anything.
 -->
 
+## Next
+
+### New
+- **Home shows when the proxy is in use**, on every system. The proxy is a station of its own in the graph, after your device, and its line goes on to the connection that it uses. Next to it are the devices, the connections and the speed. On Android, the Proxy row on Home says the same. It goes away when nothing uses the proxy.
+
+### Better
+- **The Proxy page has two tabs**, on every system: Proxy, and Tunnels for reverse tunnels and ports. Hold the Tunnels button on Home, or right-click it on a computer, to get right there.
+- **Android: one switch for the hotspot** on the Proxy page, in place of two. It turns on Tunely's hotspot. While the phone's regular hotspot is on, it says whether the devices on that can use the proxy.
+
 ## 0.43.0
 
 ### New

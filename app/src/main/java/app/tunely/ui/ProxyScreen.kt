@@ -28,6 +28,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,6 +54,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.tunely.Attention
+import app.tunely.Host
 import app.tunely.data.PortTunnel
 import app.tunely.data.ProxyPorts
 import app.tunely.data.Store
@@ -67,6 +70,9 @@ import app.tunely.vpn.ProxyDoors
 import app.tunely.vpn.ProxyUse
 import app.tunely.vpn.SharedProxy
 import java.time.LocalDate
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 private const val DEVICE = "phone"
 
@@ -79,7 +85,7 @@ fun portColor(mood: PortMood): Color = when (mood) {
 
 /** The proxies and ports of this phone, what other devices may use of them, and what is open on servers. */
 @Composable
-fun ProxyScreen(onBack: () -> Unit, onMain: () -> Unit, onUser: (String) -> Unit, onOpen: (PortTunnel) -> Unit, onAddServer: () -> Unit) {
+fun ProxyScreen(part: ProxyPart, onPart: (ProxyPart) -> Unit, onBack: () -> Unit, onMain: () -> Unit, onUser: (String) -> Unit, onOpen: (PortTunnel) -> Unit, onAddServer: () -> Unit) {
     val vault by Store.vault.collectAsState()
     val statuses by TunnelHub.status.collectAsState()
     val shared by SharedProxy.state.collectAsState()
@@ -92,35 +98,42 @@ fun ProxyScreen(onBack: () -> Unit, onMain: () -> Unit, onUser: (String) -> Unit
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            BackTopBar("Proxy", onBack) {
-                PrimaryButton(onClick = { adding = true }) {
-                    Icon(TnIcons.Plus, null, Modifier.padding(end = 6.dp).size(16.dp))
-                    Text("Add")
+            Column {
+                BackTopBar("Proxy", onBack) {
+                    if (part == ProxyPart.TUNNELS) PrimaryButton(onClick = { adding = true }) {
+                        Icon(TnIcons.Plus, null, Modifier.padding(end = 6.dp).size(16.dp))
+                        Text("Add")
+                    }
                 }
+                Segmented(ProxyPart.entries.map { it.title }, part.ordinal, { onPart(ProxyPart.entries[it]) }, Modifier.padding(start = Ds.screen, end = Ds.screen, bottom = 8.dp))
             }
         },
     ) { pad ->
-        Column(
+        if (part == ProxyPart.PROXY) Column(
             Modifier.padding(pad).verticalScroll(rememberScrollState()).padding(horizontal = Ds.screen),
             verticalArrangement = Arrangement.spacedBy(Ds.gapM),
         ) {
             ProxyTraffic(vault.proxyOn, now, onUser)
 
             Caption("On this phone and its hotspot", Modifier.padding(start = 4.dp))
-            Rows(listOf<@Composable () -> Unit>({ MainRow(vault, statuses, onMain) }, { HotspotRow(vault, shared, hotspot) }, { ShareRow(vault, shared, hotspot) }))
-
-            if (here.isNotEmpty()) {
-                Caption("Other ports on this phone", Modifier.padding(start = 4.dp, top = 8.dp))
-                Rows(here.map { t -> @Composable { TunnelRow(t, vault, statuses, now) { onOpen(t) } } })
-            }
-
-            Caption("On your servers (reverse tunnels)", Modifier.padding(start = 4.dp, top = 8.dp))
+            Rows(listOf<@Composable () -> Unit>({ MainRow(vault, statuses, onMain) }, { HotspotRow(vault, shared, hotspot) }))
+            Spacer(Modifier.height(20.dp))
+        } else Column(
+            Modifier.padding(pad).verticalScroll(rememberScrollState()).padding(horizontal = Ds.screen),
+            verticalArrangement = Arrangement.spacedBy(Ds.gapM),
+        ) {
+            Caption("On your servers (reverse tunnels)", Modifier.padding(start = 4.dp))
             if (there.isEmpty()) Panel {
                 Muted("Opens a port or a proxy on an SSH server that leads back to this phone. So you can reach the phone, or its network, from anywhere.")
                 TonalButton(onClick = { new(true) }) { Text("Add a reverse tunnel") }
             } else {
                 Rows(there.map { t -> @Composable { TunnelRow(t, vault, statuses, now) { onOpen(t) } } })
                 Muted("These stay up without the VPN, and come back after a restart.", Modifier.padding(horizontal = 4.dp))
+            }
+
+            if (here.isNotEmpty()) {
+                Caption("Ports on this phone", Modifier.padding(start = 4.dp, top = 8.dp))
+                Rows(here.map { t -> @Composable { TunnelRow(t, vault, statuses, now) { onOpen(t) } } })
             }
             Spacer(Modifier.height(20.dp))
         }
@@ -308,7 +321,10 @@ private fun TunnelRow(t: PortTunnel, vault: Vault, statuses: Map<String, TunnelS
     ) { Toggle(t.on, { Store.setTunnelOn(t.id, it) }) }
 }
 
-/** Turns on a hotspot, and says how to join it. The phone's regular one is in Android's settings; see [Hotspot]. */
+/**
+ * The hotspot, with one switch. While the phone's regular one is on, that is whether its devices may use the proxy.
+ * Otherwise it turns on one of Tunely's own, which is there only for that; see [Hotspot].
+ */
 @Composable
 private fun HotspotRow(vault: Vault, shared: SharedProxy.State, hotspot: Hotspot.State) {
     val ctx = LocalContext.current
@@ -318,13 +334,24 @@ private fun HotspotRow(vault: Vault, shared: SharedProxy.State, hotspot: Hotspot
         Hotspot.start(ctx)
     }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { if (Hotspot.allowed(ctx)) start() else Hotspot.refused() }
-    // Another one than Tunely's.
-    val phones = !hotspot.on && shared.addresses.any { it != hotspot.last }
+    // [shared] knows of a hotspot only while it is shared and the VPN is connected.
+    var found by remember { mutableStateOf(emptyList<String>()) }
+    val seen by Attention.watched.collectAsState()
+    if (seen) LaunchedEffect(Unit) {
+        while (true) {
+            found = withContext(Dispatchers.IO) { runCatching { Host.current.sharedAddresses().mapNotNull { it.address.hostAddress } }.getOrDefault(emptyList()) }
+            delay(LOOK_MS)
+        }
+    }
+    /** The phone's address on its regular hotspot, if that is on: another one than Tunely's. */
+    val regular = if (hotspot.on) null else found.ifEmpty { shared.addresses }.firstOrNull { it != hotspot.last }
+    val on = if (regular != null) vault.shareProxy else hotspot.on
     Column {
         PortRow(
-            TnIcons.Wifi, hotspot.on || phones, "Hotspot", "",
-            AnnotatedString(if (phones) "This phone shares a network already" else "Its devices have internet only through the proxy"),
+            TnIcons.Wifi, on, "Hotspot", "",
+            AnnotatedString(if (regular != null) "The phone's regular hotspot is on" else "Its devices have internet only through the proxy"),
             when {
+                regular != null -> if (on) PortState("Its devices can use the proxy", PortMood.UP) else PortState("Its devices can't use the proxy", PortMood.OFF)
                 hotspot.ready -> PortState("On", PortMood.UP)
                 hotspot.on -> PortState("Turning on", PortMood.BUSY)
                 hotspot.problem.isNotEmpty() -> PortState(hotspot.problem, PortMood.BAD)
@@ -332,9 +359,10 @@ private fun HotspotRow(vault: Vault, shared: SharedProxy.State, hotspot: Hotspot
             },
             null,
         ) {
-            if (!phones) Toggle(
-                hotspot.on, { if (!it) Hotspot.stop() else if (Hotspot.allowed(ctx)) start() else ask.launch(Hotspot.permissions.toTypedArray()) },
-                Modifier.semantics { contentDescription = if (hotspot.on) "Turn the hotspot off" else "Turn the hotspot on" },
+            Toggle(
+                on,
+                { if (regular != null) Store.setShareProxy(it) else if (!it) Hotspot.stop() else if (Hotspot.allowed(ctx)) start() else ask.launch(Hotspot.permissions.toTypedArray()) },
+                Modifier.semantics { contentDescription = if (regular != null) "Its devices can use the proxy" else if (on) "Turn the hotspot off" else "Turn the hotspot on" },
             )
         }
         if (hotspot.ready) {
@@ -343,16 +371,30 @@ private fun HotspotRow(vault: Vault, shared: SharedProxy.State, hotspot: Hotspot
             if (hotspot.password.isNotEmpty()) Joining("Password", hotspot.password)
             Muted("Android makes up both, and new ones each time.", Modifier.padding(start = 14.dp, end = 14.dp, bottom = 10.dp))
         }
+        if (hotspot.ready || on && regular != null) {
+            Line()
+            ShareAddress(vault, shared, regular ?: hotspot.address ?: shared.addresses.firstOrNull())
+        }
         Line()
         Row(
             Modifier.clickable(role = Role.Button) { Hotspot.openPhoneSettings(ctx) }.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Muted(if (phones) "Open the settings of the phone's regular hotspot." else "Use the phone's regular hotspot instead. Android lets you turn it on only in its settings.", Modifier.weight(1f))
+            Muted(
+                when {
+                    regular != null -> "Open the settings of the phone's regular hotspot."
+                    vault.shareProxy -> "Or use the phone's regular hotspot. Android lets you turn it on only in its settings. Its devices can use the proxy too."
+                    else -> "Or use the phone's regular hotspot. Android lets you turn it on only in its settings. Then turn on the switch here for its devices."
+                },
+                Modifier.weight(1f),
+            )
             Chevron()
         }
     }
 }
+
+/** A hotspot comes and goes without a word to other apps. */
+private const val LOOK_MS = 2_000L
 
 @Composable
 private fun Joining(label: String, value: String) {
@@ -366,39 +408,25 @@ private fun Joining(label: String, value: String) {
     }
 }
 
-/** The main proxy for devices on the hotspot: whether they may use it, and where they find it. */
+/** Where devices on the hotspot find the main proxy: [at] this address, or null until that is known. */
 @Composable
-private fun ShareRow(vault: Vault, shared: SharedProxy.State, hotspot: Hotspot.State) {
+private fun ShareAddress(vault: Vault, shared: SharedProxy.State, at: String?) {
     val clipboard = LocalClipboardManager.current
-    val on = vault.shareProxy
-    // The proxy is there only while the VPN is connected, and the address already before that.
-    val at = shared.addresses.firstOrNull() ?: hotspot.address
-    Column {
-        PortRow(TnIcons.Wifi, on, "Devices on the hotspot", "", AnnotatedString("They can use the VPN through this proxy. Devices on the Wi-Fi that the phone is on can't."), null, null) { Toggle(on, Store::setShareProxy) }
-        if (!on) return@Column
-        Line()
-        when {
-            at == null && hotspot.on -> Muted("Looking for the address.", Modifier.padding(14.dp))
-            at == null && vault.chain.isEmpty() -> Muted("They get through once the VPN is connected and the hotspot is on.", Modifier.padding(14.dp))
-            at == null -> Muted("Turn on the hotspot, and the address to use appears here.", Modifier.padding(14.dp))
-            else -> {
-                Row(Modifier.padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Muted("Enter this in the device's Wi-Fi settings, as proxy")
-                        Text("$at : ${vault.proxyPorts.http}", fontFamily = Mono, fontSize = 17.sp, fontWeight = FontWeight.Medium)
-                        Muted("Apps that ask for SOCKS5: port ${vault.proxyPorts.socks}")
-                    }
-                    IconAction(TnIcons.Copy, "Copy the address", { clipboard.setText(AnnotatedString("$at:${vault.proxyPorts.http}")) }, tint = MaterialTheme.colorScheme.primary)
-                }
-                if (shared.taken.isNotEmpty()) Note("Port ${shared.taken.sorted().joinToString(" and ")} is in use there. Choose others for the main proxy.", Tone.Bad, Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
-                Line()
-                Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    StatusDot(if (vault.chain.isEmpty()) StatusColors.Warn else if (shared.devices > 0) StatusColors.Good else StatusColors.Off)
-                    Muted(if (vault.chain.isEmpty()) "Works once the VPN is connected" else if (shared.devices == 0) "No device uses it yet" else if (shared.devices == 1) "1 device uses it" else "${devices(shared.devices)} use it", Modifier.weight(1f))
-                    Muted("Wi-Fi: not shared")
-                }
-            }
+    if (at == null) return Muted("Looking for the address.", Modifier.padding(14.dp))
+    Row(Modifier.padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Muted("Enter this in the device's Wi-Fi settings, as proxy")
+            Text("$at : ${vault.proxyPorts.http}", fontFamily = Mono, fontSize = 17.sp, fontWeight = FontWeight.Medium)
+            Muted("Apps that ask for SOCKS5: port ${vault.proxyPorts.socks}")
         }
+        IconAction(TnIcons.Copy, "Copy the address", { clipboard.setText(AnnotatedString("$at:${vault.proxyPorts.http}")) }, tint = MaterialTheme.colorScheme.primary)
+    }
+    if (shared.taken.isNotEmpty()) Note("Port ${shared.taken.sorted().joinToString(" and ")} is in use there. Choose others for the main proxy.", Tone.Bad, Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
+    Line()
+    Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        StatusDot(if (vault.chain.isEmpty()) StatusColors.Warn else if (shared.devices > 0) StatusColors.Good else StatusColors.Off)
+        Muted(if (vault.chain.isEmpty()) "Works once the VPN is connected" else if (shared.devices == 0) "No device uses it yet" else if (shared.devices == 1) "1 device uses it" else "${devices(shared.devices)} use it", Modifier.weight(1f))
+        Muted("Wi-Fi: not shared")
     }
 }
 
