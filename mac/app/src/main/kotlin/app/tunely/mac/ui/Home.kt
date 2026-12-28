@@ -15,6 +15,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -95,6 +96,8 @@ import app.tunely.ui.Gate
 import app.tunely.ui.GateRows
 import app.tunely.ui.detail
 import app.tunely.ui.title
+import app.tunely.ui.Sender
+import app.tunely.ui.devices
 import app.tunely.ui.TunnelLine
 import app.tunely.ui.senders
 import app.tunely.ui.tunnelLines
@@ -445,7 +448,7 @@ private fun GraphCard(order: List<ChainEntry>, host: MacHost, actions: Actions, 
         }
         // It draws all the time while it moves, so it stands still in a window that is only left open.
         val moves = seen && LocalWindowInfo.current.isWindowFocused
-        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+        BoxWithConstraints(Modifier.weight(1f), contentAlignment = Alignment.Center) {
             val cards = rememberCards()
             // "VPN only", or the apps that go out by one network of the computer.
             fun openGate(g: Gate) { actions.picking = g.exit?.let(::targetOf) ?: AppRoutes.VPN_ONLY }
@@ -458,9 +461,16 @@ private fun GraphCard(order: List<ChainEntry>, host: MacHost, actions: Actions, 
             fun gateRate(g: Gate): Long = speeds.filter { it.first in g.apps }.sumOf { it.second.total }
             fun live(lane: Lane) = lane.profile?.takeIf { (statuses[it.id]?.phase ?: Phase.OFF) != Phase.OFF }?.let { proxyLive(users, it.id) }
             fun openProxy() = actions.proxy(ProxyPart.PROXY)
+            // Who sends has boxes of its own where the window has room for them.
+            val using = proxyLive(users)
+            val senders = if (maxWidth < 640.dp || using == null && tunnelLines(vault, statuses, Os.DEVICE).isEmpty()) emptyList() else listOfNotNull(
+                Sender(TnIcons.Apps, "Apps on this ${Os.DEVICE}", if (speeds.size == 1) "1 uses the internet now" else "${speeds.size} use the internet now", proxy = false, rate = speeds.sumOf { it.second.total }),
+                using?.takeIf { it.devices > 0 }?.let { Sender(TnIcons.Laptop, "Devices on the network", if (it.names.size == it.devices) it.names.distinct().joinToString(", ") else devices(it.devices), proxy = true, rate = it.rate) },
+                using?.takeIf { it.here }?.let { Sender(TnIcons.Proxy, "Programs on the proxy", "On this ${Os.DEVICE}", proxy = true, rate = it.rate) },
+            ) + tunnelLines(vault, statuses, Os.DEVICE).filter { it.title == "Reverse tunnel" }.map { Sender(TnIcons.Proxy, it.title, it.detail, proxy = true, rate = it.rate) }
             RouteGraph(
                 lanes, statuses, on = on && route.ownerId == vault.vpnEntry?.id, TnIcons.Laptop, "This ${Os.DEVICE}", rate = ::rate, moves = moves,
-                gateOpen = ::gateOpen, gateRate = ::gateRate, onGate = { actions.picking = AppRoutes.VPN_ONLY }, onExit = { actions.picking = targetOf(it) }, proxy = ::live, onProxy = ::openProxy,
+                gateOpen = ::gateOpen, gateRate = ::gateRate, onGate = { actions.picking = AppRoutes.VPN_ONLY }, onExit = { actions.picking = targetOf(it) }, proxy = ::live, onProxy = ::openProxy, senders = senders,
             ) { lane, look, place ->
                 LaneCard(lane, look, statuses[lane.profile?.id].takeIf { lane.profile?.id in vault.running || on || holds }, vault.exitIps[lane.profile?.id], place, ::openGate, live(lane), ::openProxy, ::gateOpen, ::gateRate) { open(lane) }
             }

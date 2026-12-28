@@ -281,6 +281,7 @@ class ScreensTest {
             draw(File(out, "networks-app-$mode.png"), 1100) { Look(mode) { Box(Modifier.fillMaxSize(), Alignment.Center) { SheetCard("Weather", {}) { AppSheetContent(Here.WEATHER, host, Actions(tunnels)) } } } }
         }
         draw(File(out, "networks-home.png"), 1000) { App(host, tunnels) }
+        draw(File(out, "networks-home-wide.png"), 1000, 1800) { App(host, tunnels) }
         draw(File(out, "networks-gone.png"), 1100) { Look(2) { Box(Modifier.fillMaxSize(), Alignment.Center) { SheetCard("Slack", {}) { AppSheetContent(Here.SLACK, host, Actions(tunnels)) } } } }
         draw(File(out, "rule-new.png")) { Look(2) { NewRuleSheet(Actions(tunnels)) {} } }
         draw(File(out, "networks-pick.png")) { Look(2) { PickAppsSheet(targetOf(modem), Actions(tunnels)) {} } }

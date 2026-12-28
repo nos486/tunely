@@ -9,6 +9,7 @@ Without a section for its version, a release stops before it builds anything.
 ## Next
 
 ### New
+- **Who sends, left of the graph on a wide window (computers).** While the proxy or a reverse tunnel is in use, Home shows the senders as boxes of their own: the apps of this computer, the devices of the network, the programs on the proxy and reverse tunnels. The proxy has its own point where their lines meet.
 - **A new rule starts with who and where to, on computers too.** "Add a rule" asks **From** and **To**, and for apps lists every way out: the VPN, each connection, direct, direct over one certain network of the computer, or blocked.
 - **A new rule starts with who and where to (Android).** "Add a rule" asks **From** (everyone, apps, or a group) and **To** (sites and addresses, or anywhere). For apps, one form chooses the way out, the one network they are kept to, and the apps, and saves it as one rule.
 - **Home shows who sends through the proxy, and the tunnels.** In the graph, the proxy's row now tells programs on this device apart from other devices on the network or hotspot, by what they seem to be. Tunnels that are up have a line under the graph with what they connect and their speed.
