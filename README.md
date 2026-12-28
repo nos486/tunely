@@ -47,13 +47,17 @@ These links always have the newest version, and Tunely tells you when a newer on
 
 **Advanced on Android**
 
-<img src="docs/screens/android-home.png" width="24%" alt="Home on Android: the switches of the firewall and the VPN, small buttons for the ad blocker, the hotspot, tunnels and rules, and a graph of the ways that traffic takes."> <img src="docs/screens/android-apps.png" width="24%" alt="The list of apps, with the way that each one goes: the VPN, direct, blocked or a connection of its own."> <img src="docs/screens/android-live.png" width="24%" alt="Live requests: each with its app, port, way and whether it was blocked."> <img src="docs/screens/android-dns.png" width="24%" alt="The ad blocker on the DNS page, with how many requests it blocked.">
+<img src="docs/screens/android-home.png" width="24%" alt="Home on Android: the switches of the firewall and the VPN, small buttons for the ad blocker, tunnels and rules, and a graph of the ways that traffic takes, with who uses the proxy."> <img src="docs/screens/android-apps.png" width="24%" alt="The Apps page: where all other apps go, a group with the Iranian apps, and the way of each app."> <img src="docs/screens/android-rules.png" width="24%" alt="All rules of the firewall in one list: who, where to, and the way out."> <img src="docs/screens/android-rule-new.png" width="24%" alt="Add a rule: from which apps, to where, and the way out.">
+
+<img src="docs/screens/android-live.png" width="24%" alt="Live requests: each with its app, port, way and whether it was blocked."> <img src="docs/screens/android-proxy.png" width="24%" alt="The Proxy page: a graph of its traffic, the devices that use it, and the hotspot."> <img src="docs/screens/android-dns.png" width="24%" alt="The ad blocker on the DNS page, with how many requests it blocked."> <img src="docs/screens/android-reports.png" width="24%" alt="Reports: what the phone and each app used in the last 7 days.">
 
 **Advanced on Mac, Windows and Linux**
 
-<img src="docs/screens/mac-home.png" width="49%" alt="Home on the Mac: the switches of the firewall and the VPN, small buttons for the ad blocker, sharing, tunnels and rules, the graph of where traffic goes, and the apps that use the internet now."> <img src="docs/screens/mac-live.png" width="49%" alt="Live requests on the Mac: each with its app, way and size.">
+<img src="docs/screens/mac-home.png" width="98%" alt="Home on the Mac: the switches of the firewall and the VPN, and a graph of who sends, on the left, and the way that each one takes, on the right.">
 
-<img src="docs/screens/mac-proxy.png" width="49%" alt="The Proxy page on the Mac: a graph of the proxy's traffic, the devices that use it, and its address."> <img src="docs/screens/mac-vpn.png" width="49%" alt="The VPN page on the Mac, with the order of connections and the saved ones.">
+<img src="docs/screens/mac-rules.png" width="49%" alt="The rules on the Mac, in one list with From, To and Goes out by."> <img src="docs/screens/mac-live.png" width="49%" alt="Live requests on the Mac: each with its app, way and size.">
+
+<img src="docs/screens/mac-apps.png" width="49%" alt="The Apps page on the Mac, with groups of apps and where each one goes."> <img src="docs/screens/mac-proxy.png" width="49%" alt="The Proxy page on the Mac: a graph of the proxy's traffic, the devices that use it, and its address.">
 
 </div>
 
@@ -61,11 +65,13 @@ These links always have the newest version, and Tunely tells you when a newer on
 
 - **Simple or Advanced.** Simple is one button: add a VPN and connect, with ads blocked, secure DNS and Iranian sites direct. Advanced has everything below. Switch at any time in Settings.
 - **Firewall.** Block an app, keep it to the VPN, or to one network: Wi-Fi, mobile data, a cable or a USB modem. It works with a VPN or without one, and can stop newly installed apps until you decide.
+- **One list of rules.** Each line says who, where to, and the way out: an app, a group, a site, a port, a service or a country. The rule that wins is on top.
 - **Live requests.** See where every app connects, as it happens. Turn any request into a filter that blocks it, allows it or sends it another way.
 - **VPN.** V2Ray, WireGuard, OpenVPN, SSH, SOCKS5, AnyConnect, IKEv2, L2TP and SSTP in one app. Stack them, so that one tunnel runs inside another.
 - **Proxy.** Share the VPN with devices on your hotspot or local network, and keep reverse SSH tunnels up, even without the VPN and after the phone restarts.
+- **Profiles and groups of apps.** Send a whole group one way, and switch it all with one tap. **In Iran** and **Abroad** are ready to use.
 - **A way for each app and site.** One app through one server, another through a second, a banking app straight out. Iranian sites skip the VPN from the start, and other countries and services can too.
-- **One tap from Home.** Small buttons turn the ad blocker, sharing, tunnels and your rules on or off, and light up while they work.
+- **All of it on Home.** A graph shows which way each app goes, who uses the proxy, and how fast. Small buttons turn the ad blocker, sharing, tunnels and your rules on or off, and light up while they work.
 - **DNS.** Your own servers over DoH, DoT or plain DNS, a list of the names that were looked up, and a way to open sites that a network blocks by name.
 - **Ad blocker.** Stops ads and trackers in all apps, with a VPN or without one.
 - **Reports.** What each app uses now, today and over the last 30 days, and the internet speed at a glance.

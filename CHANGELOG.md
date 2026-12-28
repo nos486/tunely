@@ -6,23 +6,22 @@ Each change adds its lines under "## Next". To release, rename "## Next" to the 
 Without a section for its version, a release stops before it builds anything.
 -->
 
-## Next
+## 0.44.0
 
 ### New
-- **Who sends, left of the graph on a wide window (computers).** While the proxy or a reverse tunnel is in use, Home shows the senders as boxes of their own: the apps of this computer, the devices of the network, the programs on the proxy and reverse tunnels. The proxy has its own point where their lines meet.
-- **A new rule starts with who and where to, on computers too.** "Add a rule" asks **From** and **To**, and for apps lists every way out: the VPN, each connection, direct, direct over one certain network of the computer, or blocked.
-- **A new rule starts with who and where to (Android).** "Add a rule" asks **From** (everyone, apps, or a group) and **To** (sites and addresses, or anywhere). For apps, one form chooses the way out, the one network they are kept to, and the apps, and saves it as one rule.
-- **Home shows who sends through the proxy, and the tunnels.** In the graph, the proxy's row now tells programs on this device apart from other devices on the network or hotspot, by what they seem to be. Tunnels that are up have a line under the graph with what they connect and their speed.
-- **Home shows which network direct traffic leaves by.** On a computer, apps that you keep to one network or gateway now have a row and a line of their own in **Direct**, with the name of the network and their speed, and no longer sit among the other direct apps. On the phone, the rows for Wi-Fi only and mobile data only say so in words. A network that is gone turns its row red.
+- **All rules of the firewall in one list**, on every system, under Firewall, Rules. Each line says who it is about, where to, and the way out: apps and groups, filters for a site or a port, your own lists, services and countries. The rule that wins is on top. What your rules do stays as it was.
+- **A new rule starts with who and where to**, on every system. "Add a rule" asks **From** (everyone or apps, and on Android a group too) and **To** (sites and addresses, or anywhere). For apps, one form has every way out: the VPN, each connection, direct, over one network only, or blocked.
 - **Groups of apps.** Put apps in a group once, and each profile chooses where the whole group goes: direct, the VPN, one certain connection, or blocked. An app that you add to the group later goes the same way in every profile. Home still shows each app by its own icon.
   - A choice for a single app wins over its group. If an app is in two groups, the upper one in the list decides, and the app's sheet says so.
   - **Android:** the group **Iranian apps** is there from the start. Tunely finds them, and the ones you install later join by themselves.
 - **Two profiles to start with**, on every system, when you make a new one:
   - **In Iran:** Iranian apps and sites go direct, all else through the VPN.
   - **Abroad:** Iranian apps and sites go through a VPN to Iran, all else direct. It only asks which connection leads to Iran.
-- **Home shows when the proxy is in use**, on every system. The proxy is a station of its own in the graph, after your device, and its line goes on to the connection that it uses. Next to it are the devices, the connections and the speed. On Android, the Proxy row on Home says the same. It goes away when nothing uses the proxy.
-
-- **All rules of the firewall in one list**, on every system, under Firewall, Rules. Each line says who it is about, where to, and the way out: apps and groups that are blocked, direct or on a connection of their own, filters for a site or a port, your own lists, services and countries. The rule that wins is on top. What your rules do stays as it was.
+  - Iranian apps are only found by themselves on Android. On a computer, make a group of them.
+- **Home shows who uses the proxy**, on every system. The proxy is a station of its own in the graph, and its line goes on to the connection that it uses. Next to it are the programs on this device, the other devices by what they seem to be, the connections and the speed. It goes away when nothing uses the proxy.
+- **Home shows the tunnels that are up**, under the graph, with what they connect and their speed.
+- **Mac, Windows and Linux: who sends, left of the graph** in a wide window, while the proxy or a reverse tunnel is in use: the apps of this computer, the devices of the network, the programs on the proxy, and reverse tunnels.
+- **Home shows which network direct traffic leaves by.** On a computer, apps that you keep to one network or gateway have a row and a line of their own in **Direct**, with the name of the network and their speed. On the phone, the rows for Wi-Fi only and mobile data only say so in words. A network that is gone turns its row red.
 
 ### Better
 - **The Proxy page has two tabs**, on every system: Proxy, and Tunnels for reverse tunnels and ports. Hold the Tunnels button on Home, or right-click it on a computer, to get right there.

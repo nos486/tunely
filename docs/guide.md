@@ -129,7 +129,7 @@ A connection can go through others. For example: SSH, then V2Ray A through the S
 | **IPv6** | Off | Servers are reached over IPv4, and apps are told at once to use IPv4 |
 
 ### Profiles
-A profile holds the way of each app, what all other apps do, and the rules for sites and addresses. For example, one for work and one where only a single app has internet. The switch is at the top of **Home**, **Apps** and **Firewall** on Android, and at the top of the sidebar on the Mac.
+A profile holds the way of each app, what all other apps do, and the rules for sites and addresses. For example, one for work and one where only a single app has internet. The switch is at the top of **Home**, **Apps** and **Firewall** on Android, and at the top of the sidebar on a computer.
 
 - What you change is saved in the profile in use. A running VPN follows a switch by itself.
 - **In Iran** and **Abroad** are ready to use when you make a new one:
