@@ -69,6 +69,7 @@ import app.tunely.ui.PortForm
 import app.tunely.ui.Traffic
 import app.tunely.vpn.NameLog
 import app.tunely.vpn.Requests
+import app.tunely.vpn.ProxyUse
 import app.tunely.vpn.SharedProxy
 import java.awt.Color
 import java.awt.image.BufferedImage
@@ -187,10 +188,13 @@ class ScreensTest {
         for (span in Span.entries) draw(File(out, "reports-${span.name.lowercase()}.png")) { App(host, tunnels, first = Page.REPORTS, span = span) }
         // The local network has the proxy too.
         Store.setShareProxy(true)
-        showShared(SharedProxy.State(listOf("192.168.1.20"), 2))
+        showShared(SharedProxy.State(listOf("192.168.1.2"), 2))
+        useProxy()
+        proxyTraffic(System.currentTimeMillis())
         for (mode in 1..2) {
             Store.setTheme(mode)
-            draw(File(out, "proxy-$mode.png"), 900) { App(host, tunnels, first = Page.PROXY) }
+            draw(File(out, "proxy-$mode.png"), 1200) { App(host, tunnels, first = Page.PROXY) }
+            draw(File(out, "proxy-user-$mode.png"), 900) { App(host, tunnels, first = Page.PROXY, over = Over.ProxyUser("192.168.1.20")) }
             draw(File(out, "proxy-new-$mode.png"), 1100) { App(host, tunnels, first = Page.PROXY, over = Over.Port(PortForm.new(Store.vault.value, true))) }
         }
         draw(File(out, "proxy-main.png")) { App(host, tunnels, first = Page.PROXY, over = Over.MainProxy) }
@@ -308,6 +312,31 @@ class ScreensTest {
         draw(File(out, "home-empty.png")) { App(host, tunnels) }
         draw(File(out, "firewall-off.png")) { App(host, tunnels, first = Page.FIREWALL) }
         host.close()
+    }
+
+    /** A few users of the proxy, with what they connect to. */
+    private fun useProxy() {
+        fun use(user: String, site: String, mb: Int, done: Boolean = false) = ProxyUse.visit(user, site).apply {
+            sent(mb * 40_000)
+            received(mb * 1_000_000)
+            if (done) cancel()
+        }
+        ProxyUse.heard("192.168.1.20", "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)")
+        ProxyUse.heard("192.168.1.31", "Mozilla/5.0 (Linux; Android 9; BRAVIA 4K)")
+        use(ProxyUse.HERE, "github.com", 38)
+        listOf("video.example.com" to 412, "chat.example.org" to 26, "cdn.example.net" to 9).forEach { (site, mb) -> use("192.168.1.20", site, mb) }
+        use("192.168.1.20", "news.example.com", 3, done = true)
+        use("192.168.1.31", "tv.example.com", 156, done = true)
+        ProxyUse.collect()
+    }
+
+    /** The last minute of them. */
+    private fun proxyTraffic(now: Long) {
+        for (i in 0..60) Traffic.sampleProxy(
+            mapOf(ProxyUse.HERE to Used(i * 4_000L, i * 60_000L), "192.168.1.20" to Used(i * i * 700L, (0..i).sumOf { (it % 9) * (it % 7) * 60_000L + 300_000 }), "192.168.1.31" to Used()),
+            mapOf("proxy" to Used((0..i).sumOf { (it % 5) * 90_000L }, i * 9_000L), "socks" to Used((0..i).sumOf { (it % 5) * 90_000L }, i * 9_000L)),
+            now - (60 - i) * 1000,
+        )
     }
 
     @Suppress("UNCHECKED_CAST")

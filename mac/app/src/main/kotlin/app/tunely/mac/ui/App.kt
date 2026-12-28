@@ -57,11 +57,14 @@ import app.tunely.ui.PortMood
 import app.tunely.ui.TnIcons
 import app.tunely.ui.proxyLine
 import app.tunely.ui.tunnelsMood
+import app.tunely.vpn.ProxyUse
 import app.tunely.vpn.SharedProxy
 import app.tunely.ui.Speed
 import app.tunely.ui.Traffic
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.withContext
 import java.awt.Toolkit
 import java.awt.datatransfer.DataFlavor
 import java.awt.datatransfer.StringSelection
@@ -90,6 +93,8 @@ sealed interface Over {
     data object Log : Over
     /** The ports of the main proxy. */
     data object MainProxy : Over
+    /** What one user of the proxy does with it. */
+    data class ProxyUser(val id: String) : Over
     /** A port or reverse tunnel, saved or new. */
     data class Port(val tunnel: PortTunnel) : Over
     /** What one app connects to. */
@@ -238,6 +243,8 @@ fun App(host: MacHost, tunnels: Tunnels, problem: String? = null, first: Page = 
                 Traffic.sample(TunnelHub.status.value)
                 val all = Usage.speeds.value.map { it.second }
                 Traffic.sampleAll(Speed(all.sumOf { it.up }, all.sumOf { it.down }))
+                withContext(Dispatchers.IO) { ProxyUse.collect() }
+                Traffic.sampleProxy()
                 delay(1_000)
             }
         }
@@ -260,6 +267,7 @@ fun App(host: MacHost, tunnels: Tunnels, problem: String? = null, first: Page = 
                         is Over.Servers -> ServersPage(o.id, actions)
                         Over.Log -> LogPage(actions)
                         Over.MainProxy -> MainProxyPage(actions)
+                        is Over.ProxyUser -> ProxyUserPage(o.id, actions)
                         is Over.Port -> PortPage(o.tunnel, actions)
                         is Over.Requests -> RequestsPage(o.app, host, actions)
                         null -> when (page) {

@@ -73,6 +73,7 @@ import app.tunely.ui.netProblem
 import app.tunely.ui.Traffic
 import app.tunely.vpn.AppMeter
 import app.tunely.vpn.Requests
+import app.tunely.vpn.ProxyUse
 import app.tunely.vpn.SharedProxy
 import app.tunely.vpn.VpnBridge
 import app.tunely.vpn.VpnState
@@ -126,6 +127,7 @@ class ScreensTest {
         // The tests share one process, and these keep what the last one left.
         (field(Store, "_vault") as MutableStateFlow<Vault>).value = Vault()
         Usage.clear()
+        ProxyUse.clear()
         Store.init()
         GeoRules.init()
         shadowOf(ctx as Application).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
@@ -212,6 +214,7 @@ class ScreensTest {
             TunnelHub.status.value.mapValues { (_, s) -> s.copy(sent = s.sent + i * i * 900L, received = s.received + i * 80_000L + (i % 9) * (i % 7) * 60_000L) },
             now = now - (59 - i) * 1000,
         )
+        if (Store.vault.value.shareProxy) proxyTraffic(now)
         val phone = (0..59).map { i -> Used(i * 2_600L, i * 90_000L + (i % 9) * (i % 7) * 60_000L) }
         @Suppress("UNCHECKED_CAST")
         (field(SpeedMeter, "_recent") as MutableStateFlow<List<Used>>).value = phone
@@ -225,6 +228,31 @@ class ScreensTest {
                 .associate { (app, more) -> app to (sums[app] ?: Used()) + Used(more / 30, more) }
             Usage.report(sums, now = now)
         }
+    }
+
+    /** A few users of the proxy, with what they connect to. */
+    private fun useProxy() {
+        fun use(user: String, site: String, mb: Int, done: Boolean = false) = ProxyUse.visit(user, site).apply {
+            sent(mb * 40_000)
+            received(mb * 1_000_000)
+            if (done) cancel()
+        }
+        ProxyUse.heard("192.168.43.20", "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)")
+        ProxyUse.heard("192.168.43.31", "Mozilla/5.0 (Linux; Android 9; BRAVIA 4K)")
+        use(ProxyUse.HERE, "github.com", 38)
+        listOf("video.example.com" to 412, "chat.example.org" to 26, "cdn.example.net" to 9).forEach { (site, mb) -> use("192.168.43.20", site, mb) }
+        use("192.168.43.20", "news.example.com", 3, done = true)
+        use("192.168.43.31", "tv.example.com", 156, done = true)
+        ProxyUse.collect()
+    }
+
+    /** The last minute of them. */
+    private fun proxyTraffic(now: Long) {
+        for (i in 0..60) Traffic.sampleProxy(
+            mapOf(ProxyUse.HERE to Used(i * 4_000L, i * 60_000L), "192.168.43.20" to Used(i * i * 700L, (0..i).sumOf { (it % 9) * (it % 7) * 60_000L + 300_000 }), "192.168.43.31" to Used()),
+            mapOf("proxy" to Used((0..i).sumOf { (it % 5) * 90_000L }, i * 9_000L), "socks" to Used((0..i).sumOf { (it % 5) * 90_000L }, i * 9_000L)),
+            now - (60 - i) * 1000,
+        )
     }
 
     private var sums = emptyMap<String, Used>()
@@ -804,6 +832,7 @@ class ScreensTest {
         up(database, 300_000L)
         Store.setShareProxy(true)
         (field(SharedProxy, "_state") as MutableStateFlow<SharedProxy.State>).value = SharedProxy.State(listOf("192.168.43.1"), 2)
+        useProxy()
         open()
         compose.onAllNodes(hasText("2 reverse tunnels up, 2 devices on the hotspot", substring = true)).onFirst().assertExists()
         compose.onAllNodesWithText("Hotspot").onFirst().assertExists()
@@ -811,7 +840,14 @@ class ScreensTest {
         tab("Proxy")
         compose.onAllNodesWithText("Up for 12 days").onFirst().assertExists()
         compose.onAllNodesWithText("192.168.43.1 : 8080").onFirst().assertExists()
+        compose.onAllNodesWithText("Traffic of the proxy").onFirst().assertExists()
+        // The one that used the most comes right after the phone itself.
+        compose.onAllNodesWithText("192.168.43.20, 3 connections").onFirst().assertExists()
         shoot("proxy")
+        tap("iPhone")
+        compose.onAllNodesWithText("video.example.com").onFirst().assertExists()
+        shoot("proxy-user")
+        tap("Back")
         tap("Add")
         shoot("proxy-add")
         tap("Reverse tunnel", sheet = true)

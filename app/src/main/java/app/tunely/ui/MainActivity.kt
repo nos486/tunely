@@ -60,8 +60,11 @@ import app.tunely.service.SpeedMeter
 import app.tunely.service.SubscriptionUpdater
 import app.tunely.service.TunnelHub
 import app.tunely.service.TunnelService
+import app.tunely.vpn.ProxyUse
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -115,6 +118,8 @@ sealed interface Screen {
     data object Settings : Screen
     /** The ports of the main proxy. */
     data object MainProxy : Screen
+    /** What one user of the proxy does with it. */
+    data class ProxyUser(val id: String) : Screen
     /** A port or reverse tunnel, saved or new. */
     data class Port(val tunnel: PortTunnel) : Screen
     /** The DNS server, from another page. */
@@ -177,6 +182,8 @@ fun AppRoot(start: Tab = Tab.HOME) {
             while (seen) {
                 Traffic.sample(TunnelHub.status.value)
                 SpeedMeter.reading.value.speed.let { Traffic.sampleAll(Speed(it.up, it.down)) }
+                withContext(Dispatchers.IO) { ProxyUse.collect() }
+                Traffic.sampleProxy()
                 delay(1000)
             }
         }
@@ -202,7 +209,7 @@ fun AppRoot(start: Tab = Tab.HOME) {
                         onDetails = { go(Screen.Detail(it)) }, onAdd = { go(Screen.Edit(null, it)) }, onAddSocks = { go(Screen.Edit(null, Kind.XRAY, socks = true)) },
                         onSubscription = { go(Screen.Subscription(it)) }, onAddSubscription = { addingSub = true }, onKeyhan = { go(Screen.Keyhan) },
                     )
-                    Tab.PROXY -> ProxyScreen(onMain = { go(Screen.MainProxy) }, onOpen = { go(Screen.Port(it)) }, onAddServer = { go(Screen.Edit(null, Kind.SSH)) })
+                    Tab.PROXY -> ProxyScreen(onMain = { go(Screen.MainProxy) }, onUser = { go(Screen.ProxyUser(it)) }, onOpen = { go(Screen.Port(it)) }, onAddServer = { go(Screen.Edit(null, Kind.SSH)) })
                     Tab.FIREWALL -> FirewallScreen(
                         part, { part = it },
                         FirewallLinks(
@@ -267,6 +274,7 @@ private fun Page(s: Screen, stack: MutableList<Screen>, go: (Screen) -> Unit, ba
         Screen.Logs -> LogsScreen(onBack = back)
         Screen.Settings -> SettingsScreen(onBack = back, onKeyhan = { go(Screen.Keyhan) })
         Screen.MainProxy -> MainProxyScreen(onBack = back)
+        is Screen.ProxyUser -> ProxyUserScreen(s.id, onBack = back)
         is Screen.Port -> PortScreen(s.tunnel, onBack = back)
         Screen.Dns -> DnsPage(onBack = back)
         is Screen.PickApps -> PickAppsScreen(

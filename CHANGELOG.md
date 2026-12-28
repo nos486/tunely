@@ -6,6 +6,12 @@ Each change adds its lines under "## Next". To release, rename "## Next" to the 
 Without a section for its version, a release stops before it builds anything.
 -->
 
+## Next
+
+### New
+- **See who uses the proxy, and how much.** While the VPN is connected, the Proxy page draws a graph of the last minute for the proxy alone. Under it are this device and every device that shares the proxy, each with its speed and what it used today. Tap one for its last 7 days and the sites it connects to. Those sites are never saved.
+- Reverse tunnels and ports show the traffic that passes through them.
+
 ## 0.41.0
 
 ### New

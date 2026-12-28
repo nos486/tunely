@@ -36,6 +36,7 @@ import app.tunely.mac.Os
 import app.tunely.ssh.formatBytes
 import app.tunely.ui.DayBars
 import app.tunely.ui.TnIcons
+import app.tunely.vpn.ProxyUse
 import app.tunely.vpn.RequestCount
 import app.tunely.vpn.Requests
 import java.time.LocalDate
@@ -75,7 +76,10 @@ fun ReportsPage(actions: Actions, first: Span = Span.LIVE) {
     PageFrame("Reports", "What this ${Os.DEVICE} and each app use", actions = {
         Choice(Span.entries.map { it to it.title }, span) { span = it }
         if (history.days.isNotEmpty()) IconAction(TnIcons.Trash, "Clear history") {
-            actions.confirm("Clear data usage?", "What each app used so far is deleted from this ${Os.DEVICE}.", "Clear") { Usage.clear() }
+            actions.confirm("Clear data usage?", "What each app used so far, and who used the proxy, is deleted from this ${Os.DEVICE}.", "Clear") {
+                Usage.clear()
+                ProxyUse.clear()
+            }
         }
     }, scroll = false) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 28.dp)) {
