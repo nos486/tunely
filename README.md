@@ -41,11 +41,15 @@ These links always have the newest version, and Tunely tells you when a newer on
 
 <div align="center">
 
-**Android**
+**Simple: one button**
+
+<img src="docs/screens/android-simple.png" width="24%" alt="Simple on Android: one button to connect, the VPN in use, and switches for the ad blocker, Iran direct and secure DNS."> <img src="docs/screens/mac-simple.png" width="70%" alt="Simple on the Mac: the same button and switches.">
+
+**Advanced on Android**
 
 <img src="docs/screens/android-home.png" width="24%" alt="Home on Android: the switches of the firewall and the VPN, small buttons for the ad blocker, the hotspot, tunnels and rules, and a graph of the ways that traffic takes."> <img src="docs/screens/android-apps.png" width="24%" alt="The list of apps, with the way that each one goes: the VPN, direct, blocked or a connection of its own."> <img src="docs/screens/android-live.png" width="24%" alt="Live requests: each with its app, port, way and whether it was blocked."> <img src="docs/screens/android-dns.png" width="24%" alt="The ad blocker on the DNS page, with how many requests it blocked.">
 
-**Mac, Windows and Linux**
+**Advanced on Mac, Windows and Linux**
 
 <img src="docs/screens/mac-home.png" width="49%" alt="Home on the Mac: the switches of the firewall and the VPN, small buttons for the ad blocker, sharing, tunnels and rules, the graph of where traffic goes, and the apps that use the internet now."> <img src="docs/screens/mac-live.png" width="49%" alt="Live requests on the Mac: each with its app, way and size.">
 

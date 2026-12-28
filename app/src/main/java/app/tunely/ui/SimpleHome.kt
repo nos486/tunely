@@ -20,6 +20,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -57,10 +58,10 @@ import kotlinx.coroutines.withContext
 
 /** Asked once, before anything else, on a new install. */
 @Composable
-fun ModeQuestion(onPick: (AppMode) -> Unit) {
+fun ModeQuestion(onPick: (AppMode) -> Unit) = Surface(color = MaterialTheme.colorScheme.background) {
     val cs = MaterialTheme.colorScheme
     Column(
-        Modifier.fillMaxSize().background(cs.background).statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 24.dp),
+        Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
     ) {
         Icon(painterResource(R.drawable.ic_stat_tunnel), null, Modifier.size(52.dp), tint = cs.primary)
