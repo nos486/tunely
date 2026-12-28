@@ -132,21 +132,24 @@ object Hotspot {
     }
 
     private object AndroidMaker : Maker {
-        override fun start(ctx: Context, onStarted: (String, String, () -> Unit) -> Unit, onStopped: () -> Unit, onFailed: (String) -> Unit) {
+        override fun start(ctx: Context, onStarted: (String, String, () -> Unit) -> Unit, onStopped: () -> Unit, onFailed: (String) -> Unit) = ask(ctx, onStarted, onStopped, onFailed)
+
+        /** Named apart from what Android's callback has. */
+        private fun ask(ctx: Context, made: (String, String, () -> Unit) -> Unit, gone: () -> Unit, failed: (String) -> Unit) {
             if (Build.VERSION.SDK_INT < 33 && ctx.getSystemService(LocationManager::class.java)?.isLocationEnabled == false)
-                return onFailed("This version of Android wants Location to be on for this. Turn it on, and try again.")
-            val wifi = ctx.getSystemService(WifiManager::class.java) ?: return onFailed("This device has no Wi-Fi.")
+                return failed("This version of Android wants Location to be on for this. Turn it on, and try again.")
+            val wifi = ctx.getSystemService(WifiManager::class.java) ?: return failed("This device has no Wi-Fi.")
             try {
                 wifi.startLocalOnlyHotspot(object : WifiManager.LocalOnlyHotspotCallback() {
                     override fun onStarted(reservation: WifiManager.LocalOnlyHotspotReservation) {
-                        val made = reservation.softApConfiguration
+                        val config = reservation.softApConfiguration
                         @Suppress("DEPRECATION")
-                        onStarted(made.ssid.orEmpty().ifEmpty { "Hotspot" }, made.passphrase.orEmpty()) { reservation.close() }
+                        made(config.ssid.orEmpty().ifEmpty { "Hotspot" }, config.passphrase.orEmpty()) { reservation.close() }
                     }
 
-                    override fun onStopped() = onStopped()
+                    override fun onStopped() = gone()
 
-                    override fun onFailed(reason: Int) = onFailed(
+                    override fun onFailed(reason: Int) = failed(
                         when (reason) {
                             ERROR_NO_CHANNEL -> "There is no free Wi-Fi channel for it."
                             ERROR_INCOMPATIBLE_MODE -> "The phone's own hotspot may be on already, or its Wi-Fi is busy with something else."
@@ -156,9 +159,9 @@ object Hotspot {
                     )
                 }, Handler(Looper.getMainLooper()))
             } catch (e: SecurityException) {
-                onFailed("Android did not allow it: ${e.message}")
+                failed("Android did not allow it: ${e.message}")
             } catch (e: IllegalStateException) {
-                onFailed("Android is still busy with the last hotspot. Try again in a moment.")
+                failed("Android is still busy with the last hotspot. Try again in a moment.")
             }
         }
     }
