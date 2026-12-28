@@ -615,6 +615,67 @@ class ScreensTest {
         assertEquals(listOf("Default"), Store.vault.value.routeProfiles.map { it.name })
     }
 
+    /** The user is abroad: Iranian apps and sites need a VPN to Iran, and nothing else does. */
+    @Test fun groupsOfAppsGoTheWayTheProfileChose() {
+        fill()
+        listOf(Triple("ir.divar", "Divar", 0xFFA62626), Triple("cab.snapp.passenger", "Snapp", 0xFF21AA58), Triple("com.digikala", "Digikala", 0xFFEF4056)).forEach { (pkg, name, color) -> install(pkg, name, color) }
+        connect()
+        open()
+        tap("Default")
+        tap("New profile", sheet = true)
+        tap("Abroad")
+        compose.onAllNodes(hasText("Create") and SemanticsMatcher.keyIsDefined(SemanticsProperties.Disabled)).assertCountEquals(1)
+        tap("Amsterdam", sheet = true)
+        shoot("profile-new-abroad")
+        tap("Create")
+        await("3 apps, new ones join by themselves")
+        shoot("profile-abroad")
+        val iranian = listOf("ir.divar", "cab.snapp.passenger", "com.digikala")
+        fun ways(apps: List<String>) = apps.map(Store.vault.value::wayOfApp)
+        assertEquals("Abroad", Store.vault.value.currentRoutes.name)
+        assertEquals(List(3) { wireGuard.id }, ways(iranian))
+        assertEquals(wireGuard.id, Store.vault.value.rules[SiteRules.IRAN])
+        assertTrue(Store.vault.value.restDirect)
+        tap("Back")
+
+        // One that is installed later joins by itself.
+        install("ir.balad", "Balad", 0xFF1565C0)
+        NewApps.check(ctx)
+        tab("Apps")
+        await("4 apps, new ones join by themselves")
+        assertEquals(wireGuard.id, Store.vault.value.wayOfApp("ir.balad"))
+        shoot("apps-groups")
+
+        // A group of the user's own.
+        tap("Add a group")
+        compose.onAllNodes(hasSetTextAction()).onFirst().performSemanticsAction(SemanticsActions.SetText) { it(AnnotatedString("Work")) }
+        settle()
+        await("Chat")
+        tap("Chat")
+        shoot("group-new")
+        tap("Create")
+        tap("Work")
+        shoot("group-way")
+        tap("Blocked", sheet = true)
+        assertEquals(AppRoutes.BLOCK, Store.vault.value.wayOfApp("com.chat"))
+        // An app put into it later goes the same way.
+        tap("Work")
+        tap("Edit apps", sheet = true)
+        await("Video")
+        tap("Video")
+        tap("Save")
+        assertEquals(listOf(AppRoutes.BLOCK, AppRoutes.BLOCK), ways(listOf("com.chat", "com.video")))
+        // The app's own choice wins.
+        Store.setApp("com.chat", AppRoutes.DIRECT)
+        assertEquals(listOf(AppRoutes.DIRECT, AppRoutes.BLOCK), ways(listOf("com.chat", "com.video")))
+
+        // Only the profile in use changed.
+        tab("Home")
+        shoot("home-abroad")
+        Store.useRoutes(Store.vault.value.routeProfiles.first { it.name == "Default" }.id)
+        assertEquals(SiteRules.VPN, Store.vault.value.wayOfApp("ir.divar"))
+    }
+
     @Test fun theAppsOfTheVpnAreChosenLikeThoseOfAnyOtherWay() {
         fill()
         connect()

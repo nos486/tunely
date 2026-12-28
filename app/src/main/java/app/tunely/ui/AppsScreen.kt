@@ -47,6 +47,8 @@ import app.tunely.data.RouteProfile
 import app.tunely.data.SiteRules
 import app.tunely.data.Used
 import app.tunely.data.Vault
+import app.tunely.data.groupFor
+import app.tunely.data.isByGroup
 import app.tunely.geo.IranianApps
 import app.tunely.vpn.PhoneUsage
 import kotlinx.coroutines.Dispatchers
@@ -61,15 +63,15 @@ private const val PLAY_SERVICES = "com.google.android.gms"
  * be chosen for it.
  */
 @Composable
-fun AppsScreen(onApp: (String) -> Unit, onPickApps: (String) -> Unit, onProfile: (String?) -> Unit) = Scaffold(
+fun AppsScreen(onApp: (String) -> Unit, onPickApps: (String) -> Unit, onProfile: (String?) -> Unit, onGroup: (String?) -> Unit) = Scaffold(
     containerColor = MaterialTheme.colorScheme.background,
     topBar = { TabTopBar("Apps", "Tap one to block it or choose its way") { ProfileButton(onProfile) } },
 ) { pad ->
-    AppList(PaddingValues(start = Ds.screen, end = Ds.screen, top = pad.calculateTopPadding() + 6.dp, bottom = pad.calculateBottomPadding() + 24.dp), onApp, onPickApps)
+    AppList(PaddingValues(start = Ds.screen, end = Ds.screen, top = pad.calculateTopPadding() + 6.dp, bottom = pad.calculateBottomPadding() + 24.dp), onApp, onPickApps, onGroup)
 }
 
 @Composable
-private fun AppList(padding: PaddingValues, onApp: (String) -> Unit, onPickApps: (String) -> Unit) {
+private fun AppList(padding: PaddingValues, onApp: (String) -> Unit, onPickApps: (String) -> Unit, onGroup: (String?) -> Unit) {
     val vault by Store.vault.collectAsState()
     /** Only the apps that go this way (see [Vault.wayOfApp]). */
     var way by rememberSaveable { mutableStateOf<String?>(null) }
@@ -96,6 +98,12 @@ private fun AppList(padding: PaddingValues, onApp: (String) -> Unit, onPickApps:
         if (suggested.isNotEmpty()) item(key = "iranian") {
             IranianSuggestion(suggested, Modifier.animateItem().padding(top = Ds.gapXl)) { onPickApps(AppRoutes.DIRECT) }
         }
+        item(key = "groups") {
+            Column(Modifier.padding(top = Ds.gapXl), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Caption("$GROUPS_TITLE, in ${vault.currentRoutes.name}", Modifier.padding(start = 4.dp))
+                GroupList(vault.currentRoutes, vault, sites = false, onGroup)
+            }
+        }
         item(key = "ways") {
             Column(Modifier.padding(top = Ds.gapXl), verticalArrangement = Arrangement.spacedBy(Ds.gapM)) {
                 SearchField(query, "Search apps") { query = it }
@@ -105,7 +113,7 @@ private fun AppList(padding: PaddingValues, onApp: (String) -> Unit, onPickApps:
                 }
             }
         }
-        appGroup("Installed apps", shown, { it.pkg }) { app, shape -> AppRow(app.pkg, Used(), vault, shape) { onApp(app.pkg) } }
+        appGroup("Installed apps", shown, { it.pkg }) { app, shape -> AppRow(app.pkg, Used(), vault, shape, note = vault.groupFor(app.pkg)?.name?.takeIf { vault.appRoutes.isByGroup(app.pkg) }) { onApp(app.pkg) } }
         if (installed == null) item(key = "wait") { Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { Spinner() } }
         else if (shown.isEmpty()) item(key = "nomatch") { Muted("No app fits", Modifier.padding(start = 4.dp, top = 14.dp)) }
     }
@@ -133,14 +141,15 @@ private fun Others(vault: Vault, onChoose: () -> Unit) {
                     when {
                         routes.othersBlocked -> "Only apps you choose have internet"
                         routes.onlyListed -> "Only apps you choose use the VPN"
+                        vault.restDirect -> "They go direct, but for sites that a rule sends into the VPN"
                         routes.othersDirect -> "Choose who uses the VPN. Until then all apps do"
                         else -> "The ones you chose nothing for"
                     },
                 )
             }
-            if (routes.others != SiteRules.VPN) TonalButton(onClick = onChoose) { Text("Choose") }
+            if (vault.othersWay != SiteRules.VPN) TonalButton(onClick = onChoose) { Text("Choose") }
         }
-        Segmented(listOf("VPN", "Direct", "Blocked"), ways.indexOf(routes.others), { Store.setOthers(ways[it]) })
+        Segmented(listOf("VPN", "Direct", "Blocked"), ways.indexOf(vault.othersWay), { Store.setOthers(ways[it]) })
         if (routes.othersBlocked && vault.on) FirewallHint(vault)
     }
 }
@@ -350,7 +359,7 @@ internal fun LinkRow(title: String, text: String, onClick: () -> Unit) = Panel(o
 
 /** [other] is what the app does now, when that isn't the connection being edited. */
 @Composable
-private fun AppChoice(app: AppInfo, on: Boolean, other: String?, onClick: () -> Unit) {
+internal fun AppChoice(app: AppInfo, on: Boolean, other: String?, onClick: () -> Unit) {
     Panel(
         onClick = onClick,
         color = if (on) Fill.active else Fill.panel,

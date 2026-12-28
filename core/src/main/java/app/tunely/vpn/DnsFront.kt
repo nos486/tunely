@@ -324,6 +324,12 @@ class DnsFront(
             .firstOrNull { (s, f) -> answerOf(f, s, upstreamPort, (end - System.currentTimeMillis()).coerceAtLeast(0)) == address }?.first
     }
 
+    /** [req] to the site [name] instead of the stand-in address that was given for it. */
+    private fun to(req: Request, name: String): Request {
+        val n = name.toByteArray(Charsets.US_ASCII)
+        return Request(req.cmd, byteArrayOf(5, req.cmd.toByte(), 0, 3, n.size.toByte()) + n + byteArrayOf((req.port shr 8).toByte(), req.port.toByte()), req.port, false, name)
+    }
+
     /** [req] to the IPv4 address [to] instead, such as Keyhan's own DNS server for the VPN's stand-in one. */
     private fun at(req: Request, to: String): Request {
         val a = InetAddress.getByName(to).address
@@ -435,7 +441,7 @@ class DnsFront(
             out.write(byteArrayOf(5, if (signsIn) 2 else 0))
             out.flush()
             val name = if (signsIn) readName(input, out) else null
-            val req = readRequest(input) ?: return client.close()
+            val req = (readRequest(input) ?: return client.close()).let { r -> StandIns.nameOf(r.host)?.let { to(r, it) } ?: r }
             val r = if (named != null) named.invoke(name) else route?.invoke(client.port) ?: Route(upstreamPort)
             var up = r.port
             var app = r.app
@@ -820,6 +826,8 @@ class DnsFront(
                         }
                     } else {
                         val host = nameIn(buf) ?: InetAddress.getByAddress(addressIn(buf)).hostAddress ?: continue
+                        // Answers would come from another address than the app knows. It tries TCP next, as browsers do.
+                        if (StandIns.nameOf(host) != null) continue
                         val spot = spotOf(host, dstPort)
                         val live = spot?.live
                         if (live?.blocked == true) continue

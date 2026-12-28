@@ -71,7 +71,7 @@ object Store {
     @Synchronized
     private fun save(next: Vault) {
         // Said from the start: "never chosen" is only how old files look. So are .ir in Iran's rule and the row of four buttons, which load() has seen to.
-        val v = next.copy(power = next.power ?: if (next.mode == AppMode.ADVANCED) next.on else null, irSitesApart = true, moreShortcuts = true).withPortsApart()
+        val v = next.copy(power = next.power ?: if (next.mode == AppMode.ADVANCED) next.on else null, irSitesApart = true, moreShortcuts = true).withPortsApart().grouped()
         _vault.value = v
         val bytes = Host.current.encrypt(json.encodeToString(Vault.serializer(), v).encodeToByteArray())
         val tmp = File(file.path + ".tmp")
@@ -436,8 +436,7 @@ object Store {
     /** Makes [pkgs] the apps that use [target]: a connection's id, [AppRoutes.DIRECT] or [AppRoutes.BLOCK]. */
     @Synchronized
     fun setApps(target: String, pkgs: Collection<String>) {
-        val v = _vault.value
-        save(v.copy(appRoutes = v.appRoutes.assign(target, pkgs)))
+        save(_vault.value.withApps(target, pkgs))
     }
 
     /** Puts the apps [on] into the VPN and takes [off] out of it; see [Vault.withVpnApps]. */
@@ -452,11 +451,11 @@ object Store {
         save(v.copy(appRoutes = routes, directAsked = v.directAsked + asked))
     }
 
-    /** Sends the traffic of one app to [target]; null removes its rule. */
+    /** Sends the traffic of one app to [target], whatever its group does; null removes its rule. */
     @Synchronized
     fun setApp(app: String, target: String?) {
         val v = _vault.value
-        val r = v.appRoutes
+        val r = v.appRoutes.let { it.copy(byGroup = it.byGroup - app) }
         save(v.copy(appRoutes = if (target == null) r.copy(apps = r.apps - app, vpnOnly = r.vpnOnly - app, exits = r.exits - app) else r.copy(apps = r.apps + (app to target), exits = r.exits - app).settled()))
     }
 
@@ -527,7 +526,8 @@ object Store {
     @Synchronized
     fun setOthers(way: String) {
         val v = _vault.value
-        save(v.copy(appRoutes = v.appRoutes.withOthers(way)))
+        // Only the way into the VPN is against "Everything without a rule goes direct".
+        save(v.copy(appRoutes = v.appRoutes.withOthers(way), restDirect = v.restDirect && way != SiteRules.VPN))
     }
 
     /** Whether apps without a choice are blocked. What they do otherwise stays as it was. */
@@ -559,6 +559,41 @@ object Store {
     @Synchronized
     fun deleteRoutes(id: String) {
         save(_vault.value.withoutRoutes(id))
+    }
+
+    /** Changes the routing profile [id], in use or not. */
+    @Synchronized
+    fun changeRoutes(id: String, change: (RouteProfile) -> RouteProfile) = save(_vault.value.withRoutesChanged(id, change))
+
+    // ---- Groups of apps ----
+
+    /** Saves [group], new or changed. */
+    @Synchronized
+    fun putGroup(group: AppGroup) = save(_vault.value.withGroup(group))
+
+    /** Puts [app] into the group [id], or takes it out. */
+    @Synchronized
+    fun setInGroup(id: String, app: String, on: Boolean) {
+        val g = _vault.value.groups.firstOrNull { it.id == id } ?: return
+        putGroup(g.with(if (on) g.apps + app else g.apps - app))
+    }
+
+    @Synchronized
+    fun deleteGroup(id: String) = save(_vault.value.withoutGroup(id))
+
+    /** See [Vault.withGroupFirst]. */
+    @Synchronized
+    fun setGroupFirst(id: String) = save(_vault.value.withGroupFirst(id))
+
+    /** See [Vault.withApartFollowing]. */
+    @Synchronized
+    fun followGroup(profile: String, group: AppGroup) = save(_vault.value.withApartFollowing(profile, group))
+
+    /** See [Vault.withFound]. */
+    @Synchronized
+    fun setFound(apps: Set<String>) {
+        val next = _vault.value.withFound(apps)
+        if (next != _vault.value) save(next)
     }
 
     // ---- Keyhan ----

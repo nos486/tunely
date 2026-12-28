@@ -326,6 +326,8 @@ data class Vault(
     val savedRoutes: List<RouteProfile> = emptyList(),
     /** The id of the routing profile in use. */
     val routeProfile: String = RouteProfile.FIRST,
+    /** The user's groups of apps, for all routing profiles. An app that is in two follows the upper one. */
+    val groups: List<AppGroup> = emptyList(),
     /** Keyhan's section is in use (Settings). Off: it is hidden and never runs. See [withKeyhan]. */
     val keyhanOn: Boolean = false,
     /** Whether the firewall is on, as last chosen. Null until it was; read [on] instead. */
@@ -489,7 +491,8 @@ data class Vault(
 
     /** Those of the [iranian] apps to suggest sending direct: nothing is chosen for them, and the user wasn't asked yet. */
     fun directToSuggest(iranian: Set<String>): Set<String> =
-        if (appRoutes.onlyListed || appRoutes.othersBlocked) emptySet() else iranian - appRoutes.apps.keys - directAsked
+        if (appRoutes.onlyListed || appRoutes.othersBlocked || AppGroup.IRANIAN in appRoutes.groups) emptySet()
+        else iranian - appRoutes.apps.keys - directAsked - groups.firstOrNull { it.ready }?.removed.orEmpty()
 
     /** The connections chosen for at least one rule. */
     val ruleConnections: List<String> get() = connectionsIn(siteTargets + appRoutes.filterTargets())
@@ -596,6 +599,9 @@ data class Vault(
     fun isNearbyApp(app: String): Boolean = bypassLan && app in LocalWifiApps.packages &&
         !appRoutes.othersBlocked && !appRoutes.onlyListed && !restDirect
 
+    /** What was chosen for all apps without a choice of their own: [SiteRules.VPN], [AppRoutes.DIRECT] or [AppRoutes.BLOCK]. */
+    val othersWay: String get() = appRoutes.others.let { if (it == SiteRules.VPN && restDirect) AppRoutes.DIRECT else it }
+
     /** An app without a choice of its own uses the VPN, so what can be chosen is which ones don't. */
     val allUseVpn: Boolean get() = appRoutes.others == SiteRules.VPN && !restDirect
 
@@ -619,7 +625,9 @@ data class Vault(
         // Without a choice they are in it by themselves, except for those that look for devices nearby.
         val (free, chosen) = on.partition { allUseVpn && !isNearbyApp(it) }
         val direct = off.filter { allUseVpn && !isNearbyApp(it) }
-        return copy(appRoutes = appRoutes.copy(apps = appRoutes.apps - free.toSet() - off.toSet() + chosen.associateWith { SiteRules.VPN } + direct.associateWith { AppRoutes.DIRECT }, vpnOnly = appRoutes.vpnOnly - off.toSet()).settled())
+        // Against what their group says.
+        val apart = (on.associateWith { SiteRules.VPN } + off.associateWith { if (allUseVpn) AppRoutes.DIRECT else currentRoutes.rest }).filterKeys { groupFor(it) != null }
+        return copy(appRoutes = appRoutes.copy(apps = appRoutes.apps - free.toSet() - off.toSet() + chosen.associateWith { SiteRules.VPN } + direct.associateWith { AppRoutes.DIRECT } + apart, vpnOnly = appRoutes.vpnOnly - off.toSet()).settled())
     }
 
     /**
@@ -923,6 +931,10 @@ data class AppRoutes(
     val nets: Map<String, NetPin> = emptyMap(),
     /** On a computer: an app that goes [DIRECT] → the only network it goes out by. Read [routed] instead. */
     val exits: Map<String, Exit> = emptyMap(),
+    /** The id of an [AppGroup] → where its apps go, as in [apps]. A group that isn't here says nothing. */
+    val groups: Map<String, String> = emptyMap(),
+    /** What of [apps] was put there for a group, and not chosen by the user; see [regrouped]. */
+    val byGroup: Map<String, String> = emptyMap(),
     /**
      * Apps that go through a VPN connection or nowhere, also while the VPN is off for all others.
      * Which one is in [apps], as for any other; see [settled].
@@ -931,6 +943,9 @@ data class AppRoutes(
     /** Package name, or [EVERY] → what happens to its traffic to some places. No list in it is empty. */
     @SerialName("denied") val filters: Map<String, List<Filter>> = emptyMap(),
 ) {
+    /** All that says where whole apps go, to notice a change in it: whether for a group or not makes no difference. */
+    val ways: AppRoutes get() = copy(filters = emptyMap(), groups = emptyMap(), byGroup = emptyMap())
+
     /** The apps that may only use one kind of network. They have to be in the VPN for that, the direct ones too. */
     val pinned: Map<String, NetPin> get() = if (nets.isEmpty()) nets else nets.filter { (app, net) -> net != NetPin.ANY && app !in ALWAYS_OUTSIDE }
 
@@ -985,6 +1000,7 @@ data class AppRoutes(
 
     /** Without the connection [id], which was deleted: its apps are freed, and its filters stay, switched off. */
     fun without(id: String): AppRoutes = assign(id, emptyList()).copy(
+        groups = groups.filterValues { it != id }, byGroup = byGroup.filterValues { it != id },
         filters = filters.mapValues { (_, l) -> l.map { if (it.target == id) it.copy(target = SiteRules.VPN, on = false) else it } },
     )
 

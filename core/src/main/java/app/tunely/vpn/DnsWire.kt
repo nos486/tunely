@@ -6,6 +6,7 @@ import java.io.ByteArrayOutputStream
 object DnsWire {
     const val TYPE_A = 1
     const val TYPE_AAAA = 28
+    const val TYPE_HTTPS = 65
     /** How long an app may keep [refusal], in seconds. Short, for a site that is allowed after all. */
     private const val REFUSED_TTL = 60
     private const val TYPE_OPT = 41
