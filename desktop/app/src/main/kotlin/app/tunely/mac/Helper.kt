@@ -32,7 +32,11 @@ import kotlin.concurrent.thread
  *
  *     down <number>
  *     count <seconds, or 0 for no more>
+ *     gates [gate=<port>:<address>/<bits>:<gateway>:<DNS server>[,...]:<card>]...
  *     quit
+ *
+ * Each gate, on Linux only, is a proxy on 127.0.0.1 that leads out over that card by a gateway other than the
+ * network's own. These are all that there should be: the others end.
  *
  * It answers with "status <number> <up|down|failed> [why]", and with "count <line>" for what it counts.
  */
@@ -48,6 +52,7 @@ class Helper(private val proxy: Int, private val parts: File, private val say: (
     private var starts = 0
     private var startedAt = 0L
     private val dns: Dns? = if (Os.windows) null else Dns(folder)
+    private val gates: Gates? = if (Os.windows) null else Gates(parts) { say("log $it") }
     private val floor = Floor(folder) { say("log $it") }
     private val said = ArrayDeque<String>()
     private var counter: Process? = null
@@ -58,6 +63,7 @@ class Helper(private val proxy: Int, private val parts: File, private val say: (
         when (words[0]) {
             "quit" -> return false
             "count" -> count(words.getOrNull(1)?.toIntOrNull()?.takeIf { it in 0..3600 } ?: return true)
+            "gates" -> gates?.want(words.drop(1).mapNotNull(::gate))
             "up" -> {
                 val n = words.getOrNull(1)?.toIntOrNull() ?: return true
                 val w = parse(words.drop(2)) ?: return true
@@ -80,6 +86,7 @@ class Helper(private val proxy: Int, private val parts: File, private val say: (
 
     /** Now and then: starts Xray again if it ended by itself, but not forever if it never stays. */
     fun look() {
+        gates?.look()
         if (wanted == null) return
         if (xray?.isAlive == true) {
             // Windows takes the interface of an Xray that was ended away a moment later, and once took the next one's with it.
@@ -87,6 +94,8 @@ class Helper(private val proxy: Int, private val parts: File, private val say: (
             if (checks > 0) checks--
             if (!gone) {
                 dns?.check()
+                // A card that was plugged in since may be a strict one.
+                if (wanted?.range != Vpn.Range.NOTHING) dns?.loosen()
                 return
             }
             say("log The VPN's interface was gone, so it is made again")
@@ -102,6 +111,7 @@ class Helper(private val proxy: Int, private val parts: File, private val say: (
 
     fun close() {
         count(0)
+        gates?.want(emptyList())
         stop()
         floor.take()
         folder.deleteRecursively()
@@ -257,6 +267,14 @@ class Helper(private val proxy: Int, private val parts: File, private val say: (
         }
 
         private val app = Regex("""app=(1?\d{1,3}):(.+)""")
+
+        private const val IP = """\d{1,3}(?:\.\d{1,3}){3}"""
+        private val gate = Regex("""gate=(\d{4,5}):($IP)/(\d{1,2}):($IP):($IP(?:,$IP)*):([^/\s:]{1,15})""")
+
+        internal fun gate(word: String): Gate? {
+            val (port, address, bits, gateway, dns, card) = gate.matchEntire(word)?.destructured ?: return null
+            return Gate(port.toInt(), Card(Vpn.decode(card), "", CardKind.CABLE, address, bits.toInt(), dns = dns.split(',')), gateway)
+        }
 
         internal fun parse(words: List<String>): Wanted? {
             val names = when (words.getOrNull(0)) {
@@ -442,6 +460,82 @@ class Helper(private val proxy: Int, private val parts: File, private val say: (
     }
 
     /**
+     * The ways out by other gateways. Linux looks in one table of routes for all, unless a rule says otherwise: here,
+     * what an Xray of ours has marked goes by a table with that gateway in it.
+     */
+    private class Gates(private val parts: File, private val log: (String) -> Unit) {
+        private class Way(val gate: Gate, val number: Int, var xray: Process?, var starts: Int = 0)
+
+        private val ways = ArrayList<Way>()
+
+        init {
+            // Left by one that was killed.
+            var left = MOST
+            while (left-- > 0 && run("ip", "-4", "rule", "del", "priority", "$FIRST").code == 0) Unit
+        }
+
+        fun want(all: List<Gate>) {
+            ways.filter { it.gate !in all }.forEach { w ->
+                end(w)
+                ways -= w
+            }
+            (all.distinct() - ways.map { it.gate }.toSet()).forEach { g ->
+                val n = (FIRST until FIRST + MOST).firstOrNull { n -> ways.none { it.number == n } } ?: return@forEach
+                ways += Way(g, n, null).also(::begin)
+            }
+        }
+
+        fun look() = ways.forEach { w ->
+            if (w.xray?.isAlive != true && w.starts < 20) {
+                end(w)
+                begin(w)
+            }
+        }
+
+        private fun begin(w: Way) {
+            w.starts++
+            val g = w.gate
+            val table = "${w.number}"
+            try {
+                fun ip(vararg words: String) = run("ip", "-4", *words).let { if (it.code != 0) throw java.io.IOException(it.output.trim().take(200)) }
+                run("ip", "-4", "route", "flush", "table", table)
+                ip("route", "add", network(g.card), "dev", g.card.name, "src", g.card.address, "table", table)
+                ip("route", "add", "default", "via", g.gateway, "dev", g.card.name, "src", g.card.address, "table", table)
+                ip("rule", "add", "fwmark", table, "lookup", table, "priority", "$FIRST")
+                val p = ProcessBuilder(File(parts, Os.XRAY).path, "run", "-c", "stdin:").redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start()
+                w.xray = p
+                p.outputStream.use { it.write(Outside.config(MacNetwork(g.card.name, g.card.dns), g.port, ipv6 = false, from = g.card.address, mark = w.number).toByteArray()) }
+            } catch (e: Exception) {
+                end(w)
+                if (w.starts == 1) log("The way out by ${g.gateway} did not start: ${e.message}")
+            }
+        }
+
+        private fun end(w: Way) {
+            w.xray?.let { p ->
+                p.destroy()
+                if (!p.waitFor(3, TimeUnit.SECONDS)) p.destroyForcibly().waitFor(3, TimeUnit.SECONDS)
+            }
+            w.xray = null
+            run("ip", "-4", "rule", "del", "fwmark", "${w.number}", "priority", "$FIRST")
+            run("ip", "-4", "route", "flush", "table", "${w.number}")
+        }
+
+        private companion object {
+            /** The number of the first table, and of its mark. Also where the rules come: before the one for the usual table. */
+            const val FIRST = 21700
+            const val MOST = 50
+
+            /** The network of [card], as "192.168.1.0/24". */
+            fun network(card: Card): String {
+                val all = card.address.split('.').fold(0L) { a, n -> a shl 8 or n.toLong() }
+                val net = all shr (32 - card.prefix) shl (32 - card.prefix)
+                return listOf(24, 16, 8, 0).joinToString(".") { "${net shr it and 0xFF}" } + "/${card.prefix}"
+            }
+        }
+    }
+
+    /**
      * Leads the questions for names on Linux to the tunnel. Where systemd-resolved answers them, it is told, and
      * forgets it with the interface. Elsewhere another file lies over /etc/resolv.conf meanwhile, so nothing in
      * the real one ever changes, and it is gone after a restart of the PC at the latest.
@@ -457,11 +551,14 @@ class Helper(private val proxy: Int, private val parts: File, private val say: (
 
         private fun covered() = runCatching { MARK in list.readText() }.getOrDefault(false)
 
-        fun lead() {
-            // An answer to a socket tied to the network card comes from where the routes don't lead: strict ones drop it.
+        /** An answer to a socket tied to a network card comes from where the routes don't lead: strict ones drop it. */
+        fun loosen() {
             val filters = File("/proc/sys/net/ipv4/conf").listFiles().orEmpty().map { File(it, "rp_filter") }
             filters.filter { runCatching { it.readText().trim() }.getOrNull() == "1" }.forEach { f -> runCatching { f.writeText("2") } }
+        }
 
+        fun lead() {
+            loosen()
             val resolved = runCatching { list.readText() }.getOrDefault("").lineSequence().any { it.trim() == "nameserver 127.0.0.53" }
             if (resolved && tellResolved()) {
                 checks = CHECKS

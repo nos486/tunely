@@ -38,9 +38,11 @@ object Net {
     fun below(p: Profile): Int = if (p.net == NetPin.ANY) 0 else pinned(p.net).coerceAtLeast(0)
 
     /** A connection to [host] from the device itself, not through the VPN, and over [net] only. */
-    fun connect(host: String, port: Int, timeoutMs: Int, net: NetPin = NetPin.ANY): Socket {
-        val via = outside(net)
-        if (via < 0) throw IOException("No way out over $net")
+    fun connect(host: String, port: Int, timeoutMs: Int, net: NetPin = NetPin.ANY): Socket = connect(host, port, timeoutMs, outside(net))
+
+    /** The same by the proxy on [via], as [outside] says it. */
+    fun connect(host: String, port: Int, timeoutMs: Int, via: Int): Socket {
+        if (via < 0) throw IOException("The network for this is not there")
         val s = if (via > 0) {
             if (blocked(host)) throw UnknownHostException("$host is an IPv6 address, and IPv6 is off in Settings")
             Socks5Client.connect(via, host, port, timeoutMs).apply { soTimeout = 0 }

@@ -3,6 +3,7 @@ package app.tunely.mac
 import app.tunely.Host
 import app.tunely.data.AppRoutes
 import app.tunely.data.DnsSettings
+import app.tunely.data.Exit
 import app.tunely.data.Filter
 import app.tunely.data.Kind
 import app.tunely.data.LogBus
@@ -125,6 +126,15 @@ class WallTest {
         tunnels.setFirewall(false)
         waitFor("the firewall is down") { helper.said.last() == "down" }
         waitFor("it says so") { host.wall.value == WallState() }
+    }
+
+    @Test fun anAppWithoutItsNetworkIsRefused() {
+        Store.setExit(mail, Exit("no-such-card", "USB network"))
+        Tunnels(host).setFirewall(true)
+        waitFor("the app comes") { helper.said.lastOrNull()?.let { "app=" in it } == true }
+        val up = helper.said.last()
+        assertTrue(up, up.endsWith(" card=en0"))
+        assertFalse(ask("example.com", Regex(" app=(\\d+):" + Regex.escape(mail.replace(" ", "%20"))).find(up)!!.groupValues[1]))
     }
 
     @Test fun sitesBlockedByNameTakeAllTraffic() {

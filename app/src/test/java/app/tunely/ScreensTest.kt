@@ -489,6 +489,26 @@ class ScreensTest {
         assertEquals(emptyMap<String, NetPin>(), Store.vault.value.appRoutes.nets)
     }
 
+    @Test fun aCableIsOfferedOnceOneIsIn() {
+        fill()
+        connect()
+        val cm = ctx.getSystemService(ConnectivityManager::class.java)
+        shadowOf(cm).setNetworkCapabilities(cm.activeNetwork, ShadowNetworkCapabilities.newInstance().also { shadowOf(it).addTransportType(NetworkCapabilities.TRANSPORT_ETHERNET) })
+        open()
+        tab("Firewall")
+        tap("Wired only")
+        tap("Maps")
+        tap("Done")
+        assertEquals(mapOf("com.maps" to NetPin.LAN), Store.vault.value.appRoutes.pinned)
+        shoot("firewall-wired")
+        tab("Reports")
+        tap("Today")
+        tap("Video")
+        tap("Wired", sheet = true)
+        assertEquals(NetPin.LAN, Store.vault.value.appRoutes.pinned["com.video"])
+        shoot("app-sheet-wired")
+    }
+
     @Test fun aConnectionIsKeptToOneNetworkInItsSettings() {
         fill()
         connect()
