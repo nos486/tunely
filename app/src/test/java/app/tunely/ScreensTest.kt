@@ -520,7 +520,7 @@ class ScreensTest {
         scrollTo("Paris")
         tap("Paris")
         tap("Edit")
-        tap("Wi-Fi only")
+        tap("Wi-Fi")
         shoot("edit-network")
         tap("Save")
         assertEquals(NetPin.WIFI, Store.profile(ikev2.id)!!.net)
