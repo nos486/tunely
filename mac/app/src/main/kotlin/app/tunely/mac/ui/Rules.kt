@@ -104,6 +104,7 @@ private fun wayName(rule: Rule, vault: Vault): String = when {
     else -> targetName(rule.way, vault) + if (rule.vpnOnly) ", VPN only" else ""
 }
 
+@Composable
 private fun wayColor(way: String): Color = when (way) {
     AppRoutes.DIRECT, Filter.ALLOW -> Status.Good
     AppRoutes.BLOCK -> Status.Bad
