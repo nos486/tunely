@@ -15,7 +15,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -47,6 +46,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -448,7 +449,10 @@ private fun GraphCard(order: List<ChainEntry>, host: MacHost, actions: Actions, 
         }
         // It draws all the time while it moves, so it stands still in a window that is only left open.
         val moves = seen && LocalWindowInfo.current.isWindowFocused
-        BoxWithConstraints(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+        // How wide the graph is, in pixels: known after it was measured once.
+        var width by remember { mutableStateOf(0) }
+        val roomy = with(LocalDensity.current) { width >= 640.dp.roundToPx() }
+        Box(Modifier.weight(1f).onSizeChanged { width = it.width }, contentAlignment = Alignment.Center) {
             val cards = rememberCards()
             // "VPN only", or the apps that go out by one network of the computer.
             fun openGate(g: Gate) { actions.picking = g.exit?.let(::targetOf) ?: AppRoutes.VPN_ONLY }
@@ -463,7 +467,7 @@ private fun GraphCard(order: List<ChainEntry>, host: MacHost, actions: Actions, 
             fun openProxy() = actions.proxy(ProxyPart.PROXY)
             // Who sends has boxes of its own where the window has room for them.
             val using = proxyLive(users)
-            val senders = if (maxWidth < 640.dp || using == null && tunnelLines(vault, statuses, Os.DEVICE).isEmpty()) emptyList() else listOfNotNull(
+            val senders = if (!roomy || using == null && tunnelLines(vault, statuses, Os.DEVICE).isEmpty()) emptyList() else listOfNotNull(
                 Sender(TnIcons.Apps, "Apps on this ${Os.DEVICE}", if (speeds.size == 1) "1 uses the internet now" else "${speeds.size} use the internet now", proxy = false, rate = speeds.sumOf { it.second.total }),
                 using?.takeIf { it.devices > 0 }?.let { Sender(TnIcons.Laptop, "Devices on the network", if (it.names.size == it.devices) it.names.distinct().joinToString(", ") else devices(it.devices), proxy = true, rate = it.rate) },
                 using?.takeIf { it.here }?.let { Sender(TnIcons.Proxy, "Programs on the proxy", "On this ${Os.DEVICE}", proxy = true, rate = it.rate) },
