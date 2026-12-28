@@ -141,6 +141,8 @@ class ScreensTest {
             // There is no key store here.
             override fun encrypt(plain: ByteArray) = plain
             override fun decrypt(data: ByteArray) = data
+            // The machine that runs this has networks with names like those of a hotspot.
+            override fun sharedAddresses() = emptyList<java.net.InterfaceAddress>()
         }
         // The tests share one process, and these keep what the last one left.
         Usage.clear()
