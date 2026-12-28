@@ -261,7 +261,7 @@ private fun Lockdown() {
 }
 
 @Composable
-private fun WayIcon(icon: ImageVector, color: Color) =
+internal fun WayIcon(icon: ImageVector, color: Color) =
     Box(Modifier.size(34.dp).background(color.copy(alpha = 0.13f), RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
         Icon(icon, null, Modifier.size(18.dp), tint = color)
     }

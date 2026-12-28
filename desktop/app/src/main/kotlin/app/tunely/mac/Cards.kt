@@ -19,8 +19,11 @@ object Cards {
 
     private fun windows(): List<Card> {
         val out = Windows.routes().filter { it.isDefault }.sortedBy { it.metric }
-        return Windows.adapters().filter { it.up && !it.isTunnel && it.address != null && !it.address.startsWith("127.") && !MacHost.isVirtual("${it.name} ${it.about}") }.map { a ->
-            Card(a.name, a.name, windowsKind(a.type, a.about), a.address!!, a.prefix, out.firstOrNull { it.card == a.index }?.gateway, a.dns.ifEmpty { MacNetwork.FALLBACK })
+        return Windows.adapters().filter { it.up && !it.isTunnel && it.address != null && !it.address.startsWith("127.") }.mapNotNull { a ->
+            val gateway = out.firstOrNull { it.card == a.index }?.gateway
+            // In a virtual machine, and where virtual machines share the card, a virtual one leads out.
+            if (gateway == null && MacHost.isVirtual("${a.name} ${a.about}")) return@mapNotNull null
+            Card(a.name, a.name, windowsKind(a.type, a.about), a.address!!, a.prefix, gateway, a.dns.ifEmpty { MacNetwork.FALLBACK })
         }
     }
 
@@ -34,10 +37,12 @@ object Cards {
 
     private fun linux(): List<Card> {
         val out = gateways(run("ip", "-4", "route", "show", "default").output)
-        return NetworkInterface.networkInterfaces().toList().filter { it.isUp && !it.isLoopback && it.name != Helper.TUNNEL && !MacHost.isVirtual(it.name) }.mapNotNull { i ->
+        return NetworkInterface.networkInterfaces().toList().filter { it.isUp && !it.isLoopback && it.name != Helper.TUNNEL && (it.name in out || !MacHost.isVirtual(it.name)) }.mapNotNull { i ->
             val at = ipv4(i) ?: return@mapNotNull null
             val folder = File("/sys/class/net/${i.name}")
-            val kind = linuxKind(i.name, File(folder, "wireless").exists() || File(folder, "phy80211").exists(), folder.canonicalPath) ?: return@mapNotNull null
+            val kind = linuxKind(i.name, File(folder, "wireless").exists() || File(folder, "phy80211").exists(), folder.canonicalPath)
+                // A bridge that leads out has the cable in it.
+                ?: CardKind.CABLE.takeIf { i.name in out && !i.isPointToPoint } ?: return@mapNotNull null
             Card(i.name, kind.words, kind, at.address.hostAddress, at.networkPrefixLength.toInt(), out[i.name], MacNetwork.dnsOf(i.name).ifEmpty { MacNetwork.FALLBACK })
         }
     }
