@@ -187,6 +187,8 @@ fun ShortcutRow(
     onEdit: () -> Unit,
     modifier: Modifier = Modifier,
     size: Dp = 44.dp,
+    /** There is little room, so a button with a long name gets more of it. */
+    tight: Boolean = false,
 ) {
     val shown = vault.shortcuts.mapNotNull { k -> shortcutView(k, vault, statuses, shared, ads, place)?.let { k to it } }
     val beats = remember { mutableStateMapOf<String, Int>() }
@@ -203,11 +205,12 @@ fun ShortcutRow(
             delay(ROUND_MS)
         }
     }
+    fun share(v: ShortcutView) = if (tight) maxOf(v.title.length, v.text.length).coerceIn(8, 12) / 8f else 1f
     Row(modifier.fillMaxWidth()) {
         shown.forEach { (k, v) ->
-            key(k) { ShortcutButton(v, if (k == Shortcuts.ADS) MaterialTheme.colorScheme.error else good(), beats[k] ?: 0, size, Modifier.weight(1f), { if (v.does == null) onHold(k) else onTap(k) }) { onHold(k) } }
+            key(k) { ShortcutButton(v, if (k == Shortcuts.ADS) MaterialTheme.colorScheme.error else good(), beats[k] ?: 0, size, Modifier.weight(share(v)), { if (v.does == null) onHold(k) else onTap(k) }) { onHold(k) } }
         }
-        ShortcutButton(ShortcutView("Edit", "", TnIcons.Edit, ShortcutMood.OFF, "Choose the buttons"), Color.Unspecified, 0, size, Modifier.weight(1f), onEdit, null)
+        ShortcutButton(ShortcutView("Edit", "", TnIcons.Edit, ShortcutMood.OFF, "Choose the buttons"), Color.Unspecified, 0, size, Modifier.weight(if (tight) 0.8f else 1f), onEdit, null)
     }
 }
 

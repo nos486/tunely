@@ -297,7 +297,7 @@ private fun SmallButtons(host: MacHost, actions: Actions) {
     var editing by remember { mutableStateOf(false) }
     val place = ShortcutPlace(computer = true, wall = if (!vault.on) "Firewall off" else if (wallState(vault, host).problem != null) "Not working" else null, whole = whole)
     ShortcutRow(
-        vault, statuses, shared, ads, place, seen, size = 38.dp,
+        vault, statuses, shared, ads, place, seen, size = 38.dp, tight = true,
         onTap = { key -> actions.save { flipShortcut(key) } }, onHold = { key -> openShortcut(key, actions) }, onEdit = { editing = true },
     )
     if (editing) Sheet("Buttons on Home", { editing = false }, { Action("Done", strong = true) { editing = false } }) { ShortcutChoices(vault, statuses, shared, ads, place, actions) }

@@ -16,7 +16,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: android, java: 17, dir: app/build/screens, task: ':app:testDebugUnitTest --tests *ScreensTest* :core:test' }
+          - { name: android, java: 17, dir: app/build/screens, task: ':app:testDebugUnitTest --tests *ScreensTest* :core:test --continue' }
           - { name: mac, java: 21, dir: mac/app/build/screens, task: '--configure-on-demand :mac:test --tests *ScreensTest*' }
     steps:
       - uses: actions/checkout@v5

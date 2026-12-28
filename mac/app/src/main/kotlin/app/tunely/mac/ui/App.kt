@@ -66,10 +66,11 @@ import java.awt.Toolkit
 import java.awt.datatransfer.DataFlavor
 import java.awt.datatransfer.StringSelection
 
-/** The same as the tabs of the Android app. */
+/** As the tabs of the Android app, and with room for the proxy. */
 enum class Page(val title: String, val icon: ImageVector) {
     HOME("Home", TnIcons.Home),
     VPN("VPN", TnIcons.Servers),
+    APPS("Apps", TnIcons.Apps),
     PROXY("Proxy", TnIcons.Proxy),
     FIREWALL("Firewall", TnIcons.Shield),
     DNS("DNS", TnIcons.Globe),
@@ -265,6 +266,7 @@ fun App(host: MacHost, tunnels: Tunnels, problem: String? = null, first: Page = 
                         null -> when (page) {
                             Page.HOME -> HomePage(host, actions)
                             Page.VPN -> ConnectionsPage(host, actions)
+                            Page.APPS -> AppsPage(host, actions)
                             Page.PROXY -> ProxyPage(actions)
                             Page.FIREWALL -> FirewallPage(host, actions)
                             Page.DNS -> DnsPage(host, actions)

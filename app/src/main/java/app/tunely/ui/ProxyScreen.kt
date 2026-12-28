@@ -67,7 +67,7 @@ fun portColor(mood: PortMood): Color = when (mood) {
 
 /** The proxies and ports of this phone, what other devices may use of them, and what is open on servers. */
 @Composable
-fun ProxyScreen(onMain: () -> Unit, onOpen: (PortTunnel) -> Unit, onAddServer: () -> Unit) {
+fun ProxyScreen(onBack: () -> Unit, onMain: () -> Unit, onOpen: (PortTunnel) -> Unit, onAddServer: () -> Unit) {
     val vault by Store.vault.collectAsState()
     val statuses by TunnelHub.status.collectAsState()
     val shared by SharedProxy.state.collectAsState()
@@ -79,7 +79,7 @@ fun ProxyScreen(onMain: () -> Unit, onOpen: (PortTunnel) -> Unit, onAddServer: (
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TabTopBar("Proxy", proxyLine(vault, statuses, shared, "hotspot").ifEmpty { "Ports, reverse tunnels and the hotspot" }) {
+            BackTopBar("Proxy", onBack) {
                 PrimaryButton(onClick = { adding = true }) {
                     Icon(TnIcons.Plus, null, Modifier.padding(end = 6.dp).size(16.dp))
                     Text("Add")

@@ -101,7 +101,7 @@ class MainActivity : ComponentActivity() {
 enum class Tab(val title: String, val icon: ImageVector) {
     HOME("Home", TnIcons.Home),
     VPN("VPN", TnIcons.Servers),
-    PROXY("Proxy", TnIcons.Proxy),
+    APPS("Apps", TnIcons.Apps),
     FIREWALL("Firewall", TnIcons.Shield),
     DNS("DNS", TnIcons.Globe),
     REPORTS("Reports", TnIcons.Chart),
@@ -114,6 +114,8 @@ sealed interface Screen {
     data class Detail(val id: String) : Screen
     data object Logs : Screen
     data object Settings : Screen
+    /** The proxies and ports of this phone and on servers. */
+    data object Proxy : Screen
     /** The ports of the main proxy. */
     data object MainProxy : Screen
     /** A port or reverse tunnel, saved or new. */
@@ -193,7 +195,7 @@ fun AppRoot(start: Tab = Tab.HOME) {
                     Tab.HOME -> HomeScreen(
                         onDetails = { go(Screen.Detail(it)) }, onApp = { app = it }, onPickApps = { go(Screen.PickApps(it)) }, onSites = { go(Screen.Sites(it)) },
                         onConnections = { show(Tab.VPN) }, onApps = { show(Tab.REPORTS) }, onSettings = { go(Screen.Settings) }, onLogs = { go(Screen.Logs) }, onProfile = onProfile,
-                        onProxy = { show(Tab.PROXY) },
+                        onProxy = { go(Screen.Proxy) },
                         onShortcut = { key ->
                             val rule = Shortcuts.ruleOf(key)
                             val own = Shortcuts.ownOf(key)
@@ -204,7 +206,7 @@ fun AppRoot(start: Tab = Tab.HOME) {
                                     dnsPart = DnsPart.ADS
                                     show(Tab.DNS)
                                 }
-                                else -> show(Tab.PROXY)
+                                else -> go(Screen.Proxy)
                             }
                         },
                     )
@@ -212,11 +214,11 @@ fun AppRoot(start: Tab = Tab.HOME) {
                         onDetails = { go(Screen.Detail(it)) }, onAdd = { go(Screen.Edit(null, it)) }, onAddSocks = { go(Screen.Edit(null, Kind.XRAY, socks = true)) },
                         onSubscription = { go(Screen.Subscription(it)) }, onAddSubscription = { addingSub = true }, onKeyhan = { go(Screen.Keyhan) },
                     )
-                    Tab.PROXY -> ProxyScreen(onMain = { go(Screen.MainProxy) }, onOpen = { go(Screen.Port(it)) }, onAddServer = { go(Screen.Edit(null, Kind.SSH)) })
+                    Tab.APPS -> AppsScreen(onApp = { app = it }, onPickApps = { go(Screen.PickApps(it)) }, onProfile = onProfile)
                     Tab.FIREWALL -> FirewallScreen(
                         part, { part = it },
                         FirewallLinks(
-                            onApp = { app = it }, onPickApps = { go(Screen.PickApps(it)) },
+                            onPickApps = { go(Screen.PickApps(it)) },
                             onAddRule = { go(Screen.AddRule) }, onRule = { go(Screen.Rule(it)) }, onOwnRule = { go(Screen.OwnRule(it)) },
                             onRequests = { go(Screen.Requests(it)) }, onPickRequests = { go(Screen.PickRequests) },
                             onProfile = onProfile,
@@ -270,12 +272,13 @@ private fun Page(s: Screen, stack: MutableList<Screen>, go: (Screen) -> Unit, ba
                 else -> EditorScreen(id = s.id, onBack = back, onDeleted = onDeleted, onDetails = onDetails, onOpenDns = onOpenDns, onApps = onApps)
             }
         }
-        is Screen.Detail -> DetailScreen(id = s.id, onBack = back, onProxy = { show(Tab.PROXY) }, onUsage = { show(Tab.REPORTS) }, onEdit = {
+        is Screen.Detail -> DetailScreen(id = s.id, onBack = back, onProxy = { go(Screen.Proxy) }, onUsage = { show(Tab.REPORTS) }, onEdit = {
             val editor = if (Store.profile(s.id)?.isKeyhan == true) Screen.Keyhan else Screen.Edit(s.id)
             if (before() == editor) back() else go(editor)
         })
         Screen.Logs -> LogsScreen(onBack = back)
         Screen.Settings -> SettingsScreen(onBack = back, onKeyhan = { go(Screen.Keyhan) })
+        Screen.Proxy -> ProxyScreen(onBack = back, onMain = { go(Screen.MainProxy) }, onOpen = { go(Screen.Port(it)) }, onAddServer = { go(Screen.Edit(null, Kind.SSH)) })
         Screen.MainProxy -> MainProxyScreen(onBack = back)
         is Screen.Port -> PortScreen(s.tunnel, onBack = back)
         Screen.Dns -> DnsPage(onBack = back)

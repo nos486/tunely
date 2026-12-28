@@ -71,7 +71,7 @@ import app.tunely.vpn.SharedProxy
 
 /**
  * At the top of the home page, in one card: the firewall and the VPN, each with a button of its own, then
- * the small buttons, and the connection of the VPN. [p] is that connection, or null when there is none yet.
+ * the small buttons, the connection of the VPN, and the proxy. [p] is that connection, or null when there is none yet.
  */
 @Composable
 fun HomeHeader(
@@ -84,6 +84,7 @@ fun HomeHeader(
     onAdd: () -> Unit,
     /** Opens what a small button is about; see [app.tunely.data.Shortcuts]. */
     onShortcut: (String) -> Unit,
+    onProxy: () -> Unit,
     onVpn: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -126,6 +127,13 @@ fun HomeHeader(
         Line()
         if (p != null) HeaderRow({ Badge(p, vault.exitIps[p.id], 28.dp) }, p.displayName, p.address, 0f, "Choose another", onChoose)
         else HeaderRow({ Icon(TnIcons.Servers, null, Modifier.size(20.dp), tint = cs.primary) }, "Add your first connection", "A V2Ray link, an OpenVPN or WireGuard file, or a server to sign in to", -90f, "Go to VPN", onAdd)
+        Line()
+        val shared by SharedProxy.state.collectAsState()
+        val mood = tunnelsMood(vault, statuses)
+        HeaderRow(
+            { Icon(TnIcons.Proxy, null, Modifier.size(20.dp), tint = portColor(if (mood == PortMood.OFF && shared.devices > 0) PortMood.UP else mood)) }, "Proxy",
+            proxyLine(vault, statuses, shared, "hotspot").ifEmpty { "Reverse tunnels, ports, and the hotspot" }, -90f, "Open the proxy page", onProxy,
+        )
     }
 }
 

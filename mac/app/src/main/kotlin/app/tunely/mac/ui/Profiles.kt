@@ -133,7 +133,7 @@ internal fun NewProfile(host: MacHost, actions: Actions) {
             Option("Copy of ${current.name}", current.summary, start == Start.COPY) { start = Start.COPY }
         }
         if (some && !whole) Note("This only works while all of this ${Os.DEVICE}'s traffic goes through the VPN. Choose that in Settings.", Status.Warn)
-        Note("It is used at once. Then choose more for it under Apps and Rules on the firewall's page.")
+        Note("It is used at once. Then choose more for it under Apps, and under Rules on the firewall's page.")
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
         if (picking) Action("Back") { picking = false } else Action("Cancel") { actions.newProfile = false }
