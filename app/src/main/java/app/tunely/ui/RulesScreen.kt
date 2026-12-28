@@ -232,6 +232,7 @@ fun SitesScreen(target: String, onBack: () -> Unit, onOpen: (String) -> Unit, on
 fun AddRuleScreen(onBack: () -> Unit, onPick: (String) -> Unit, onOwn: () -> Unit) {
     val vault by Store.vault.collectAsState()
     var tab by remember { mutableIntStateOf(0) }
+    var filtering by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     val keys = remember(tab, query) {
         val q = query.trim()
@@ -246,6 +247,9 @@ fun AddRuleScreen(onBack: () -> Unit, onPick: (String) -> Unit, onOwn: () -> Uni
             Column(Modifier.padding(horizontal = Ds.screen, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(Ds.gapM)) {
                 Panel(onClick = onOwn, color = Fill.active) {
                     ListRow("IP addresses or sites of your own", "Ranges like 10.20.0.0/16, addresses and names you type in")
+                }
+                Panel(onClick = { filtering = true }, color = Fill.active) {
+                    ListRow("One site, by port or by app", "Such as SSH to example.com through the VPN, and its web pages direct")
                 }
                 Segmented(listOf("Services", "Countries"), tab, { tab = it })
                 Field(
@@ -277,6 +281,7 @@ fun AddRuleScreen(onBack: () -> Unit, onPick: (String) -> Unit, onOwn: () -> Uni
             }
         }
     }
+    if (filtering) FilterSheet(AppRoutes.EVERY, null) { filtering = false }
 }
 
 /** Where the sites of [key] go. A tap is saved at once; the VPN picks it up by itself. */
@@ -410,7 +415,7 @@ fun OwnRuleScreen(id: String?, onBack: () -> Unit) {
             if (parsed.bad.isNotEmpty()) item {
                 Note("Not an IPv4 address, a range or a site: " + parsed.bad.take(5).joinToString(", "), Tone.Bad)
             }
-            item { Muted("Separate them with new lines, spaces or commas. A site stands for everything under it too: example.com is also www.example.com.") }
+            item { Muted("Separate them with new lines, spaces or commas. A site stands for everything under it too: example.com is also www.example.com. This is for all ports. For some ports of a site only, add a filter.") }
             item { Caption("Where they go while the VPN is on", Modifier.padding(start = 4.dp, top = 6.dp)) }
             item { TargetRow("VPN connection", "The connection started as VPN", target == SiteRules.VPN) { target = SiteRules.VPN } }
             item { TargetRow("Direct", "Not through the VPN: the phone's own internet", target == AppRoutes.DIRECT) { target = AppRoutes.DIRECT } }
