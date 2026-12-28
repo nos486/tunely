@@ -9,6 +9,7 @@ Without a section for its version, a release stops before it builds anything.
 ## Next
 
 ### New
+- **Home shows which network direct traffic leaves by.** On a computer, apps that you keep to one network or gateway now have a row and a line of their own in **Direct**, with the name of the network and their speed, and no longer sit among the other direct apps. On the phone, the rows for Wi-Fi only and mobile data only say so in words. A network that is gone turns its row red.
 - **Groups of apps.** Put apps in a group once, and each profile chooses where the whole group goes: direct, the VPN, one certain connection, or blocked. An app that you add to the group later goes the same way in every profile. Home still shows each app by its own icon.
   - A choice for a single app wins over its group. If an app is in two groups, the upper one in the list decides, and the app's sheet says so.
   - **Android:** the group **Iranian apps** is there from the start. Tunely finds them, and the ones you install later join by themselves.
@@ -16,6 +17,8 @@ Without a section for its version, a release stops before it builds anything.
   - **In Iran:** Iranian apps and sites go direct, all else through the VPN.
   - **Abroad:** Iranian apps and sites go through a VPN to Iran, all else direct. It only asks which connection leads to Iran.
 - **Home shows when the proxy is in use**, on every system. The proxy is a station of its own in the graph, after your device, and its line goes on to the connection that it uses. Next to it are the devices, the connections and the speed. On Android, the Proxy row on Home says the same. It goes away when nothing uses the proxy.
+
+- **All rules of the firewall in one list**, on every system, under Firewall, Rules. Each line says who it is about, where to, and the way out: apps and groups that are blocked, direct or on a connection of their own, filters for a site or a port, your own lists, services and countries. The rule that wins is on top. What your rules do stays as it was.
 
 ### Better
 - **The Proxy page has two tabs**, on every system: Proxy, and Tunnels for reverse tunnels and ports. Hold the Tunnels button on Home, or right-click it on a computer, to get right there.

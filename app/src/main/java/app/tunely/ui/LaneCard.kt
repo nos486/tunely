@@ -30,7 +30,7 @@ import app.tunely.ssh.formatBytes
 
 /** One way in the graph on the home screen, and who takes it. */
 @Composable
-fun LaneCard(lane: Lane, look: LaneLook, st: TunnelStatus?, exit: ExitIp?, place: LanePlace, onGate: (GateRule) -> Unit, proxy: ProxyLive?, onProxy: () -> Unit, onClick: () -> Unit) {
+fun LaneCard(lane: Lane, look: LaneLook, st: TunnelStatus?, exit: ExitIp?, place: LanePlace, onGate: (GateRule) -> Unit, proxy: ProxyLive?, onProxy: () -> Unit, gateOpen: (Gate) -> Boolean = { true }, gateRate: (Gate) -> Long = { 0 }, onClick: () -> Unit) {
     val (fill, edge) = look.strength
     val shape = RoundedCornerShape(Ds.radiusM)
     val speed = if (!look.flows) null else if (lane.kind == LaneKind.DIRECT) look.rate.takeIf { look.busy } else Traffic.of(lane.profile?.id).lastOrNull()?.let { it.up + it.down }
@@ -64,18 +64,31 @@ fun LaneCard(lane: Lane, look: LaneLook, st: TunnelStatus?, exit: ExitIp?, place
                 val trouble = st?.phase.let { it == Phase.ERROR || it == Phase.RECONNECTING }
                 Muted(
                     if (trouble) (if (st?.phase == Phase.ERROR) "Not working" else st?.message.orEmpty().ifEmpty { "Reconnecting…" })
-                    else listOfNotNull(lane.who, lane.via.takeIf { it.isNotEmpty() }?.let { "via ${it.joinToString(" › ")}" }).joinToString(" · "),
+                    else listOfNotNull(lane.who, lane.gates.takeIf { lane.kind == LaneKind.DIRECT && it.isNotEmpty() }?.let { "${it.size + 1} ways out" }, lane.via.takeIf { it.isNotEmpty() }?.let { "via ${it.joinToString(" › ")}" }).joinToString(" · "),
                     color = if (trouble) StatusColors.Bad else MaterialTheme.colorScheme.onSurfaceVariant, lines = 1,
                 )
             }
             if (speed != null) Text(formatBytes(speed) + "/s", fontFamily = Mono, fontSize = Ds.textMono, color = look.color, maxLines = 1)
         }
-        if (lane.apps.isNotEmpty()) AppIconStack(lane.apps, max = 5, size = 22.dp)
+        if (lane.apps.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            AppIconStack(lane.apps, max = 5, size = 22.dp)
+            // Beside the rows of single networks, this one says what the rest takes.
+            if (lane.kind == LaneKind.DIRECT && lane.gates.isNotEmpty()) Text(ANY_NETWORK, fontSize = Ds.textMeta, maxLines = 1)
+        }
         if (lane.sites.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Icon(TnIcons.Route, "Sites", Modifier.size(13.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             Muted(lane.sites.joinToString(", "), lines = 1)
         }
-        GateRows(lane, place, onGate) { AppIconStack(it, max = 5, size = 22.dp) }
+        GateRows(lane, place, { onGate(it.rules.first()) }) { gate ->
+            val open = gateOpen(gate)
+            val rate = gateRate(gate)
+            AppIconStack(gate.apps, max = 3, size = 22.dp)
+            Text(
+                if (open) gate.title else "${gate.title} · not connected, no internet", Modifier.weight(1f).padding(start = 8.dp),
+                fontSize = Ds.textMeta, color = if (open) MaterialTheme.colorScheme.onSurface else StatusColors.Bad, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            if (open && rate >= 1024) Text(formatBytes(rate) + "/s", Modifier.padding(start = 8.dp), fontFamily = Mono, fontSize = Ds.textMono, color = look.color, maxLines = 1)
+        }
         ProxyRow(proxy, place, onProxy) { live ->
             Column(Modifier.weight(1f)) {
                 Text("Proxy", fontWeight = FontWeight.Medium, fontSize = Ds.textMeta)

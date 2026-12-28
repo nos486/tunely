@@ -1,6 +1,18 @@
 package app.tunely.mac.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.draw.alpha
+import app.tunely.data.Filter
+import app.tunely.data.Rule
+import app.tunely.data.firewallRules
+import app.tunely.data.hasSwitch
+import app.tunely.data.rest
+import app.tunely.data.withGroup
+import app.tunely.data.withRest
+import app.tunely.mac.MacApps
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -71,6 +83,9 @@ internal fun AddRule(actions: Actions) {
             MenuChoice("One site, by port or by app", "Such as SSH to example.com through the VPN, and its web pages direct", TnIcons.Shield) { filtering = true },
             MenuChoice("IP addresses or sites", "Ranges and names that you type in", TnIcons.Edit) { actions.open(Over.OwnList(null)) },
             MenuChoice("A service or a country", "Such as YouTube, or sites in Iran", TnIcons.Globe) { adding = true },
+        ) + (if (SiteRules.IR_SITES in vault.rules) emptyList() else listOf(
+            MenuChoice("Every .ir site", "All names under .ir, also those hosted abroad", TnIcons.Globe) { actions.save { Store.setRule(SiteRules.IR_SITES, AppRoutes.DIRECT) } },
+        )) + listOf(
             MenuChoice("An app", "Such as Telegram, under Apps", TnIcons.Apps) { actions.go(Page.APPS) },
         )
     }) { open -> Action("Add a rule", strong = true, icon = TnIcons.Plus, onClick = open) }
@@ -81,7 +96,28 @@ internal fun AddRule(actions: Actions) {
     if (filtering) FilterSheet(AppRoutes.EVERY, null, "", actions) { filtering = false }
 }
 
-/** Where addresses, sites, countries and services go. */
+/** What a rule's way is called on its tag. */
+private fun wayName(rule: Rule, vault: Vault): String = when {
+    rule.way == Filter.ALLOW -> "Allowed"
+    rule.vpnOnly && rule.way == SiteRules.VPN -> "VPN only"
+    rule.way == SiteRules.VPN -> "VPN"
+    else -> targetName(rule.way, vault) + if (rule.vpnOnly) ", VPN only" else ""
+}
+
+@Composable
+private fun wayColor(way: String): Color = when (way) {
+    AppRoutes.DIRECT, Filter.ALLOW -> Status.Good
+    AppRoutes.BLOCK -> Status.Bad
+    else -> accent
+}
+
+/** Where the apps of a rule are picked: see [PickAppsSheet]. */
+private fun pickerOf(rule: Rule): String = rule.exit?.let(::targetOf) ?: if (rule.vpnOnly) AppRoutes.VPN_ONLY else rule.way
+
+/**
+ * Every rule of the firewall in one list, the one that wins first: who, where to, and the way out. Each is changed
+ * where it stands, or with its pencil.
+ */
 @Composable
 internal fun RulesPart(actions: Actions) {
     val vault by Store.vault.collectAsState()
@@ -89,87 +125,95 @@ internal fun RulesPart(actions: Actions) {
     val scope = rememberCoroutineScope()
     LaunchedEffect(vault.rules.keys) { GeoRules.sync(onlyMissing = true) }
     val busy = vault.rules.keys.any { status[it]?.updating == true }
+    val rules = vault.firewallRules()
+    val p = vault.currentRoutes
+    /** The filter that is being changed, and whose it is. */
+    var filter by remember { mutableStateOf<Pair<String, Filter>?>(null) }
 
     Scrolling {
-        Panel {
-            Setting("Everything without a rule", if (vault.restDirect) "Only what a rule sends into the VPN uses it" else "All traffic uses the VPN, except what a rule sends elsewhere") {
-                Choice(listOf(false to "Uses the VPN", true to "Goes direct"), vault.restDirect) { actions.save { Store.setRestDirect(it) } }
-            }
-        }
-
-        Panel {
-            val st = status[SiteRules.IRAN]
-            BuiltInRule(
-                vault, SiteRules.IRAN, title(SiteRules.IRAN),
-                if (SiteRules.IRAN !in vault.rules) "Off: they go like all other sites" else "Known Iranian sites: " + summary(st),
-                if (SiteRules.IRAN in vault.rules && st?.error != null && !st.updating) Status.Bad else muted, actions,
-            )
-            BuiltInRule(
-                vault, SiteRules.IR_SITES, "Every .ir site",
-                if (SiteRules.IR_SITES !in vault.rules) "Off: only those in the list for Iran follow its rule" else "All of them, also those hosted abroad. This wins over the rule for Iran",
-                muted, actions,
-            )
-        }
-
-        Caption("Your IP addresses and sites")
-        if (vault.ownRules.isEmpty()) Panel(onClick = { actions.open(Over.OwnList(null)) }) {
-            Text("Add a list", fontWeight = FontWeight.Medium, color = accent)
-            Note("For example, 10.20.0.0/16 and company.com only through your company's connection, or your bank's site around the VPN.")
-        } else Rows(*vault.ownRules.map { r ->
-            @Composable {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Column(Modifier.weight(1f)) {
-                        Text(r.displayName, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Note(ownSummary(r), lines = 1)
+        Note("Who, where to, and the way out. Upper rules win, and Tunely keeps a narrower rule above a wider one.")
+        Panel(padding = PaddingValues(0.dp)) {
+            Column {
+                RuleLine(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), "", { Note("From") }, { Note("To") }) { Note("Goes out by") }
+                rules.forEachIndexed { i, rule ->
+                    Line()
+                    val st = rule.site?.let { status[it] }
+                    val where = rule.filter?.label ?: rule.own?.displayName ?: rule.site?.let(::title)
+                    val dim = if (rule.on) 1f else 0.5f
+                    RuleLine(
+                        Modifier.padding(horizontal = 16.dp, vertical = 9.dp), "${i + 1}",
+                        from = {
+                            val g = rule.group
+                            val icons = g?.apps?.toList() ?: rule.apps
+                            Row(Modifier.alpha(dim), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                                if (icons.isEmpty()) WayIcon(TnIcons.Apps, muted, 26.dp) else AppIconStack(icons, max = 3, size = 24.dp)
+                                Column {
+                                    Text(
+                                        g?.name ?: if (rule.everyone) "Everyone" else rule.apps.take(2).joinToString(", ") { MacApps.name(it) } + if (rule.apps.size > 2) " and ${rule.apps.size - 2} more" else "",
+                                        fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    )
+                                    if (g != null) Note(if (icons.size == 1) "1 app" else "${icons.size} apps", lines = 1)
+                                }
+                            }
+                        },
+                        to = {
+                            Column(Modifier.alpha(dim)) {
+                                if (where == null) Note("Anywhere") else Text(where, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                rule.own?.let { Note(ownSummary(it), lines = 1) }
+                                if (rule.site != null && rule.site != SiteRules.IR_SITES) Note(summary(st), if (st?.error != null && !st.updating) Status.Bad else muted, lines = 1)
+                            }
+                        },
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                when (rule.kind) {
+                                    Rule.Made.LIST -> Target(vault, own = true, rule.way, dim = !rule.on) { way -> actions.save { Store.putOwnRule(rule.own!!.copy(target = way)) } }
+                                    Rule.Made.SITES -> Target(vault, own = false, rule.way) { way -> actions.save { Store.setRule(rule.site!!, way) } }
+                                    Rule.Made.GROUP -> Target(vault, own = true, rule.way) { way -> actions.save { Store.changeRoutes(p.id) { it.withGroup(rule.group!!.id, way) } } }
+                                    else -> {
+                                        Tag(wayName(rule, vault), if (rule.on) wayColor(rule.way) else muted)
+                                        rule.exit?.let { Tag(it.title, accent) }
+                                    }
+                                }
+                            }
+                            when (rule.kind) {
+                                Rule.Made.FILTER -> IconAction(TnIcons.Edit, "Edit") { filter = (rule.apps.firstOrNull() ?: AppRoutes.EVERY) to rule.filter!! }
+                                Rule.Made.LIST -> IconAction(TnIcons.Edit, "Edit") { actions.open(Over.OwnList(rule.own!!.id)) }
+                                Rule.Made.GROUP -> IconAction(TnIcons.Edit, "Edit ${rule.group!!.name}") { actions.group = rule.group }
+                                Rule.Made.APPS -> IconAction(TnIcons.Edit, "Choose the apps") { actions.picking = pickerOf(rule) }
+                                Rule.Made.SITES -> IconAction(TnIcons.Trash, "Remove") { actions.save { Store.setRule(rule.site!!, null) } }
+                            }
+                            if (rule.hasSwitch) Switch(rule.on) { on -> actions.save { Store.setRuleOn(rule, on) } }
+                        }
                     }
-                    Target(vault, own = true, r.target, dim = !r.on) { actions.save { Store.putOwnRule(r.copy(target = it)) } }
-                    IconAction(TnIcons.Edit, "Edit") { actions.open(Over.OwnList(r.id)) }
-                    Switch(r.on) { actions.save { Store.putOwnRule(r.copy(on = it)) } }
+                }
+                Line()
+                RuleLine(Modifier.padding(horizontal = 16.dp, vertical = 9.dp), "", { Text("Everything else", fontWeight = FontWeight.Medium) }, { Note("What no rule is about") }) {
+                    Choice(listOf(SiteRules.VPN to "VPN", AppRoutes.DIRECT to "Direct", AppRoutes.BLOCK to "Blocked"), p.rest) { way -> if (way != p.rest) actions.save { Store.changeRoutes(p.id) { it.withRest(way) } } }
                 }
             }
-        }.toTypedArray())
-
-        Caption("Filters, for one app or for all")
-        FilterList(null, actions)
-
-        val listed = vault.rules - SiteRules.IRAN - SiteRules.IR_SITES
-        Caption("Services and countries")
-        if (listed.isEmpty()) Note("None")
-        else Rows(*listed.toList().map { (key, target) ->
-            @Composable {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Column(Modifier.weight(1f)) {
-                        Text(title(key), fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        val st = status[key]
-                        Note(summary(st), if (st?.error != null && !st.updating) Status.Bad else muted)
-                    }
-                    Target(vault, own = false, target) { actions.save { Store.setRule(key, it) } }
-                    IconAction(TnIcons.Trash, "Remove") { actions.save { Store.setRule(key, null) } }
-                }
-            }
-        }.toTypedArray())
+        }
         if (vault.rules.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Column(Modifier.weight(1f)) { Note("The lists are updated once a week by themselves.") }
+            Column(Modifier.weight(1f)) { Note("The lists of services and countries are updated once a week by themselves.") }
             Action(if (busy) "Updating…" else "Update lists", enabled = !busy) { scope.launch(Dispatchers.IO) { runCatching { GeoRules.updateAll() } } }
         }
         if (vault.effectiveDns.route == DnsRoute.REMOTE && vault.rules.keys.any { SiteRules.isCountry(it) && it != SiteRules.IRAN }) {
             Note("With DNS at the other end, sites of a country under names like .com are missed. Choose DNS servers of your own in the firewall's overview to catch them.")
         }
-        Note("If two match, filters win, then your own lists, then the app's way, then services, then .ir sites, then countries. An app that goes direct or is blocked is so for everything. Of two lists, the narrower range or the longer name wins. A connection chosen for a rule runs next to the VPN, and if it is down, its traffic is blocked rather than sent another way.")
+        Note("Blocking, and keeping an app to one network, hold with the VPN and without it. Where a rule sends traffic holds while the VPN is on. A blocked app is blocked for everything, and a direct app goes direct for everything but its own filters. A connection chosen for a rule runs next to the VPN, and if it is down, its traffic is blocked rather than sent another way.")
     }
+    filter?.let { (who, f) -> FilterSheet(who, f, "", actions) { filter = null } }
 }
 
-/** One of the two rules that are always on the page, with a switch: Iran, and all of .ir. */
+/** One line of the list in three columns, after its place in it. */
 @Composable
-private fun BuiltInRule(vault: Vault, key: String, title: String, about: String, color: Color, actions: Actions) {
-    val target = vault.rules[key]
-    Setting(title, about, color) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (target != null) Target(vault, own = false, target) { actions.save { Store.setRule(key, it) } }
-            Switch(target != null) { on -> actions.save { Store.setRule(key, if (on) AppRoutes.DIRECT else null) } }
-        }
+private fun RuleLine(modifier: Modifier, place: String, from: @Composable () -> Unit, to: @Composable () -> Unit, way: @Composable () -> Unit) =
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Box(Modifier.width(18.dp)) { Note(place) }
+        Box(Modifier.weight(1f)) { from() }
+        Box(Modifier.weight(1.2f)) { to() }
+        Box(Modifier.weight(1.3f)) { way() }
     }
-}
 
 /** Services and countries without a rule, and where to send the one that is picked. */
 @Composable
@@ -178,7 +222,7 @@ private fun AddSheet(vault: Vault, onClose: () -> Unit, onAdd: (String, String) 
     var countries by remember { mutableStateOf(false) }
     val found = remember(search, countries) {
         val q = search.trim()
-        (if (countries) SiteRules.countries else SiteRules.SERVICES.map { it.key }).filter { it !in vault.rules && it != SiteRules.IRAN && (q.isEmpty() || SiteRules.name(it).contains(q, ignoreCase = true)) }
+        (if (countries) SiteRules.countries else SiteRules.SERVICES.map { it.key }).filter { it !in vault.rules && (q.isEmpty() || SiteRules.name(it).contains(q, ignoreCase = true)) }
     }
     Sheet("A rule for a service or a country", onClose, { Action("Cancel", onClick = onClose) }) {
         Choice(listOf(false to "Services", true to "Countries"), countries) { countries = it }

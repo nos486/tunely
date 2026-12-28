@@ -15,7 +15,9 @@ import app.tunely.ui.LaneKind
 import app.tunely.ui.Mood
 import app.tunely.ui.PROXY_ONLY
 import app.tunely.ui.Traffic
+import app.tunely.ui.detail
 import app.tunely.ui.lanesOf
+import app.tunely.ui.title
 import app.tunely.ui.lanesOfWall
 import app.tunely.ui.line
 import app.tunely.ui.proxyLive
@@ -118,6 +120,15 @@ class HomeStateTest {
         mapOf("bank" to AppRoutes.DIRECT, "mail" to SiteRules.VPN, "work" to own.id, "game" to AppRoutes.BLOCK),
         nets = mapOf("bank" to NetPin.WIFI, "video" to NetPin.MOBILE, "mail" to NetPin.WIFI, "game" to NetPin.WIFI), vpnOnly = setOf("mail", "work"),
     )
+
+    @Test fun aNetworkOfTheComputerIsARowOfDirect() {
+        val lan = app.tunely.data.Exit("eth0", "LAN", "192.168.1.254")
+        val routes = AppRoutes(mapOf("backup" to AppRoutes.DIRECT, "bank" to AppRoutes.DIRECT, "mail" to AppRoutes.DIRECT), exits = mapOf("backup" to lan, "mail" to lan))
+        val direct = lanesOf(vault.copy(appRoutes = routes), listOf("chat"), gates = true).first { it.kind == LaneKind.DIRECT }
+        assertEquals(listOf("bank"), direct.apps)
+        assertEquals(listOf(Gate(emptyList(), listOf("backup", "mail"), lan)), direct.gates)
+        assertEquals("LAN" to "eth0, gateway 192.168.1.254", direct.gates.single().let { it.title to it.detail })
+    }
 
     @Test fun appsWithARuleHaveALineOfTheirOwn() {
         val lanes = lanesOf(vault.copy(appRoutes = ruled), listOf("chat"), gates = true)
