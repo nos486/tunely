@@ -6,6 +6,12 @@ Each change adds its lines under "## Next". To release, rename "## Next" to the 
 Without a section for its version, a release stops before it builds anything.
 -->
 
+## Next
+
+### Better
+- **Home shows every rule of the firewall**, on every system. Each way in **Where traffic goes** says what leads there: sites, ports, your lists, services and countries, tunnels and private networks, next to the apps.
+- **A VPN that is on only for its networks has a way of its own on Home**, with these networks, such as 192.168.1.0/24. It says so when no app uses it.
+
 ## 0.46.0
 
 ### New

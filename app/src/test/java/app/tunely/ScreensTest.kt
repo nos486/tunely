@@ -801,6 +801,41 @@ class ScreensTest {
         shoot("rules-both")
     }
 
+    /** The first page is a picture of the firewall's list: each rule stands on the way that it leads to. */
+    @Test fun theGraphShowsEveryRule() {
+        fill()
+        Store.putVpnNets(ikev2, listOf("192.168.1.0/24"))
+        Store.startForNets(ikev2.id)
+        Store.setRule("s-tiktok", AppRoutes.BLOCK)
+        Store.putFilter(AppRoutes.EVERY, Filter("tracker.example"))
+        Store.putFilter("com.chat", Filter("files.example.com", 443, target = wireGuard.id))
+        Store.putTunnel(PortTunnel(server = ssh.id, forward = Forward(type = ForwardType.REMOTE_SOCKS), on = true, name = "Web server"))
+        connect()
+        TunnelHub.update(ikev2.id) { it.copy(phase = Phase.CONNECTED, since = System.currentTimeMillis() - 60_000, proxyPort = 52020) }
+        open()
+        listOf("192.168.1.0/24", "TikTok", "tracker.example", "files.example.com:443", "Web server", "Local network", "Office network").forEach { text ->
+            assertTrue(text, compose.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty())
+        }
+        compose.onAllNodesWithText("Only these networks, no apps").assertCountEquals(1)
+        for (look in 1..2) {
+            Store.setTheme(look)
+            shoot("home-all-rules-$look")
+        }
+        // The page of the connection tells more, and has a way to stop it.
+        compose.onAllNodes(hasText("Only these networks, no apps") and hasClickAction()).onFirst().performSemanticsAction(SemanticsActions.OnClick)
+        settle()
+        shoot("detail-networks")
+        compose.onAllNodesWithText("Networks behind it").onFirst().assertExists()
+        tap("Back")
+        // Without the VPN, only what holds then.
+        Store.clearChain()
+        vpnState().value = VpnState(walled = true)
+        settle()
+        shoot("home-all-rules-off")
+        compose.onAllNodes(hasText("192.168.1.0/24", substring = true)).onFirst().assertExists()
+        assertTrue(compose.onAllNodes(hasText("Office network", substring = true)).fetchSemanticsNodes().isEmpty())
+    }
+
     @Test fun aWayThatOnlySitesTakeOpensThoseSites() {
         fill()
         connect()

@@ -53,8 +53,10 @@ import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import app.tunely.data.Exit
+import app.tunely.data.RuleSection
 import app.tunely.service.Phase
 import app.tunely.service.TunnelStatus
 import kotlin.math.roundToInt
@@ -301,8 +303,31 @@ val Gate.title: String get() = exit?.let { it.name.ifEmpty { it.card } } ?: rule
 /** More about the network of a computer: "eth0, gateway 192.168.1.1". Empty for all others. */
 val Gate.detail: String get() = exit?.let { e -> listOfNotNull(e.card.takeIf { e.name.isNotEmpty() && it != e.name }, e.gateway.takeIf { it.isNotEmpty() }?.let { "gateway $it" }).joinToString(", ") }.orEmpty()
 
-/** The networks of a way in one line: "192.168.1.0/24, 10.0.0.0/8 and 2 more". */
-val Lane.netsText: String get() = nets.take(3).joinToString(", ") + if (nets.size > 3) " and ${nets.size - 3} more" else ""
+/** The sign for the rules of this part. */
+val RuleSection.icon: ImageVector get() = when (this) {
+    RuleSection.TUNNELS -> TnIcons.Proxy
+    RuleSection.NEAR -> TnIcons.Servers
+    RuleSection.LISTS -> TnIcons.Route
+    RuleSection.SITES -> TnIcons.Globe
+    else -> TnIcons.Shield
+}
+
+/** What the rules are about, in one text: "YouTube, Telegram and 3 more". [name] gives that of an app. */
+fun LaneRules.text(name: (String) -> String): String = rules.take(MOST_RULES).joinToString(", ") { r ->
+    if (r.apps.isEmpty()) r.what else r.apps.take(2).joinToString(", ", transform = name) + (if (r.apps.size > 2) " and ${r.apps.size - 2} more" else "") + ": " + r.what
+} + if (rules.size > MOST_RULES) " and ${rules.size - MOST_RULES} more" else ""
+
+private const val MOST_RULES = 6
+
+/** A row for each part of the firewall's list with rules that lead this way. */
+@Composable
+fun RuleRows(lane: Lane, name: @Composable (String) -> String, size: TextUnit) = lane.rules.forEach { r ->
+    val names = r.rules.take(MOST_RULES).flatMap { it.apps.take(2) }.distinct().associateWith { name(it) }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Icon(r.section.icon, r.section.title, Modifier.size(13.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(r.text { names[it] ?: it }, fontSize = size, lineHeight = size * 1.35f, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+}
 
 /** The rows of a card that the lines of its gates lead to. [content] shows some apps and what they are kept to. A tap opens the list, as the station does. */
 @Composable
@@ -344,7 +369,7 @@ private fun lookOf(lane: Lane, statuses: Map<String, TunnelStatus>, on: Boolean,
         LaneKind.DIRECT -> LaneLook(Palette.good(dark), flows = lane.who != NOTHING, closed = false, TnIcons.Globe, rate)
         LaneKind.BLOCKED -> LaneLook(Palette.bad(dark), flows = false, closed = true, TnIcons.Close)
         LaneKind.PROXY -> LaneLook(accent, flows = up, closed = false, null, rate)
-        else -> LaneLook(accent, flows = (on || !lane.open || lane.side) && up && lane.who != NOTHING, closed = false, null, rate)
+        else -> LaneLook(accent, flows = (on || !lane.open || lane.apart) && up && lane.who != NOTHING, closed = false, null, rate)
     }
 }
 

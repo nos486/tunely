@@ -270,6 +270,17 @@ class ScreensTest {
         }
         for (part in listOf(FirewallPart.RULES, FirewallPart.LIVE)) draw(File(out, "${part.name.lowercase()}-readme.png")) { App(host, tunnels, first = Page.FIREWALL, part = part) }
         draw(File(out, "home-rules.png"), 1000, 1240) { App(host, tunnels) }
+        // One more connection, only for the networks behind it.
+        Store.putVpnNets(list[2], listOf("192.168.1.0/24"))
+        Store.startForNets(list[2].id)
+        TunnelHub.update(list[2].id) { it.copy(phase = Phase.CONNECTED, since = System.currentTimeMillis() - 60_000, proxyPort = 52013) }
+        for (mode in 1..2) {
+            Store.setTheme(mode)
+            draw(File(out, "home-all-rules-$mode.png"), 1250, 1240) { App(host, tunnels) }
+        }
+        draw(File(out, "details-networks.png")) { App(host, tunnels, over = Over.Details(list[2].id)) }
+        Store.removeFrom(list[2].id)
+        TunnelHub.update(list[2].id) { it.copy(phase = Phase.OFF, proxyPort = 0) }
         // More than one network, and apps that are kept to one of them.
         val modem = Exit("usb0", "USB network")
         val other = Exit("eth0", "Cable", "192.168.1.9")

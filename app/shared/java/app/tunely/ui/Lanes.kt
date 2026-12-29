@@ -3,10 +3,17 @@ package app.tunely.ui
 import app.tunely.data.AppRoutes
 import app.tunely.data.ChainEntry
 import app.tunely.data.Exit
+import app.tunely.data.ExitIp
+import app.tunely.data.Filter
 import app.tunely.data.NetPin
 import app.tunely.data.Profile
+import app.tunely.data.Rule
+import app.tunely.data.RuleSection
 import app.tunely.data.SiteRules
 import app.tunely.data.Vault
+import app.tunely.data.firewallRules
+import app.tunely.data.section
+import java.util.Locale
 
 enum class LaneKind { VPN, PROXY, OWN, DIRECT, BLOCKED }
 
@@ -22,6 +29,12 @@ data class Gate(val rules: List<GateRule>, val apps: List<String>, val exit: Exi
     val key: Any get() = exit?.id ?: rules
 }
 
+/** A rule in the graph: what it is about, for the [apps] or for everyone. */
+data class LaneRule(val what: String, val apps: List<String> = emptyList())
+
+/** The rules of one part of the firewall's list. */
+data class LaneRules(val section: RuleSection, val rules: List<LaneRule>)
+
 /** One way that traffic can take, as the graph on the home screen shows it. */
 data class Lane(
     val kind: LaneKind,
@@ -36,18 +49,27 @@ data class Lane(
     val sites: List<String> = emptyList(),
     /** The apps that come here by a line of their own. They are not in [apps]. */
     val gates: List<Gate> = emptyList(),
-    /** The private networks behind the connection, as 10.0.0.0/8, whose addresses go through it whoever asks for them. */
-    val nets: List<String> = emptyList(),
-    /** The connection is on only for its [nets], also while the VPN is off. */
+    /** The rules of the firewall that lead here, by the part of its list that they are in. */
+    val rules: List<LaneRules> = emptyList(),
+    /** The connection is on only for the networks behind it, also while the VPN is off. */
     val side: Boolean = false,
 ) {
     val key: String get() = profile?.id ?: kind.name
 
     /** Something comes here by the ordinary line too, or nothing at all does. */
-    val open: Boolean get() = gates.isEmpty() || apps.isNotEmpty() || sites.isNotEmpty() || nets.isNotEmpty() || who == ALL_OTHERS
+    val open: Boolean get() = gates.isEmpty() || apps.isNotEmpty() || sites.isNotEmpty() || rules.isNotEmpty() || who == ALL_OTHERS
 
-    /** No app and no site goes here, only what is in the networks behind it. */
-    val netsOnly: Boolean get() = kind == LaneKind.OWN && (side || nets.isNotEmpty()) && apps.isEmpty() && gates.isEmpty() && sites.isEmpty()
+    /** As the rules name it: a connection's id, or what [AppRoutes] has for it. */
+    val way: String get() = profile?.id ?: if (kind == LaneKind.BLOCKED) AppRoutes.BLOCK else AppRoutes.DIRECT
+
+    /** Only rules lead here, about neither apps nor lists of sites. */
+    val onlyRules: Boolean get() = (side || rules.isNotEmpty()) && apps.isEmpty() && gates.isEmpty() && sites.isEmpty()
+
+    /** The page of the connection says more about it than the list of rules. */
+    val aboutNets: Boolean get() = onlyRules && profile != null && rules.all { it.section == RuleSection.NEAR }
+
+    /** What it carries has nothing to do with the VPN, and goes on without it. */
+    val apart: Boolean get() = side || rules.isNotEmpty() && rules.all { it.section == RuleSection.TUNNELS }
 }
 
 private const val ALL_OTHERS = "All other apps"
@@ -80,24 +102,44 @@ private fun Lane.gated(routes: AppRoutes): Lane {
     )
 }
 
-/** With the networks behind the connections, each on the way of its own. One that nothing else uses gets a way for them. */
-private fun List<Lane>.withNets(vault: Vault): List<Lane> {
-    val nets = vault.vpnNetsNow.toMap()
-    val side = vault.sideConnections.toSet()
-    if (nets.isEmpty() && side.isEmpty()) return this
-    fun who(id: String) = if (id in nets) "Only these networks, no apps" else "Its networks are not known yet"
-    val known = map { lane ->
-        val id = lane.profile?.id
-        if (id == null || id !in nets && id !in side) return@map lane
-        val idle = lane.apps.isEmpty() && lane.gates.isEmpty() && lane.sites.isEmpty() && (lane.who == NOTHING || lane.who == OFF || lane.kind == LaneKind.PROXY && id in side)
-        lane.copy(nets = nets[id].orEmpty(), side = id in side, who = if (idle) who(id) else lane.who, kind = if (idle && id in side) LaneKind.OWN else lane.kind)
+/** Every rule that is on, but those of apps for anywhere: these are the icons of a way. By where it leads: a connection's id, or what [AppRoutes] has for it. */
+private fun Vault.laneRules(top: String?, holds: (Rule) -> Boolean): Map<String, List<LaneRules>> {
+    val usual = top ?: AppRoutes.DIRECT
+    val all = firewallRules().filter { it.on && it.tunnel?.on != false && !(it.anywhere && it.tunnel == null) && holds(it) }.flatMap { rule ->
+        if (rule.near == Rule.Near.VPN) vpnNetsNow.map { (id, nets) -> Triple(id, rule.section, LaneRule(nets.take(3).joinToString(", ") + if (nets.size > 3) " and ${nets.size - 3} more" else "")) }
+        else {
+            val where = rule.filter?.label ?: rule.own?.displayName ?: rule.site?.let(::siteName) ?: rule.near?.title
+            val what = listOfNotNull(rule.tunnel?.let(::titleOf) ?: rule.group?.name, where).joinToString(": ").ifEmpty { "Anywhere" } + if (rule.way == Filter.ALLOW) " allowed" else ""
+            listOf(Triple(if (rule.way == SiteRules.VPN || rule.way == Filter.ALLOW) usual else rule.way, rule.section, LaneRule(what, rule.apps)))
+        }
     }
-    val here = known.mapNotNull { it.profile?.id }.toSet()
-    val more = (nets.keys + side).filter { it !in here }.mapNotNull { id -> vault.shownProfiles.firstOrNull { it.id == id } }.map { p ->
-        Lane(LaneKind.OWN, p, vault.pathOf(p.id).dropLast(1).mapNotNull { id -> vault.profiles.firstOrNull { it.id == id }?.displayName }, who(p.id), nets = nets[p.id].orEmpty(), side = p.id in side)
+    return all.groupBy { it.first }.mapValues { (_, of) -> of.groupBy({ it.second }, { it.third }).map { LaneRules(it.key, it.value) } }
+}
+
+private fun siteName(key: String) = listOf(if (SiteRules.isCountry(key)) ExitIp("", key.uppercase(Locale.ROOT)).flag else "", SiteRules.name(key).substringBefore(':')).filter { it.isNotEmpty() }.joinToString(" ")
+
+/**
+ * With the rules of the firewall, each on the way that it leads to, as [firewallRules] has them: a new kind of rule
+ * needs nothing here. A way that nothing else takes is there for them. [holds]: whether a rule says something in this state.
+ */
+private fun List<Lane>.withRules(vault: Vault, top: String?, holds: (Rule) -> Boolean): List<Lane> {
+    val rules = vault.laneRules(top, holds)
+    val side = vault.sideConnections.toSet()
+    fun who(of: List<LaneRules>) = if (of.isEmpty()) "Its networks are not known yet" else if (of.all { it.section == RuleSection.NEAR }) "Only these networks, no apps" else "Only what is listed here"
+    val known = map { lane ->
+        val own = rules[lane.way].orEmpty()
+        val beside = lane.way in side
+        val idle = (own.isNotEmpty() || beside) && lane.apps.isEmpty() && lane.gates.isEmpty() && lane.sites.isEmpty() && (lane.who == NOTHING || lane.who == OFF || lane.kind == LaneKind.PROXY && beside)
+        lane.copy(rules = own, side = beside, who = if (idle) who(own) else lane.who, kind = if (idle && beside) LaneKind.OWN else lane.kind)
+    }
+    val here = known.map { it.way }.toSet()
+    val more = (rules.keys + side).filter { it !in here }.mapNotNull { id -> vault.shownProfiles.firstOrNull { it.id == id } }.map { p ->
+        val own = rules[p.id].orEmpty()
+        Lane(LaneKind.OWN, p, vault.pathOf(p.id).dropLast(1).mapNotNull { id -> vault.profiles.firstOrNull { it.id == id }?.displayName }, who(own), rules = own, side = p.id in side)
     }
     val at = known.indexOfFirst { it.kind == LaneKind.DIRECT }
-    return known.take(at) + more + known.drop(at)
+    val closed = rules[AppRoutes.BLOCK]?.takeIf { AppRoutes.BLOCK !in here }?.let { Lane(LaneKind.BLOCKED, null, who = who(it), rules = it) }
+    return known.take(at) + more + known.drop(at) + listOfNotNull(closed)
 }
 
 /** The latest first, by when each was used, or for those around the VPN when it was on the screen if that is known. */
@@ -109,8 +151,9 @@ private fun List<Lane>.sorted(last: Map<String, Long>, opened: Map<String, Long>
 /**
  * The ways that traffic takes while the firewall is on and the VPN is not: only [AppRoutes.vpnOnly] apps go
  * through a connection, the blocked ones nowhere, and all others around it. See [lanesOf] for the rest.
+ * [listsBlock]: sites are blocked by lists without the VPN too, as on a computer.
  */
-fun lanesOfWall(vault: Vault, used: List<String>, last: Map<String, Long> = emptyMap(), opened: Map<String, Long> = emptyMap()): List<Lane> {
+fun lanesOfWall(vault: Vault, used: List<String>, last: Map<String, Long> = emptyMap(), opened: Map<String, Long> = emptyMap(), listsBlock: Boolean = false): List<Lane> {
     val routes = vault.appRoutes
     val byId = vault.shownProfiles.associateBy { it.id }
     val plan = vault.plan.filter { it.id in byId }
@@ -134,7 +177,15 @@ fun lanesOfWall(vault: Vault, used: List<String>, last: Map<String, Long> = empt
     lanes += Lane(LaneKind.DIRECT, null, who = if (routes.othersBlocked) (if (direct.isEmpty()) NOTHING else count(direct.size)) else ALL_OTHERS, apps = direct)
     val blocked = ways[AppRoutes.BLOCK].orEmpty()
     if (routes.othersBlocked || blocked.isNotEmpty()) lanes += Lane(LaneKind.BLOCKED, null, who = if (routes.othersBlocked) ALL_OTHERS else count(blocked.size), apps = blocked)
-    return lanes.sorted(last, opened).map { it.gated(routes) }.withNets(vault)
+    return lanes.sorted(last, opened).map { it.gated(routes) }.withRules(vault, null) { r ->
+        // Where a rule sends something waits for the VPN. A tunnel, blocking and a network behind a connection don't.
+        when (r.kind) {
+            Rule.Made.TUNNEL -> r.way != SiteRules.VPN
+            Rule.Made.NEAR -> true
+            Rule.Made.LIST, Rule.Made.SITES -> listsBlock && r.way == AppRoutes.BLOCK || r.way in vault.sideConnections
+            else -> r.way == AppRoutes.BLOCK || r.way == AppRoutes.DIRECT || r.way == Filter.ALLOW
+        }
+    }
 }
 
 /**
@@ -204,5 +255,5 @@ fun lanesOf(vault: Vault, used: List<String>, last: Map<String, Long> = emptyMap
         apps = blocked + if (othersBlocked) used.filter { it !in given && vault.wayOfApp(it) == AppRoutes.BLOCK } else emptyList(),
         sites = closed,
     )
-    return lanes.sorted(last, opened).map { if (gates) it.gated(vault.appRoutes) else it }.withNets(vault)
+    return lanes.sorted(last, opened).map { if (gates) it.gated(vault.appRoutes) else it }.withRules(vault, top?.id) { vpn || it.kind == Rule.Made.TUNNEL || it.near != null && vault.on }
 }

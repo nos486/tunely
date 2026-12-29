@@ -76,6 +76,8 @@ fun HomeScreen(
     onPickApps: (String) -> Unit,
     /** The same for the rules that send sites there. */
     onSites: (String) -> Unit,
+    /** Opens the list of all rules. */
+    onRules: () -> Unit,
     onConnections: () -> Unit,
     onApps: () -> Unit,
     onSettings: () -> Unit,
@@ -188,11 +190,13 @@ fun HomeScreen(
                     fun open(lane: Lane) {
                         // What the card shows is what opens: sites when it has only those.
                         val pick = if (lane.apps.isEmpty() && lane.sites.isNotEmpty()) onSites else onPickApps
-                        when (lane.kind) {
+                        if (lane.aboutNets) onDetails(lane.profile!!.id)
+                        else if (lane.onlyRules && lane.kind != LaneKind.PROXY) onRules()
+                        else when (lane.kind) {
                             LaneKind.DIRECT -> pick(AppRoutes.DIRECT)
                             // With all others blocked, the choice is who is not.
                             LaneKind.BLOCKED -> if (vault.appRoutes.othersBlocked) onPickApps(SiteRules.VPN) else pick(AppRoutes.BLOCK)
-                            LaneKind.OWN -> if (lane.netsOnly) onDetails(lane.profile!!.id) else pick(lane.profile!!.id)
+                            LaneKind.OWN -> pick(lane.profile!!.id)
                             LaneKind.VPN -> pick(SiteRules.VPN)
                             // No app can be sent there from here: each one is pointed at it in its own settings.
                             LaneKind.PROXY -> onDetails(lane.profile!!.id)
