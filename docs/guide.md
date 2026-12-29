@@ -172,7 +172,7 @@ A profile holds the way of each app, what all other apps do, and the rules for s
 A group is a set of apps that you treat alike, such as Work or Games. It is the same in all profiles, and each profile chooses where it goes: direct, the VPN, one certain connection, or blocked. Groups are under **Apps** and on the page of each profile, in **Advanced**.
 
 - Add an app to a group, and it goes the group's way in every profile that chose one.
-- **Iranian apps** is ready on Android. Tunely finds them on the phone, and those you install later join by themselves. Tick one that it missed, or untick one: it stays out. Once the group has a way, the ones that join are not blocked as new apps. On a computer, make a group of your own for them.
+- **Iranian apps** is ready on Android. Tunely finds them on the phone, and those you install later join by themselves. Tick one that it missed, or untick one: it stays out. The group goes **Direct** from the start, by a rule of its own that you can change or delete. While it has a way, the ones that join are not blocked as new apps. On a computer, make a group of your own for them.
 - A choice for a single app wins over its group. **Follow the group**, in the group's sheet, gives that choice up.
 - If an app is in two groups, the upper one in the list decides. **Put first**, on the page of a group, moves it up. A new group starts at the top.
 - An app that is **VPN only** doesn't follow a group that goes direct or is blocked.
@@ -191,7 +191,7 @@ A filled button works now. One with only an edge is on, but waits for what it sa
 ### The firewall
 The **Firewall** button at the top of **Home**, and the switch in the **Firewall** tab, turn it on or off. It works with the VPN and without one. To connect or disconnect leaves it as it is, and to turn it off leaves the VPN connected, as a proxy.
 
-The **Firewall** tab has three parts: **Overview** with what it does in numbers and the limits for apps, **Rules** with every rule in one list, and **Live** with the requests as they happen. In **Rules**, each line says who it is about, where to, and the way out, and the rule that wins is on top: blocked apps, then filters, then direct apps, then your own lists, then apps on a connection of their own, then services, `.ir` sites and countries. These hold with the VPN and without it. Each opens a list to tick apps in, and a tap on an app under **Apps** has them too:
+The **Firewall** tab has three parts: **Overview** with what it does in numbers and the limits for apps, **Rules** with every rule in one list, and **Live** with the requests as they happen. In **Rules**, each line says who it is about, where to, and the way out, and the rule that wins is on top: blocked apps, then filters, then direct apps, then your own lists, then private networks, then services, `.ir` sites and countries, then apps on a connection of their own. **Change the order** lets you drag them into another one: see [Rules](#rules). These hold with the VPN and without it. Each opens a list to tick apps in, and a tap on an app under **Apps** has them too:
 
 - **Blocked** apps have no internet. With **All other apps** on **Blocked** it is the other way around: only the apps you choose have internet.
 - **Wi-Fi only** apps never use mobile data. Right after the phone changes from Wi-Fi to mobile data, it takes the firewall a moment to follow.
@@ -239,7 +239,7 @@ Tap an app under **Apps**, in **Reports** or on **Home**, or choose apps in a co
 - While you are on the other network, V2Ray and SSH connections run a second time for such an app. Other kinds allow one sign-in at a time, so there the app waits until the phone is on its network. Mobile data stays on next to Wi-Fi only while something needs it.
 - Every other app uses the connection started as VPN or, if you choose so, stays out of it.
 - Blocking an app, and keeping it to one network, also hold without a VPN: see **Firewall**.
-- Tunely recognizes the Iranian apps on the phone and offers to send them all direct, under **Apps**. The list of direct apps has them first too. Apps you install later are offered in the same way. Browsers, and other apps for Telegram, are left out.
+- Tunely recognizes the Iranian apps on the phone and sends them direct from the start, also those that you install later: see [Groups of apps](#groups-of-apps). Browsers, and other apps for Telegram, are left out.
 - A page that an app shows inside itself goes the app's way. One that it opens in the browser is the browser's traffic and goes the browser's way.
 - If an app's connection is down, its traffic is refused rather than sent another way.
 - DNS, the rules and "Local network direct" apply to all apps in the VPN alike, except those using Keyhan.
@@ -249,6 +249,8 @@ Under **Firewall → Rules**, add a list of your own, with IP addresses, ranges 
 
 - A rule's connection starts and stops with the VPN and runs next to the chain, connecting directly. If it is down, its sites are refused rather than sent another way.
 - If two rules match, your own lists win over the others, and in them the narrowest range or longest name. A service wins over `.ir` sites, those win over a country, and the narrower service wins (YouTube over Google).
+- **Change the order** turns the rules into one list that you drag by the handles: the first rule that is about something decides, also between two lists of your own. Blocked apps, tunnels, and rules for single sites and ports always come first. **Usual order** brings the parts back.
+- Every rule can be deleted. On Android, tap it first; on a computer, use the bin at the end of its line.
 - A list with IP ranges also holds for sites whose address is in them. A range of a local network, such as `192.168.5.0/24`, can go through a VPN too: that is how to reach a company's network.
 - Iran, China and Russia have lists of their sites. Other countries are known by their domain ending, such as `.tr`, and by address. Addresses are only known when the DNS server is one of your own, so with DNS at the far end, their sites under names like `.com` are missed.
 - A site asked for by its address, by a browser with a DNS server of its own for example, is known by the name in its first TLS message.
