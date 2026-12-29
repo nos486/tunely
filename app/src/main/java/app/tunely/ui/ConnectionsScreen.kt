@@ -283,7 +283,13 @@ private fun RouteCard(vault: Vault, statuses: Map<String, TunnelStatus>, onApply
         Row(Modifier.padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("VPN through VPN", fontWeight = FontWeight.SemiBold, fontSize = Ds.textName)
-                Muted(if (entries.size > 1) "Traffic goes through these from top to bottom" else "One connection now. Another one can go in between")
+                Muted(
+                    when {
+                        draft != null -> "Not in use yet: they have to connect again"
+                        entries.size > 1 -> "Traffic goes through these from top to bottom. Drag them into another order"
+                        else -> "One connection now. Add another one, then drag them into the order you want"
+                    },
+                )
             }
         }
         Stop(TnIcons.Phone, "This phone")
