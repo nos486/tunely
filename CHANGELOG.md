@@ -6,7 +6,7 @@ Each change adds its lines under "## Next". To release, rename "## Next" to the 
 Without a section for its version, a release stops before it builds anything.
 -->
 
-## Next
+## 0.47.0
 
 ### New
 - **Iranian apps go direct from the start (Android).** Their group has a rule of its own in the firewall, **Iranian apps → Direct**, without asking and without a "Tick all" button. Change it or delete it like any other rule: it does not come back.
@@ -21,6 +21,7 @@ Without a section for its version, a release stops before it builds anything.
 
 ### Fixed
 - Android: in the list of rules, the number beside the icons of a rule for many apps no longer breaks into lines of its own.
+- Computers: when a V2Ray connection is refused, the error always gives the reason, also on a busy computer.
 
 ## 0.46.0
 
