@@ -381,6 +381,11 @@ data class Vault(
     val mode: AppMode = AppMode.ADVANCED,
     /** What was set in the mode that is not in use; see [withMode]. Null until the first change of it. */
     val other: ModeSettings? = null,
+    /** Android: which connection to use on which network, while [netSwitch] is on; see [netStep]. */
+    val netRules: List<NetRule> = emptyList(),
+    val netSwitch: Boolean = true,
+    /** The network that the rules were last followed for, and what they said. */
+    val netMark: String = "",
 ) {
     /** The [tunnels] that should be up now. None in Simple, which doesn't show them. */
     val wantedTunnels: List<PortTunnel> get() = if (simple) emptyList() else tunnels.filter { t -> t.on && profiles.any { it.id == t.server && it.isSsh } }

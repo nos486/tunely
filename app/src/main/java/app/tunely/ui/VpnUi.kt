@@ -19,8 +19,10 @@ import app.tunely.data.LogBus
 import app.tunely.data.Profile
 import app.tunely.data.Store
 import app.tunely.data.simple
+import app.tunely.data.switchesByNet
 import app.tunely.service.TunnelService
 import app.tunely.service.keepFirewall
+import app.tunely.service.keepNetSwitch
 import app.tunely.service.keepPorts
 import app.tunely.vpn.OtherVpn
 import app.tunely.vpn.VpnBridge
@@ -82,6 +84,7 @@ fun FirewallHost() {
     val start = rememberFirewallStart()
     // The service sees to the rest, and to when nothing is left to keep up.
     LaunchedEffect(Unit) { Store.vault.map { it.wantedTunnels.isNotEmpty() }.distinctUntilChanged().collect { if (it) keepPorts(ctx) } }
+    LaunchedEffect(Unit) { Store.vault.map { it.switchesByNet }.distinctUntilChanged().collect { if (it) keepNetSwitch(ctx) } }
     LaunchedEffect(Unit) {
         Store.vault.map { it.on }.distinctUntilChanged().withIndex().collect { (i, on) ->
             if (!on) return@collect

@@ -55,6 +55,7 @@ import app.tunely.data.ForwardType
 import app.tunely.data.ExitIp
 import app.tunely.data.Kind
 import app.tunely.data.NetPin
+import app.tunely.data.NetRule
 import app.tunely.data.OnNewApp
 import app.tunely.data.OwnRule
 import app.tunely.data.PortTunnel
@@ -527,6 +528,31 @@ class ScreensTest {
         shoot("app-sheet-wifi-direct")
         tap("Any network", sheet = true)
         assertEquals(emptyMap<String, NetPin>(), Store.vault.value.appRoutes.nets)
+    }
+
+    @Test fun choosesAConnectionForEachNetwork() {
+        fill()
+        connect()
+        val cm = ctx.getSystemService(ConnectivityManager::class.java)
+        shadowOf(cm).setNetworkCapabilities(cm.activeNetwork, ShadowNetworkCapabilities.newInstance().also { shadowOf(it).addTransportType(NetworkCapabilities.TRANSPORT_CELLULAR) })
+        open()
+        tab("VPN")
+        shoot("net-switch-row")
+        tap("Switch by network")
+        // What runs now is offered.
+        tap("Always")
+        assertEquals(listOf(NetPin.MOBILE to v2ray.id), Store.vault.value.netRules.map { it.net to it.use })
+        compose.onAllNodesWithText("Always").assertCountEquals(0)
+        tap("Add a network")
+        tap("One Wi-Fi")
+        shoot("net-switch-wifi")
+        compose.onNode(hasSetTextAction()).performSemanticsAction(SemanticsActions.SetText) { it(AnnotatedString("Home")) }
+        settle()
+        tap("Amsterdam")
+        tap("Save")
+        assertEquals(listOf("", "Home"), Store.vault.value.netRules.map(NetRule::wifi))
+        assertEquals(wireGuard.id, Store.vault.value.netRules.last().use)
+        shoot("net-switch")
     }
 
     @Test fun anAppIsKeptToACable() {
@@ -1499,7 +1525,7 @@ class ScreensTest {
             // Compose never comes to rest while a dialog has a text field in it, not even a plain one.
             val links = mutableListOf<String?>()
             compose.runOnUiThread {
-                activity.setContent { ConnectionsScreen(onDetails = {}, onAdd = {}, onAddSocks = {}, onSubscription = {}, onAddSubscription = { links += it }, onKeyhan = {}) }
+                activity.setContent { ConnectionsScreen(onDetails = {}, onAdd = {}, onAddSocks = {}, onSubscription = {}, onAddSubscription = { links += it }, onKeyhan = {}, onNetSwitch = {}) }
             }
             settle()
             scan()

@@ -17,6 +17,11 @@ Without a section for its version, a release stops before it builds anything.
   - **Local network:** 10.x, 172.16–31.x and 192.168.x go direct, as before. Turn it off to send them the way of everything else, such as through the VPN.
   - **Networks behind your VPNs:** if a VPN's gateway is 192.168.1.1, then 192.168.1.13 opens through that VPN, even if your Wi-Fi has the same addresses. Tunely learns the networks from the VPN when it connects. V2Ray and SSH don't tell theirs: for those, add a list with the range.
 
+- **Android: another VPN for each network.** Choose which connection to use on a Wi-Fi by its name, on any other Wi-Fi and on mobile data, or to have the VPN off there. When the phone changes networks, Tunely switches by itself. It is on the VPN page, under **Switch by network**.
+  - It offers to keep what you use on the network that you are on now.
+  - What you connect or disconnect by hand stays until the network changes.
+  - To know a Wi-Fi by its name, Android asks you to allow the location all the time. "Any Wi-Fi" and mobile data work without that.
+
 ### Better
 - **IKEv2: servers that ask for a one-time code** can be used. Tunely asks you for it while connecting.
 
