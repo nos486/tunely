@@ -14,6 +14,7 @@ import android.content.pm.ServiceInfo
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.net.VpnService
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -29,10 +30,15 @@ import app.tunely.TunelyApp
 import app.tunely.data.LogBus
 import app.tunely.data.Net
 import app.tunely.data.NetCopy
+import app.tunely.data.NetNow
 import app.tunely.data.NetPin
+import app.tunely.data.NetRule
 import app.tunely.data.Profile
 import app.tunely.data.Store
 import app.tunely.data.Used
+import app.tunely.data.netStep
+import app.tunely.data.simple
+import app.tunely.data.switchesByNet
 import app.tunely.geo.AdBlock
 import app.tunely.geo.IranianApps
 import app.tunely.ssh.formatBytes
@@ -78,12 +84,15 @@ class TunnelService : Service() {
         const val ACTION_PORTS = "app.tunely.PORTS"
         /** Shows the internet speed, or stops doing so, as the settings say; see [SpeedMeter]. */
         const val ACTION_METER = "app.tunely.METER"
+        /** Follows the rules for the network that the phone is on, and stays to notice another one; see [followNet]. */
+        const val ACTION_NETS = "app.tunely.NETS"
         const val EXTRA_ID = "id"
         /** ACTION_WALL and ACTION_RESTART: the user asked for it just now, so another VPN app has to go. */
         const val EXTRA_ASKED = "asked"
         /** ACTION_START: the user wants this one as the VPN, not only what is new in it. */
         const val EXTRA_VPN = "vpn"
         private const val NOTIFICATION_ID = 42
+        private const val SETTLE_MS = 1_500L
 
         @Volatile
         var running = false
@@ -168,6 +177,10 @@ class TunnelService : Service() {
             // Another connection is chosen while one runs for some apps only. With a chain, its own start and stop see to that.
             Store.vault.map { v -> AppRouter.alone(v).takeIf { v.chain.isEmpty() } }.distinctUntilChanged().drop(1).collect { if (it != null) main.post(::adapt) }
         }
+        scope.launch {
+            // The rules for networks were changed, or turned on or off.
+            Store.vault.map { it.netRules to it.netSwitch }.distinctUntilChanged().drop(1).collect { main.post(follow) }
+        }
         scope.launch { Store.vault.map { it.appRoutes.filters }.distinctUntilChanged().drop(1).collect { Requests.recheck() } }
         scope.launch {
             Store.vault.map { Triple(it.ads.on, it.dns.alone, it.splits) }.distinctUntilChanged().drop(1).collect {
@@ -225,21 +238,12 @@ class TunnelService : Service() {
             }
             ACTION_RECONNECT -> if (id != null) runners[id]?.kick()
             ACTION_OFF -> Store.setFirewall(false)
-            ACTION_STOP_ALL -> {
-                Store.clearChain()
-                runners.values.forEach { it.stop() }
-                runners.clear()
-                ports.clear()
-                nets.clear()
-                LogBus.i(null, "All connections stopped")
-            }
+            ACTION_STOP_ALL -> stopAll()
+            ACTION_NETS -> followNet()
             ACTION_WALL -> VpnBridge.retryWall()
             ACTION_METER -> if (SpeedMeter.on.value) SpeedMeter.start(this, this) else SpeedMeter.stop(this, this)
             // Each goes through the one below it, so all of them start again. Those for single apps go on.
-            ACTION_RESTART -> runners.keys.filter { it !in extras }.forEach { rid ->
-                runners.remove(rid)?.stop()
-                ports.remove(rid)
-            }
+            ACTION_RESTART -> dropChain()
             else -> {}
         }
         syncRunners()
@@ -247,6 +251,91 @@ class TunnelService : Service() {
         if (stopIfIdle(asked = intent?.getBooleanExtra(EXTRA_ASKED, false) == true)) return START_NOT_STICKY
         updateNotification()
         return START_STICKY
+    }
+
+    private fun stopAll() {
+        Store.clearChain()
+        runners.values.forEach { it.stop() }
+        runners.clear()
+        ports.clear()
+        nets.clear()
+        LogBus.i(null, "All connections stopped")
+    }
+
+    private fun dropChain() = runners.keys.filter { it !in extras }.forEach { rid ->
+        runners.remove(rid)?.stop()
+        ports.remove(rid)
+    }
+
+    // ---- A connection for each network ----
+
+    /** The network that [followNet] last looked at. */
+    @Volatile private var followed: Network? = null
+    /** The last Wi-Fi whose name could be read. While the phone stays on it, it has that name. */
+    private var named: Pair<Network, String>? = null
+    private val follow = Runnable {
+        if (!running) return@Runnable
+        followNet()
+        syncRunners()
+        if (!stopIfIdle()) updateNotification()
+    }
+
+    private val awake by lazy {
+        getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "tunely:network").apply { setReferenceCounted(false) }
+    }
+
+    /** The phone may be on another network. Waits a moment, for one that comes and goes at once. */
+    private fun followSoon() {
+        if (!Store.vault.value.switchesByNet) return
+        // The phone may sleep, and would only get to it when it is used again.
+        runCatching { awake.acquire(SETTLE_MS + 3_000) }
+        main.removeCallbacks(follow)
+        main.postDelayed(follow, SETTLE_MS)
+    }
+
+    private fun netNow(): NetNow? {
+        val cm = getSystemService(ConnectivityManager::class.java)
+        val network = cm.activeNetwork ?: return null
+        val kind = cm.getNetworkCapabilities(network)?.let(PinnedNetworks::kindOf) ?: return null
+        followed = network
+        if (kind == NetPin.ANY) return null
+        if (kind != NetPin.WIFI) return NetNow(kind)
+        val name = WifiName.read(this).ifEmpty { named?.takeIf { it.first == network }?.second.orEmpty() }
+        if (name.isNotEmpty()) named = network to name
+        return NetNow(kind, name)
+    }
+
+    /** Uses the connection that the user chose for this network, if that was not done since the phone came to it. Main thread only. */
+    private fun followNet() {
+        if (!Store.vault.value.switchesByNet) return
+        val now = netNow() ?: return
+        val step = Store.vault.value.netStep(now) ?: return
+        Store.markNet(step.mark)
+        val rule = step.rule ?: return
+        val v = Store.vault.value
+        val place = now.wifi.ifEmpty { PinnedNetworks.label(now.net) }
+        if (rule.use == NetRule.OFF) {
+            if (v.chain.isEmpty()) return
+            LogBus.i(null, "On $place now, where the VPN is to be off")
+            return stopAll()
+        }
+        val p = v.shownProfiles.firstOrNull { it.id == rule.use } ?: return
+        val entries = v.runnable(v.planWith(p.id))
+        if (entries == v.chain) return
+        // Nobody is there to answer Android's question, and to ask for the VPN would take it from another app.
+        if (v.on || v.simple) {
+            if (VpnBridge.othersVpn(this)) return LogBus.w(p, "On $place now, but another VPN app is on, so it was not connected")
+            if (VpnService.prepare(this) != null) {
+                Notifier.alert(this, "nets".hashCode(), "${p.displayName} was not connected", "Android has to allow the VPN first. Open Tunely and connect once.")
+                return LogBus.w(p, "On $place now, but Tunely has no VPN permission, so it was not connected")
+            }
+            // Another app may have had it before.
+            VpnBridge.retryWall()
+        }
+        LogBus.i(p, "On $place now, connecting ${p.displayName}")
+        Store.setPlan(entries)
+        Store.setChain(entries)
+        dropChain()
     }
 
     /** Stops the service if no connection runs, the firewall has nothing to do and the speed isn't shown. */
@@ -261,7 +350,7 @@ class TunnelService : Service() {
             holdNets()
         }
         if (runners.isNotEmpty() || walled || Store.vault.value.wantedTunnels.isNotEmpty()) return false
-        if (SpeedMeter.wanted(this)) {
+        if (SpeedMeter.wanted(this) || Store.vault.value.switchesByNet) {
             updateNotification()
             return false
         }
@@ -275,6 +364,7 @@ class TunnelService : Service() {
 
     override fun onDestroy() {
         running = false
+        main.removeCallbacks(follow)
         netCallback?.let { runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(it) } }
         runCatching { unregisterReceiver(screen) }
         runCatching { unregisterReceiver(installs) }
@@ -426,6 +516,7 @@ class TunnelService : Service() {
             override fun onAvailable(network: Network) {
                 val prev = lastNetwork
                 lastNetwork = network
+                followSoon()
                 if ((prev != null && prev != network) || lostSinceLast) {
                     lostSinceLast = false
                     LogBus.i(null, "Network changed, reconnecting tunnels")
@@ -435,6 +526,7 @@ class TunnelService : Service() {
             }
 
             override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
+                if (network != followed) followSoon()
                 val kind = PinnedNetworks.kindOf(caps)
                 if (kind == Net.current) return
                 Net.current = kind
@@ -527,7 +619,7 @@ class TunnelService : Service() {
         }
         val text = when {
             guard != null -> listOf(guard.firewallSummary, if (ads) "Ad blocker on" else "", forSome(statuses) ?: tunnels.ifEmpty { "No connection" }).filter { it.isNotEmpty() }.joinToString(" · ")
-            active.isEmpty() -> "VPN not connected"
+            active.isEmpty() -> if (Store.vault.value.switchesByNet) "VPN not connected · Switches by network" else "VPN not connected"
             active.size == 1 -> describe(statuses[active[0].id]) +
                 (if (VpnBridge.state.value.up) " · VPN on" else if (!Store.vault.value.on) " · proxy only" else "") + if (tunnels.isEmpty()) "" else " · $tunnels"
             else -> active.joinToString(" → ") { "${it.displayName} (${short(statuses[it.id])})" }

@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.sp
 import app.tunely.Attention
 import app.tunely.data.AppMode
 import app.tunely.data.Kind
+import app.tunely.data.NetRule
 import app.tunely.data.PortTunnel
 import app.tunely.data.RouteProfile
 import app.tunely.data.Shortcuts
@@ -154,6 +155,10 @@ sealed interface Screen {
     /** A rule for addresses and sites the user types in; a new one when [id] is null. */
     data class OwnRule(val id: String?) : Screen
     data class Subscription(val id: String) : Screen
+    /** Which connection to use on which network. */
+    data object NetSwitch : Screen
+    /** One of those choices, or a new one that starts as [rule] says. */
+    data class NetSwitchRule(val rule: NetRule) : Screen
     /** Keyhan Enterprise VPN: its licence file, password and connection. */
     data object Keyhan : Screen
     /** Where [app] connects to. */
@@ -256,7 +261,7 @@ fun AppRoot(start: Tab = Tab.HOME) {
                     Tab.VPN -> ConnectionsScreen(
                         onDetails = { go(Screen.Detail(it)) }, onAdd = { go(Screen.Edit(null, it)) }, onAddSocks = { go(Screen.Edit(null, Kind.XRAY, socks = true)) },
                         onSubscription = { go(Screen.Subscription(it)) }, onAddSubscription = addSubscription,
-                        onKeyhan = { go(Screen.Keyhan) },
+                        onKeyhan = { go(Screen.Keyhan) }, onNetSwitch = { go(Screen.NetSwitch) },
                     )
                     Tab.APPS -> AppsScreen(onApp = { app = it }, onPickApps = { go(Screen.PickApps(it)) }, onProfile = onProfile, onGroup = { go(Screen.Group(it)) })
                     Tab.FIREWALL -> FirewallScreen(
@@ -326,7 +331,7 @@ private fun Page(s: Screen, stack: MutableList<Screen>, go: (Screen) -> Unit, ba
         Screen.Settings -> SettingsScreen(onBack = back, onKeyhan = { go(Screen.Keyhan) })
         is Screen.Connections -> ConnectionsScreen(
             onDetails = { go(Screen.Edit(it)) }, onAdd = { go(Screen.Edit(null, it)) }, onAddSocks = { go(Screen.Edit(null, Kind.XRAY, socks = true)) },
-            onSubscription = { go(Screen.Subscription(it)) }, onAddSubscription = onAddSubscription, onKeyhan = {}, onBack = back, add = s.add,
+            onSubscription = { go(Screen.Subscription(it)) }, onAddSubscription = onAddSubscription, onKeyhan = {}, onNetSwitch = { go(Screen.NetSwitch) }, onBack = back, add = s.add,
         )
         is Screen.Proxy -> ProxyScreen(
             // Kept with the page, so that "back" from a tunnel leads to where it was.
@@ -354,6 +359,8 @@ private fun Page(s: Screen, stack: MutableList<Screen>, go: (Screen) -> Unit, ba
         Screen.AddRule -> AddRuleScreen(onBack = back, onPick = { stack[stack.lastIndex] = Screen.Rule(it) }, onOwn = { stack[stack.lastIndex] = Screen.OwnRule(null) }, onGroup = { stack[stack.lastIndex] = Screen.Group(it) })
         is Screen.OwnRule -> OwnRuleScreen(id = s.id, onBack = back)
         is Screen.Rule -> RuleScreen(key = s.key, onBack = back, onDns = { go(Screen.Dns) })
+        Screen.NetSwitch -> NetSwitchScreen(onBack = back, onRule = { go(Screen.NetSwitchRule(it)) })
+        is Screen.NetSwitchRule -> NetSwitchRuleScreen(s.rule, onBack = back)
         is Screen.Subscription -> SubscriptionScreen(id = s.id, onBack = back)
         is Screen.Requests -> RequestsScreen(app = s.app, onBack = back, onApp = { go(Screen.Requests(it)) }, onPick = { go(Screen.PickRequests) })
         // Its place is taken by the app's page.

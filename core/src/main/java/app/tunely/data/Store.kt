@@ -312,7 +312,31 @@ object Store {
             paused = v.paused - id,
             tunnels = v.tunnels.filter { it.server != id },
             other = v.other?.without(id),
+            netRules = v.netRules.filter { it.use != id },
         ))
+    }
+
+    // ---- A connection for each network ----
+
+    /** Saves [rule], new or changed. */
+    @Synchronized
+    fun putNetRule(rule: NetRule) = save(_vault.value.withNetRule(rule))
+
+    @Synchronized
+    fun deleteNetRule(id: String) {
+        val v = _vault.value
+        save(v.copy(netRules = v.netRules.filter { it.id != id }))
+    }
+
+    /** Turned on again, the rules count at once for the network that the phone is on. */
+    @Synchronized
+    fun setNetSwitch(on: Boolean) = save(_vault.value.copy(netSwitch = on, netMark = ""))
+
+    /** The rules were followed; see [NetStep.mark]. Empty: they count anew, as after a restart of the phone. */
+    @Synchronized
+    fun markNet(mark: String) {
+        val v = _vault.value
+        if (v.netMark != mark) save(v.copy(netMark = mark))
     }
 
     // ---- Ports and reverse tunnels ----
