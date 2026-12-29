@@ -612,6 +612,29 @@ class ScreensTest {
         shoot("detail-wifi")
     }
 
+    @Test fun aRuleForAppsIsDeletedOnItsOwnPage() {
+        fill()
+        connect()
+        open()
+        Store.setApp("com.bank", AppRoutes.DIRECT)
+        firewall("Rules")
+        // Not in the list, where a finger could hit it.
+        compose.onAllNodes(hasContentDescription("Delete", substring = true)).assertCountEquals(0)
+        tap("Bank")
+        repeat(50) {
+            if (compose.onAllNodes(hasContentDescription("Delete this rule")).fetchSemanticsNodes().isEmpty()) {
+                Thread.sleep(60)
+                settle()
+            }
+        }
+        shoot("rule-page")
+        tap("Delete this rule")
+        shoot("rule-delete")
+        tap("Delete", sheet = true)
+        settle()
+        assertNull(Store.vault.value.appRoutes.apps["com.bank"])
+    }
+
     @Test fun iranianAppsGoDirectByARuleThatCanBeDeleted() {
         fill()
         listOf(Triple("ir.divar", "Divar", 0xFFA62626), Triple("cab.snapp.passenger", "Snapp", 0xFF21AA58), Triple("com.digikala", "Digikala", 0xFFEF4056)).forEach { (pkg, name, color) -> install(pkg, name, color) }
