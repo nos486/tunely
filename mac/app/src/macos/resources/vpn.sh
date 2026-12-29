@@ -8,11 +8,12 @@
 # A new tunnel takes over from the one before while that is still there, so nothing goes around both: their
 # routes never have the same length, so that macOS keeps both and has one for every address all the time.
 #
-#   up <number> <names|servers> <routes 1-4> [address that stays outside | app=<1-9999>:<program> | card=<name>]...
+#   up <number> <names|servers> <routes 1-4> [address that stays outside | app=<1-9999>:<program> | card=<name> | net<0|1>=<address>/<bits>]...
 #
 # A program with app= comes to the proxy with that number as its login. A path that ends with / is all
 # in that folder. Spaces are %20 and percent signs %25.
 # With card=, all other programs go straight out over that network card, and only their DNS comes to the proxy.
+# net0= and net1= are more routes, for a tunnel of the one turn and of the other.
 #   down <number>
 #   gates 0 [gate=<port>:<address>/<bits>:<gateway>:<DNS server>[,...]:<card>]...
 #   quit
@@ -48,7 +49,7 @@ if [ "$(shasum -a 256 "$dir/xray" | cut -d' ' -f1)" != "$sum" ]; then
 fi
 chmod 755 "$dir/xray"
 
-pid= name= before= turn=1 mode= range= card= outside=() apps=() router= number=0 wanted= starts=0 since=0
+pid= name= before= turn=1 mode= range= card= nets=("" "") outside=() apps=() router= number=0 wanted= starts=0 since=0
 
 config() {
     local sniff= more= rules= extra= app n last= table= dns=front rest=front
@@ -95,7 +96,7 @@ END
     cat <<END
 {"log":{"loglevel":"warning"},
  "inbounds":[{"tag":"tun","protocol":"tun","port":0,"settings":{"name":"$name","mtu":4064,"gateway":["198.18.0.$((5 + turn * 8))/29"],
-  "autoSystemRoutingTable":[${routes[$((range + turn * 4))]}]}$sniff}],
+  "autoSystemRoutingTable":[${routes[$((range + turn * 4))]}${nets[$turn]}]}$sniff}],
  "outbounds":[{"tag":"front","protocol":"socks","settings":{"servers":[{"address":"127.0.0.1","port":$port}]}}$more]$extra,
  "routing":{$rules}}
 END
@@ -133,7 +134,7 @@ start() {
     while ifconfig "utun$n" > /dev/null 2>&1; do n=$((n + 1)); done
     name=utun$n
     config > "$dir/config$turn.json"
-    all=$(tr ',' '\n' <<< "${routes[$((range + turn * 4))]}" | grep -vc :)
+    all=$(tr ',' '\n' <<< "${routes[$((range + turn * 4))]}${nets[$turn]}" | grep -vc :)
     keep_outside
     rm -f "$dir/log"
     "$dir/xray" run -c "$dir/config$turn.json" > "$dir/log" 2>&1 < /dev/null 3>&- &
@@ -294,12 +295,14 @@ while kill -0 "$app" 2>/dev/null; do
             case "${words[2]}" in names|servers) ;; *) continue ;; esac
             case "${words[3]}" in [1-4]) ;; *) continue ;; esac
             let_in
-            number=${words[1]} mode=${words[2]} range=$((words[3] - 1)) card= outside=() apps=() starts=0 wanted=yes
+            number=${words[1]} mode=${words[2]} range=$((words[3] - 1)) card= nets=("" "") outside=() apps=() starts=0 wanted=yes
             for word in "${words[@]:4}"; do
                 if [[ $word =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]]; then
                     outside+=("$word")
                 elif [[ $word =~ ^card=[a-z]+[0-9]+$ ]]; then
                     card=${word#card=}
+                elif [[ $word =~ ^net([01])=([0-9]{1,3}(\.[0-9]{1,3}){3}/[0-9]{1,2})$ ]]; then
+                    nets[${BASH_REMATCH[1]}]+=",\"${BASH_REMATCH[2]}\""
                 elif [[ $word =~ ^app=[1-9][0-9]{0,3}:([A-Za-z0-9._-]+|/.*)$ ]]; then
                     word=${word#app=} word=${word//\%20/ } word=${word//\%25/%}
                     # Nothing that could end a string in the config.

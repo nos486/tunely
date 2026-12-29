@@ -579,9 +579,9 @@ internal class Ike1(
         fun text(ip: ByteArray) = InetAddress.getByAddress(ip.copyOf(4)).hostAddress!!
         val ip = all(IP4_ADDRESS).firstOrNull() ?: throw IOException("The server gave this device no address")
         waitingSince = 0
-        address = TunnelAddress(text(ip), all(IP4_DNS).map(::text).filter { it != "0.0.0.0" }.distinct(), REMOTE_MTU)
         // Each has 14 bytes: the network, its mask, and what no one uses.
         val only = all(SPLIT_INCLUDE).flatMap { b -> (0..b.size - 8 step 14).map { network(b.copyOfRange(it, it + 8)) } }
+        address = TunnelAddress(text(ip), all(IP4_DNS).map(::text).filter { it != "0.0.0.0" }.distinct(), REMOTE_MTU, only)
         tellNetworks(only, log)
         beginQuickMode(p)
     }

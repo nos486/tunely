@@ -71,7 +71,7 @@ class WgClient(
                 lock.wait(1000)
             }
         }
-        return TunnelAddress(config.address, config.dns, config.mtu)
+        return TunnelAddress(config.address, config.dns, config.mtu, config.nets)
     }
 
     // ---- The handshake ----

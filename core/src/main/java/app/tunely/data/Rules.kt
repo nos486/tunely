@@ -12,11 +12,13 @@ data class Rule(
     val apps: List<String> = emptyList(),
     /** The group of apps it is about, whoever is in it. */
     val group: AppGroup? = null,
-    /** Where to. All three null: anywhere. Of [filter] only the place counts here: where it sends things is [way]. */
+    /** Where to. All of them null: anywhere. Of [filter] only the place counts here: where it sends things is [way]. */
     val filter: Filter? = null,
     val own: OwnRule? = null,
     /** A key of [SiteRules]: a country, a service, or all of .ir. */
     val site: String? = null,
+    /** Private addresses. */
+    val near: Near? = null,
     /** A connection's id, [AppRoutes.DIRECT], [AppRoutes.BLOCK], [SiteRules.VPN], or [Filter.ALLOW]. */
     val way: String,
     /** With [way]: the only kind of network that the apps may use. */
@@ -28,7 +30,7 @@ data class Rule(
     val on: Boolean = true,
 ) {
     val everyone: Boolean get() = apps.isEmpty() && group == null
-    val anywhere: Boolean get() = filter == null && own == null && site == null
+    val anywhere: Boolean get() = filter == null && own == null && site == null && near == null
 
     /** What kind of thing it was made from, which says how it is changed. */
     val kind: Made
@@ -36,11 +38,20 @@ data class Rule(
             filter != null -> Made.FILTER
             own != null -> Made.LIST
             site != null -> Made.SITES
+            near != null -> Made.NEAR
             group != null -> Made.GROUP
             else -> Made.APPS
         }
 
-    enum class Made { FILTER, APPS, GROUP, LIST, SITES }
+    enum class Made { FILTER, APPS, GROUP, LIST, SITES, NEAR }
+
+    /** The two rules about private addresses, which are always there and can only be switched off. */
+    enum class Near(val title: String, val about: String) {
+        /** [Vault.vpnNetsOn] */
+        VPN("Networks behind your VPNs", "Private addresses of a connected VPN go through it"),
+        /** [Vault.bypassLan] */
+        LOCAL("Local network", "10.x, 172.16–31.x, 192.168.x"),
+    }
 }
 
 /**
@@ -51,8 +62,9 @@ data class Rule(
  *  2. filters, an app's own before those for everyone, and of two the narrower one
  *  3. apps that go direct, which do so for everything else
  *  4. the user's own lists of sites and addresses
- *  5. apps with another way: a connection, the VPN, or only a limit to one network
- *  6. services, then all of .ir, then countries
+ *  5. the private networks behind a VPN, then all other private addresses
+ *  6. apps with another way: a connection, the VPN, or only a limit to one network
+ *  7. services, then all of .ir, then countries
  *
  * Apps that have the same way and the same limits are one rule. What is switched off stays in its place.
  */
@@ -85,8 +97,13 @@ fun Vault.firewallRules(): List<Rule> {
     val sites = rules.entries.sortedBy { (key, _) -> if (key == SiteRules.IR_SITES) 1 else if (SiteRules.isCountry(key)) 2 else 0 }
         .map { (key, target) -> Rule(key = "site:$key", site = key, way = target) }
 
+    val near = listOf(
+        Rule(key = "near:vpn", near = Rule.Near.VPN, way = SiteRules.VPN, on = vpnNetsOn),
+        Rule(key = "near:local", near = Rule.Near.LOCAL, way = AppRoutes.DIRECT, on = bypassLan),
+    )
+
     return apps.filter { stage(it) == 0 } + own.sortedWith(NARROWER) + every.sortedWith(NARROWER) +
-        apps.filter { stage(it) == 1 } + lists + apps.filter { stage(it) == 2 } + sites
+        apps.filter { stage(it) == 1 } + lists + near + apps.filter { stage(it) == 2 } + sites
 }
 
 /** As [Filters] choose between two that match: a name before an address before everywhere, the longer name, the smaller range, the fewer ports. */
@@ -105,6 +122,14 @@ private fun narrowness(f: Filter?): Narrowness {
         ports = PortText.parse(f.portText)?.sumOf { it.last - it.first + 1 } ?: Int.MAX_VALUE,
         protocol = if (f.protocol != Protocol.ANY) 0 else 1,
     )
+}
+
+/** What to say about a rule for private addresses: the networks that it is about now, or what it is for. */
+fun Vault.nearSummary(near: Rule.Near): String = when (near) {
+    Rule.Near.VPN -> vpnNetsNow.joinToString(" · ") { (id, nets) ->
+        "${profiles.firstOrNull { it.id == id }?.displayName}: ${nets.take(3).joinToString(", ")}" + if (nets.size > 3) " and ${nets.size - 3} more" else ""
+    }.ifEmpty { near.about }
+    Rule.Near.LOCAL -> near.about
 }
 
 /** How many of the firewall's rules say something now. */
@@ -139,16 +164,18 @@ fun Vault.withoutRule(rule: Rule): Vault = when (rule.kind) {
     Rule.Made.FILTER -> copy(appRoutes = (rule.apps.ifEmpty { listOf(AppRoutes.EVERY) }).fold(appRoutes) { r, app -> r.withoutFilter(app, rule.filter!!) })
     Rule.Made.LIST -> copy(ownRules = ownRules.filterNot { it.id == rule.own!!.id })
     Rule.Made.SITES -> withRule(rule.site!!, null)
+    Rule.Made.NEAR -> withRuleOn(rule, false)
     Rule.Made.APPS -> withAppRule(rule.apps, null)
     Rule.Made.GROUP -> withRoutesChanged(routeProfile) { it.withGroup(rule.group!!.id, null) }
 }
 
-/** With [rule] switched on or off. Only filters and lists have a switch: all else is deleted to end it. */
+/** With [rule] switched on or off. Services, countries and rules for apps have no switch: they are deleted to end them. */
 fun Vault.withRuleOn(rule: Rule, on: Boolean): Vault = when (rule.kind) {
     Rule.Made.FILTER -> copy(appRoutes = (rule.apps.ifEmpty { listOf(AppRoutes.EVERY) }).fold(appRoutes) { r, app -> r.withFilter(app, rule.filter!!.copy(on = on)) })
     Rule.Made.LIST -> withOwnRule(rule.own!!.copy(on = on))
+    Rule.Made.NEAR -> if (rule.near == Rule.Near.LOCAL) copy(bypassLan = on) else copy(vpnNetsOn = on)
     else -> this
 }
 
 /** Whether [rule] can be switched off and on again without losing it. */
-val Rule.hasSwitch: Boolean get() = kind == Rule.Made.FILTER || kind == Rule.Made.LIST
+val Rule.hasSwitch: Boolean get() = kind == Rule.Made.FILTER || kind == Rule.Made.LIST || kind == Rule.Made.NEAR

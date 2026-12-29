@@ -56,6 +56,8 @@ class TunelyVpnService : VpnService() {
         val allBut: Boolean,
         /** IPv4 networks that stay out of it. Null for none, and for no IPv6 ones either. */
         val skip: List<String>? = null,
+        /** Networks behind a VPN, which are in it though [skip] has them. */
+        val nets: List<String> = emptyList(),
         val bypass: Boolean = false,
         val metered: Boolean = false,
         /** Only Tunely's DNS server is in it. All else that the apps send goes out as if there were no VPN. */
@@ -224,7 +226,10 @@ class TunelyVpnService : VpnService() {
         // IPv6 goes into the tunnel too, so it cannot leak around it. With IPv6 off (the default)
         // it is refused there at once (SOCKS "not allowed" / Xray blackhole), so apps fall back to IPv4.
         // "Local network direct": LAN, link-local and multicast stay out of the VPN entirely.
-        if (s.skip != null) VpnConfig.routesExcluding(s.skip).forEach { (a, p) -> b.addRoute(a, p) }
+        if (s.skip != null) {
+            VpnConfig.routesExcluding(s.skip).forEach { (a, p) -> b.addRoute(a, p) }
+            s.nets.forEach { b.addRoute(it.substringBefore('/'), it.substringAfter('/').toInt()) }
+        }
         else b.addRoute("0.0.0.0", 0)
         runCatching {
             b.addAddress(VpnConfig.ADDRESS_V6, 128)
@@ -251,6 +256,7 @@ class TunelyVpnService : VpnService() {
         // With a company behind one of the connections, private addresses go in as well;
         // DnsFront sends the others to the local network.
         val skip = if (!vault.bypassLan) null else if (vault.privateInVpn) VpnConfig.LOCAL_V4 - VpnConfig.PRIVATE_V4.toSet() else VpnConfig.LOCAL_V4
+        val nets = if (skip == VpnConfig.LOCAL_V4) vault.vpnNetsNow.flatMap { it.second }.distinct() else emptyList()
         // Lets apps that pick the Wi-Fi network themselves use it, which Cast and Quick Share do to
         // reach a device nearby. Android refuses that inside a VPN by default. Apps that don't
         // ask for a network, which is nearly all traffic, still go into the VPN.
@@ -260,9 +266,9 @@ class TunelyVpnService : VpnService() {
         val looked = vault.looked
         if (routes.onlyListed && !vault.takesOthersIn) {
             // With none of them installed, an empty list would mean every app, Tunely included.
-            installed(routes.inside + looked).takeIf { it.isNotEmpty() }?.let { return Shape(it, allBut = false, skip, bypass) }
+            installed(routes.inside + looked).takeIf { it.isNotEmpty() }?.let { return Shape(it, allBut = false, skip, nets, bypass) }
         }
-        return Shape(installed(routes.outside(vault.bypassLan) - looked) + packageName, allBut = true, skip, bypass)
+        return Shape(installed(routes.outside(vault.bypassLan) - looked) + packageName, allBut = true, skip, nets, bypass)
     }
 
     /** Android refuses the names of others. */
@@ -274,7 +280,7 @@ class TunelyVpnService : VpnService() {
         // The front answers DNS (own DNS) and sends sites where the rules say.
         // It also sends apps to their own connections, and refuses blocked ones, when some were chosen.
         val routing = Store.vault.value.let { it.splitsApps || it.looks }
-        val useFront = ownDns || Store.vault.value.hasRules || routing || AdBlock.on
+        val useFront = ownDns || Store.vault.value.let { it.hasRules || it.vpnNetsNow.isNotEmpty() } || routing || AdBlock.on
         GeoRules.sync()
         IranianApps.sync()
         return startEngine(mapDns = !ownDns) {

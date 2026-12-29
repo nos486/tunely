@@ -115,6 +115,9 @@ class SystemTest {
         assertTrue("8.0.0.0/7" in internet && "11.0.0.0/8" in internet)
         assertFalse(internet.any { it.startsWith("10.") })
         assertTrue("8.0.0.0/5" in Vpn.routes(Vpn.Range.COMPANY))
+        // What is behind a VPN has to win over the network that the computer is on, which may be the same.
+        assertEquals(internet + listOf("192.168.1.0/25", "192.168.1.128/25"), Vpn.routes(Vpn.Range.INTERNET, nets = listOf("192.168.1.0/24")))
+        assertEquals(listOf("10.0.0.0/8"), Helper.parse(listOf("names", "INTERNET", "net=10.0.0.0/8", "net=10.0.0.0", "net=x/8"))!!.nets)
         assertEquals(listOf("0.0.0.0/1", "128.0.0.0/1"), Vpn.routes(Vpn.Range.ALL, ipv6 = false))
         assertTrue(Vpn.routes(Vpn.Range.INTERNET, ipv6 = false).none { ':' in it })
     }

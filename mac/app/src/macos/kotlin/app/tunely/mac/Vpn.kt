@@ -54,14 +54,15 @@ class Vpn(
      * names; otherwise the proxy gets the questions for DNS. [beside] are addresses that stay outside.
      * What the programs in [apps] send comes to the proxy with a login, whose name is their key there. With
      * [card], all others go straight out over that network card, and only their questions for DNS come here.
+     * [nets] come into the tunnel whatever [range] says, also when the Mac is on a network with the same addresses.
      */
     @Synchronized
-    fun up(names: Boolean, range: Range, beside: List<String> = emptyList(), apps: Map<Int, List<String>> = emptyMap(), card: String? = null) {
+    fun up(names: Boolean, range: Range, beside: List<String> = emptyList(), apps: Map<Int, List<String>> = emptyMap(), card: String? = null, nets: List<String> = emptyList()) {
         if (answer() == null) {
             install()
             sayGates()
         }
-        val a = tell("up", listOf(if (names) "names" else "servers", "${range.ordinal + 1}") + beside + words(apps) + listOfNotNull(card?.let { "card=$it" }))
+        val a = tell("up", listOf(if (names) "names" else "servers", "${range.ordinal + 1}") + beside + words(apps) + listOfNotNull(card?.let { "card=$it" }) + listOf(0, 1).flatMap { turn -> netRoutes(nets, turn).map { "net$turn=$it" } })
         if (a.getOrNull(1) != "up") throw IOException("The VPN did not start: ${a.getOrElse(2) { "no reason given" }}")
     }
 
@@ -149,6 +150,16 @@ class Vpn(
             Range.ALL -> VpnConfig.routesExcluding(listOf(ZERO_V4)) + VpnConfig.routesExcludingV6(listOf(ZERO_V6))
             Range.NOTHING -> listOf(VpnConfig.DNS_V4 to 32)
         }.flatMap { (a, p) -> if (p % 2 == turn) listOf(a to p) else halves(a, p) }.joinToString(",") { (a, p) -> "\"$a/$p\"" }
+
+        /**
+         * The routes of [nets], with even or odd lengths as in [routes]. They are longer than that of a network that the
+         * Mac is on, which would win otherwise. A single address has no parts: with an odd length it takes its neighbour in.
+         */
+        fun netRoutes(nets: List<String>, turn: Int): List<String> = nets.flatMap { net ->
+            val bits = net.substringAfter('/').toInt()
+            val to = (bits + 1 + (bits + 1 + turn) % 2).let { if (it <= 32) it else 32 - turn }
+            VpnConfig.split(net, to - bits)
+        }.distinct()
 
         /** The same addresses in two routes. A single one has none, and takes its neighbour in. */
         private fun halves(address: String, prefix: Int): List<Pair<String, Int>> {

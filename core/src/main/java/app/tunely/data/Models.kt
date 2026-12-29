@@ -323,6 +323,10 @@ data class Vault(
     val restDirect: Boolean = false,
     /** While the VPN is on, local networks (10.x, 172.16-31.x, 192.168.x, link-local, multicast) stay out of it. */
     val bypassLan: Boolean = true,
+    /** The networks behind a VPN go through it, also where [bypassLan] says otherwise; see [VpnNets]. */
+    val vpnNetsOn: Boolean = true,
+    /** Connection id -> the private networks behind it, as its server told the last time. */
+    val vpnNets: Map<String, List<String>> = emptyMap(),
     /** V2Ray subscription links. Only the servers picked from them are on the home screen. */
     val subscriptions: List<Subscription> = emptyList(),
     /** Connection id -> the address it was last seen coming out of (home screen, "Check IP"). */
@@ -535,6 +539,11 @@ data class Vault(
         get() = keyhanInVpn || ownRules.any { r ->
             r.on && r.target != AppRoutes.DIRECT && (r.target == SiteRules.VPN || r.target == AppRoutes.BLOCK || shownProfiles.any { it.id == r.target }) && r.sites.any(SiteText::isPrivate)
         } || appRoutes.filtersPrivate
+
+    /** The connections that run while the VPN is on, and the private networks behind each: the VPN's own first. */
+    val vpnNetsNow: List<Pair<String, List<String>>>
+        get() = if (!vpnNetsOn || !leads || vpnNets.isEmpty()) emptyList()
+        else (chain.asReversed().map { it.id } + proxies.map { it.id } + appConnections()).distinct().mapNotNull { id -> vpnNets[id]?.let { id to it } }
 
     /** Inside the VPN, each app has to be told apart: some go another way than the rest. */
     val splitsApps: Boolean get() = appRoutes.splits || restDirect && SiteRules.VPN in appRoutes.apps.values

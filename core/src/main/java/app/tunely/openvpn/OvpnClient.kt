@@ -1,5 +1,6 @@
 package app.tunely.openvpn
 
+import app.tunely.data.VpnNets
 import app.tunely.tunnel.BadPacketException
 import app.tunely.tunnel.ReplayWindow
 import app.tunely.tunnel.getInt
@@ -446,12 +447,16 @@ class OvpnClient(
                     else -> null
                 }
             }.filter { IPV4.matches(it) }
+            // With a second address instead of a mask, that is the server's.
+            val nets = lines.filter { it[0] == "route" && it.size > 1 }.map { VpnNets.network(it[1], it.getOrNull(2) ?: "32") } +
+                args("ifconfig")!!.drop(1).take(1).map { if (it.startsWith("255.")) VpnNets.network(ip, it) else "$it/24" } +
+                listOfNotNull(args("route-gateway")?.firstOrNull()?.let { "$it/24" })
             val cipher = args("cipher")?.firstOrNull() ?: config.fallbackCipher
             if (!DataCipher.supported(cipher)) throw VpnConfigException("The server wants the cipher $cipher, which Tunely doesn't support")
             args("auth-token")?.firstOrNull()?.let { token = it }
             val keepalive = args("keepalive")?.mapNotNull { it.toIntOrNull() }.orEmpty()
             val s = Settings(
-                address = TunnelAddress(ip, dns.ifEmpty { config.dns.filter { IPV4.matches(it) } }.distinct(), int("tun-mtu") ?: config.mtu),
+                address = TunnelAddress(ip, dns.ifEmpty { config.dns.filter { IPV4.matches(it) } }.distinct(), int("tun-mtu") ?: config.mtu, nets),
                 cipher = cipher,
                 peerId = int("peer-id") ?: -1,
                 compression = OvpnConfig.compression(args("compress"), args("comp-lzo") != null) ?: config.compression,

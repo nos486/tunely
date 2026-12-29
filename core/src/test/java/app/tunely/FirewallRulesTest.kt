@@ -43,7 +43,7 @@ class FirewallRulesTest {
         val rules = full.firewallRules()
         assertEquals(
             listOf(
-                "weather,game>block", "slack>Port 25>block", "*>example.com:22>vpn", "bank>direct", "*>Office>b",
+                "weather,game>block", "slack>Port 25>block", "*>example.com:22>vpn", "bank>direct", "*>Office>b", "*>VPN>vpn", "*>LOCAL>direct",
                 "chat>vpn only", "chrome>vpn WIFI", "tube>b", "*>s-youtube>b", "*>tld-ir>direct", "*>de>a", "*>ir>direct",
             ),
             rules.map(::words),
@@ -53,21 +53,35 @@ class FirewallRulesTest {
 
     private fun words(r: Rule): String = listOfNotNull(
         r.group?.name ?: r.apps.joinToString(",").ifEmpty { "*" },
-        r.filter?.label ?: r.own?.name ?: r.site,
+        r.filter?.label ?: r.own?.name ?: r.site ?: r.near?.name,
         r.way + (if (r.vpnOnly) " only" else "") + (if (r.net != NetPin.ANY) " ${r.net}" else "") + (r.exit?.let { " by ${it.id}" } ?: ""),
     ).joinToString(">")
 
+    /** Those for private addresses, which are always there. */
+    private val NEAR = listOf("*>VPN>vpn", "*>LOCAL>direct")
+
+    @Test
+    fun privateAddressesHaveTwoRulesWithASwitch() {
+        val (vpn, local) = base.firewallRules().filter { it.near != null }
+        val off = base.withRuleOn(local, false)
+        assertFalse(off.bypassLan)
+        assertTrue(off.vpnNetsOn)
+        assertFalse(base.withRuleOn(vpn, false).vpnNetsOn)
+        assertEquals(listOf(true, false), off.firewallRules().filter { it.near != null }.map { it.on })
+        assertEquals(base, off.withRuleOn(local, true))
+    }
+
     @Test
     fun anEmptyVaultHasOnlyIran() {
-        assertEquals(listOf("*>ir>direct"), base.firewallRules().map(::words))
-        assertEquals(emptyList<String>(), base.copy(siteRules = emptyMap()).firewallRules().map(::words))
+        assertEquals(NEAR + "*>ir>direct", base.firewallRules().map(::words))
+        assertEquals(NEAR, base.copy(siteRules = emptyMap()).firewallRules().map(::words))
     }
 
     @Test
     fun appsWithTheSameWayAndLimitsAreOneRule() {
         val lan = Exit("eth0", "LAN")
         val v = base.copy(siteRules = emptyMap()).withAppRule(listOf("backup", "sync"), null, exit = lan).withAppRule(listOf("mail"), null, exit = lan.copy(gateway = "192.168.1.254"))
-        assertEquals(listOf("backup,sync>direct by eth0", "mail>direct by eth0>192.168.1.254"), v.firewallRules().map(::words))
+        assertEquals(listOf("backup,sync>direct by eth0", "mail>direct by eth0>192.168.1.254") + NEAR, v.firewallRules().map(::words))
         assertEquals(AppRoutes.DIRECT, v.wayOfApp("backup"))
     }
 
@@ -108,10 +122,10 @@ class FirewallRulesTest {
         val banks = AppGroup(id = "g", name = "Banking", added = setOf("bank", "wallet", "pay"))
         val v = base.copy(siteRules = emptyMap(), groups = listOf(banks), appRoutes = AppRoutes(apps = mapOf("pay" to "a"), groups = mapOf("g" to AppRoutes.DIRECT))).grouped()
         assertEquals(AppRoutes.DIRECT, v.wayOfApp("bank"))
-        assertEquals(listOf("Banking>direct", "pay>a"), v.firewallRules().map(::words))
+        assertEquals(listOf("Banking>direct") + NEAR + "pay>a", v.firewallRules().map(::words))
         // A limit of one app of the group is a rule of that app, with the way of its group.
         val pinned = v.withAppRule(listOf("wallet"), null, net = NetPin.WIFI)
-        assertEquals(listOf("wallet>direct WIFI", "Banking>direct", "pay>a"), pinned.firewallRules().map(::words))
+        assertEquals(listOf("wallet>direct WIFI", "Banking>direct") + NEAR + "pay>a", pinned.firewallRules().map(::words))
         val gone = v.withoutRule(v.firewallRules().first { it.group != null })
         assertEquals(SiteRules.VPN, gone.wayOfApp("bank"))
         assertEquals(listOf(banks), gone.groups)

@@ -228,10 +228,7 @@ private fun LocalNetworkSection(vault: Vault) {
                 "Wireless display, casting and sending files over Wi-Fi stay off it too. " +
                 "For that, an app that asks Android for the Wi-Fi or mobile network itself can go around the VPN.",
             vault.bypassLan,
-        ) {
-            Store.setBypassLan(it)
-            VpnBridge.reloadDns()
-        }
+        ) { Store.setBypassLan(it) }
     }
 }
 
