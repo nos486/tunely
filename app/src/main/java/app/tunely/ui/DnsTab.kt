@@ -1,5 +1,6 @@
 package app.tunely.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -57,7 +58,8 @@ fun DnsTab(part: DnsPart, onPart: (DnsPart) -> Unit) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            Column {
+            // Also behind the parts, or what scrolls under them shows through.
+            Column(Modifier.background(MaterialTheme.colorScheme.background)) {
                 TabTopBar("DNS", dnsNow(vault)) { if (part == DnsPart.REQUESTS) IconAction(TnIcons.Trash, "Clear the list", { NameLog.clear() }) }
                 Segmented(DnsPart.entries.map { it.title }, part.ordinal, { onPart(DnsPart.entries[it]) }, Modifier.padding(start = Ds.screen, end = Ds.screen, bottom = 8.dp))
             }

@@ -1,5 +1,6 @@
 package app.tunely.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -104,7 +105,8 @@ fun FirewallScreen(part: FirewallPart, onPart: (FirewallPart) -> Unit, links: Fi
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            Column {
+            // Also behind the parts, or what scrolls under them shows through.
+            Column(Modifier.background(MaterialTheme.colorScheme.background)) {
                 TabTopBar("Firewall", if (broken) "Not working" else if (vault.on) "On" else "Off") {
                     ProfileButton(links.onProfile)
                     if (part == FirewallPart.RULES) IconAction(TnIcons.Plus, "Add a rule", links.onAddRule, filled = true)

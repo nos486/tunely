@@ -6,6 +6,11 @@ Each change adds its lines under "## Next". To release, rename "## Next" to the 
 Without a section for its version, a release stops before it builds anything.
 -->
 
+## Next
+
+### Better
+- **Android: text no longer shows through the buttons at the top** when you scroll the Firewall, DNS and Proxy pages.
+
 ## 0.44.0
 
 ### New

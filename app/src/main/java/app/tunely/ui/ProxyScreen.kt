@@ -98,7 +98,8 @@ fun ProxyScreen(part: ProxyPart, onPart: (ProxyPart) -> Unit, onBack: () -> Unit
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            Column {
+            // Also behind the parts, or what scrolls under them shows through.
+            Column(Modifier.background(MaterialTheme.colorScheme.background)) {
                 BackTopBar("Proxy", onBack) {
                     if (part == ProxyPart.TUNNELS) PrimaryButton(onClick = { adding = true }) {
                         Icon(TnIcons.Plus, null, Modifier.padding(end = 6.dp).size(16.dp))
