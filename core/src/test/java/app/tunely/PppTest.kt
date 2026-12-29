@@ -205,7 +205,7 @@ class PppTest {
 
     // ---- SSTP, against a small server ----
 
-    private val store = KeyStore.getInstance("PKCS12").apply {
+    internal val store = KeyStore.getInstance("PKCS12").apply {
         load(Base64.getMimeDecoder().decode("""
         MIID1gIBAzCCA4AGCSqGSIb3DQEHAaCCA3EEggNtMIIDaTCCASAGCSqGSIb3DQEHAaCCAREEggENMIIBCTCCAQUGCyqGSIb3DQEMCgECoIG9MI
         G6MGYGCSqGSIb3DQEFDTBZMDgGCSqGSIb3DQEFDDArBBTubhNe1jkfHumuINmcsN6TtpgWkQICJxACASAwDAYIKoZIhvcNAgkFADAdBglghkgB

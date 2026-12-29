@@ -28,6 +28,7 @@ import app.tunely.data.Forward
 import app.tunely.data.ForwardType
 import app.tunely.data.KeyhanLogin
 import app.tunely.data.KeyhanServer
+import app.tunely.data.FortiMode
 import app.tunely.data.Kind
 import app.tunely.data.LogBus
 import app.tunely.data.OwnRule
@@ -316,6 +317,8 @@ class ScreensTest {
             "edit-ssh" to Over.Edit(list[0]), "edit-v2ray" to Over.Edit(list[1]), "list" to Over.OwnList(own),
             "edit-openvpn" to Over.Edit(Profile(kind = Kind.OPENVPN, vpnConfig = "client\nremote vpn.example.com 1194 udp\nauth-user-pass\nca ca.crt\n")),
             "edit-ikev2" to Over.Edit(Profile(kind = Kind.IKEV2)),
+            "edit-fortigate" to Over.Edit(Profile(kind = Kind.FORTINET)),
+            "edit-fortigate-ipsec" to Over.Edit(Profile(kind = Kind.FORTINET, name = "Office", host = "vpn.example.com", port = 500, username = "sam", forti = FortiMode.IKEV1)),
             "edit-anyconnect" to Over.Edit(Profile(kind = Kind.ANYCONNECT, name = "Work", host = "vpn.example.com", port = 443, username = "sam", serverPin = "ab".repeat(32))),
         )
         for ((name, over) in overs) draw(File(out, "$name.png")) { App(host, tunnels, over = over) }

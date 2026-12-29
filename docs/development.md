@@ -27,7 +27,7 @@ Paths are under `core/src/main/java/app/tunely/` or, marked *app*, under `app/sr
 | Keeping connections up | `service/TunnelRunner.kt`, *app* `service/TunnelService.kt` | Runs the chain, watches each connection and reconnects it |
 | Ports and sharing | `service/PortTunnels.kt`, `vpn/SharedProxy.kt` | Keeps reverse tunnels and ports up beside the VPN, and opens its proxy to the local network |
 | Protocols | `service/Link.kt`, `ssh/`, `xray/`, *app* `keyhan/` | One `Link` for each kind of connection |
-| VPN protocols | `openvpn/`, `wireguard/`, `anyconnect/`, `ikev2/`, `l2tp/`, `sstp/`, with `ipsec/` and `ppp/` | Written in Kotlin. Each one is a `PacketClient` that signs in and carries IP packets |
+| VPN protocols | `openvpn/`, `wireguard/`, `anyconnect/`, `fortinet/`, `ikev2/`, `l2tp/`, `sstp/`, with `ipsec/` and `ppp/` | Written in Kotlin. Each one is a `PacketClient` that signs in and carries IP packets |
 | Packets to SOCKS5 | `tunnel/PacketLink.kt`, `tunnel/Transport.kt`, `jni/netstack` | Gives those protocols a local proxy, and takes them to their server directly or through the connection below |
 | Storage | `data/Store.kt`, *app* `data/SecretBox.kt` | Saves settings and connections, encrypted |
 | Screens | *app* `ui/` | Jetpack Compose, Material 3 |

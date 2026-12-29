@@ -162,6 +162,7 @@ private fun AddMenu(host: MacHost, actions: Actions, strong: Boolean, onSubscrip
             MenuChoice("OpenVPN", "With an .ovpn file") { actions.edit(Profile(kind = Kind.OPENVPN)) },
             MenuChoice("WireGuard", "Or AmneziaWG, with a .conf file") { actions.edit(Profile(kind = Kind.WIREGUARD)) },
             MenuChoice("AnyConnect", "Cisco AnyConnect and OpenConnect") { actions.edit(Profile(kind = Kind.ANYCONNECT)) },
+            MenuChoice("FortiGate", "What FortiClient connects to: SSL VPN or IPsec") { actions.edit(Profile(kind = Kind.FORTINET)) },
             MenuChoice("IKEv2") { actions.edit(Profile(kind = Kind.IKEV2)) },
             MenuChoice("L2TP") { actions.edit(Profile(kind = Kind.L2TP)) },
             MenuChoice("SSTP") { actions.edit(Profile(kind = Kind.SSTP)) },

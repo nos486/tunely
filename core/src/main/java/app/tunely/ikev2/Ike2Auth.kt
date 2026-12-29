@@ -13,14 +13,15 @@ import java.security.Signature
 import java.security.spec.MGF1ParameterSpec
 import java.security.spec.PSSParameterSpec
 
-/** The sign-in with a username and password inside IKEv2 (EAP): MS-CHAPv2, or MD5. */
-internal class Eap(private val username: String, private val password: String) {
+/** The sign-in with a username and password inside IKEv2 (EAP): MS-CHAPv2, MD5, or the password as it is (GTC). One-time codes come from [ask]. */
+internal class Eap(private val username: String, private val password: String, private val ask: ((title: String, hint: String) -> String?)? = null) {
     /** What only the two of us know after MS-CHAPv2, or null. */
     var secret: ByteArray? = null
         private set
     private var expected: String? = null
     private var proven = false
     private var badPassword: String? = null
+    private var passwordSent = false
 
     /** The answer to [m], or null if it was the good news that we are in. */
     fun answer(m: ByteArray): ByteArray? {
@@ -39,17 +40,30 @@ internal class Eap(private val username: String, private val password: String) {
             NOTICE -> byteArrayOf(NOTICE.toByte())
             MD5 -> {
                 val n = body.getByte(0)
+                passwordSent = true
                 val hash = MessageDigest.getInstance("MD5").digest(byteArrayOf(id.toByte()) + password.toByteArray() + body.copyOfRange(1, 1 + n))
                 Bytes().byte(MD5).byte(16).add(hash).done()
             }
             MSCHAP -> byteArrayOf(MSCHAP.toByte()) + msChap(body)
+            OTP, GTC -> byteArrayOf(type.toByte()) + code(type, body)
             else -> {
                 // "Not that, but this": the server may have another way.
-                if (type in listOf(6, 13)) throw VpnConfigException("The server wants a one-time code or a certificate, which Tunely doesn't support with IKEv2")
+                if (type == 13) throw VpnConfigException("The server wants a certificate from you, which Tunely doesn't support with IKEv2")
                 byteArrayOf(3, MSCHAP.toByte())
             }
         }
         return Bytes().byte(2).byte(id).short(4 + answer.size).add(answer).done()
+    }
+
+    /** The first plain question is for the password, unless that has been given: then it is for a code. */
+    private fun code(type: Int, question: ByteArray): ByteArray {
+        if (type == GTC && !passwordSent && expected == null) {
+            passwordSent = true
+            return password.toByteArray()
+        }
+        val hint = question.decodeToString().filter { it >= ' ' }.take(200)
+        val asker = ask ?: throw VpnConfigException("The server asks for a one-time code when signing in, so it can only be connected, not tested")
+        return (asker("One-time code", hint) ?: throw VpnConfigException("The sign-in was cancelled")).trim().toByteArray()
     }
 
     private fun msChap(b: ByteArray): ByteArray = when (b.getByte(0)) {
@@ -82,6 +96,8 @@ internal class Eap(private val username: String, private val password: String) {
         const val IDENTITY = 1
         const val NOTICE = 2
         const val MD5 = 4
+        const val OTP = 5
+        const val GTC = 6
         const val MSCHAP = 26
     }
 }

@@ -11,6 +11,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import app.tunely.anyconnect.AnyConnectServer
+import app.tunely.data.FortiMode
 import app.tunely.data.Kind
 import app.tunely.data.Profile
 import app.tunely.data.Store
@@ -29,9 +30,6 @@ import java.io.File
 
 /** Larger than any .ovpn file, a certificate it names, or a WireGuard file. */
 private const val MAX_FILE = 1L shl 20
-
-/** Whether the protocol has ports of its own that nobody changes. */
-private val Kind.fixedPorts: Boolean get() = this == Kind.L2TP || this == Kind.IKEV2
 
 /** "E3:0E:4C:…", the way other programs show a fingerprint. */
 private fun readable(fingerprint: String): String = fingerprint.uppercase().chunked(2).joinToString(":")
@@ -82,7 +80,7 @@ fun VpnEditor(saved: Profile, actions: Actions, onClose: () -> Unit) {
     val kind = saved.kind
     val isNew = Store.profile(saved.id) == null
     var address by remember(saved.id) {
-        mutableStateOf(if (saved.host.isEmpty()) "" else AnyConnectServer(saved.host, if (kind.fixedPorts) 443 else saved.port, saved.serverPath.ifEmpty { "/" }).toString())
+        mutableStateOf(if (saved.host.isEmpty()) "" else AnyConnectServer(saved.host, if (saved.fixedPorts) 443 else saved.port, saved.serverPath.ifEmpty { "/" }).toString())
     }
     var proxyPort by remember(saved.id) { mutableStateOf(if (saved.proxyPort > 0) saved.proxyPort.toString() else "") }
     val ownDns = remember(saved.id) { OwnDns(saved) }
@@ -173,20 +171,22 @@ private fun Profile.checkedOpenVpn(): Profile {
 }
 
 private fun Profile.checkedServer(server: AnyConnectServer): Profile {
-    if (kind != Kind.ANYCONNECT && server.path != "/") throw VpnConfigException("The server's address is only a name or an IP address")
-    if (kind.fixedPorts && server.port != 443) throw VpnConfigException("${kindName(this)} always uses the same ports, so leave the port out")
-    if (username.isBlank() && (kind != Kind.IKEV2 || psk.isEmpty())) throw VpnConfigException("Enter your username")
-    val moved = server.host != host || !kind.fixedPorts && server.port != port
+    if (kind != Kind.ANYCONNECT && !(kind == Kind.FORTINET && !fixedPorts) && server.path != "/") throw VpnConfigException("The server's address is only a name or an IP address")
+    if (fixedPorts && server.port != 443) throw VpnConfigException("${if (kind == Kind.FORTINET) "IPsec" else kindName(this)} always uses the same ports, so leave the port out")
+    if (kind == Kind.FORTINET && fixedPorts && psk.isEmpty()) throw VpnConfigException("Enter the pre-shared key")
+    if (username.isBlank() && (kind !in listOf(Kind.IKEV2, Kind.FORTINET) || psk.isEmpty() || !fixedPorts)) throw VpnConfigException("Enter your username")
+    val moved = server.host != host || !fixedPorts && server.port != port
     return copy(
         name = name.trim().ifBlank { server.host }.take(60),
         host = server.host,
-        port = if (kind == Kind.L2TP) 1701 else if (kind == Kind.IKEV2) 500 else server.port,
+        port = if (kind == Kind.L2TP) 1701 else if (fixedPorts) 500 else server.port,
         serverPath = server.path.takeIf { it != "/" }.orEmpty(),
         // A certificate was accepted for one server only.
         serverPin = if (moved) "" else serverPin,
         username = username.trim(),
         group = group.trim(),
         serverId = serverId.trim(),
+        localId = localId.trim(),
     )
 }
 
@@ -263,12 +263,17 @@ private fun OpenVpnForm(p: Profile, onProblem: (String) -> Unit, onChange: (Prof
 @Composable
 private fun ServerForm(p: Profile, address: String, onAddress: (String) -> Unit, onChange: (Profile) -> Unit) {
     Panel {
+        if (p.kind == Kind.FORTINET) {
+            Choice(listOf(FortiMode.SSL to "SSL VPN", FortiMode.IKEV2 to "IPsec IKEv2", FortiMode.IKEV1 to "IPsec IKEv1"), p.forti) { onChange(p.copy(forti = it)) }
+            Note("FortiClient shows which one it is in the settings of the connection: SSL-VPN, or IPsec VPN with its IKE version.")
+        }
         Field("Server", address, onAddress, Modifier.fillMaxWidth(), hint = "vpn.example.com")
         Note(
-            when (p.kind) {
-                Kind.ANYCONNECT -> "As your provider gave it, with a port or a secret if it has one: vpn.example.com:4443 or https://vpn.example.com/?secret"
-                Kind.SSTP -> "With a port if it isn't 443: vpn.example.com:4443"
-                else -> "A name or an IP address. ${kindName(p)} uses UDP, so it can't go through an SSH connection"
+            when {
+                p.kind == Kind.ANYCONNECT -> "As your provider gave it, with a port or a secret if it has one: vpn.example.com:4443 or https://vpn.example.com/?secret"
+                p.kind == Kind.FORTINET && !p.fixedPorts -> "With its port if it isn't 443, and its realm if it has one: vpn.example.com:10443/staff"
+                p.kind == Kind.SSTP -> "With a port if it isn't 443: vpn.example.com:4443"
+                else -> "A name or an IP address. ${if (p.kind == Kind.FORTINET) "IPsec" else kindName(p)} uses UDP, so it can't go through an SSH connection"
             },
         )
         if (p.serverPin.isNotEmpty()) Setting("You accepted this server's certificate", readable(p.serverPin)) { Action("Forget") { onChange(p.copy(serverPin = "")) } }
@@ -287,6 +292,15 @@ private fun ServerForm(p: Profile, address: String, onAddress: (String) -> Unit,
                 Note("Only for a server that uses a key instead of the password. The username is then the name the server knows this ${Os.DEVICE} by, and may be empty.")
                 Field("Server ID", p.serverId, { onChange(p.copy(serverId = it)) }, Modifier.fillMaxWidth(), hint = "Optional")
                 Note("Also called the remote ID. Fill it in if your provider gave you one that differs from the address.")
+            }
+            Kind.FORTINET -> {
+                if (p.fixedPorts) {
+                    Field("Pre-shared key", p.psk, { onChange(p.copy(psk = it)) }, Modifier.fillMaxWidth(), secret = true)
+                    Field("Local ID", p.localId, { onChange(p.copy(localId = it)) }, Modifier.fillMaxWidth(), hint = "Optional")
+                    Note("Fill it in if FortiClient has one, under Phase 1. The username may be empty only if the server wants no more than the key.")
+                    if (p.forti == FortiMode.IKEV1) Toggle("Aggressive mode", "Turn it off if FortiClient says Main under Mode", !p.mainMode) { onChange(p.copy(mainMode = !it)) }
+                }
+                Note("If the server also wants a one-time code, Tunely asks for it when connecting. With no password saved, it asks for that too.")
             }
             Kind.ANYCONNECT -> {
                 Field("Group", p.group, { onChange(p.copy(group = it)) }, Modifier.fillMaxWidth(), hint = "Optional")

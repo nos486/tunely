@@ -3,6 +3,7 @@ package app.tunely.ipsec
 import app.tunely.tunnel.BadPacketException
 import app.tunely.tunnel.Datagrams
 import app.tunely.tunnel.Dialer
+import app.tunely.tunnel.TunnelAddress
 import app.tunely.tunnel.getInt
 import app.tunely.tunnel.getShort
 import app.tunely.tunnel.putShort
@@ -15,9 +16,10 @@ import java.util.concurrent.ConcurrentHashMap
 
 /**
  * The UDP conversation of L2TP (port 1701 on both sides), encrypted: IKEv1 on port 500 and then
- * 4500 agrees on keys, and ESP on port 4500 carries the datagrams.
+ * 4500 agrees on keys, and ESP on port 4500 carries the datagrams. With [remote], it carries whole
+ * IP packets instead, from the [address] that the server gives.
  */
-class IpsecDatagrams(dialer: Dialer, host: String, psk: String, log: (String) -> Unit) : Datagrams {
+class IpsecDatagrams(dialer: Dialer, host: String, psk: String, log: (String) -> Unit, private val remote: RemoteAccess? = null) : Datagrams {
     private val ike500: Datagrams
     private val all4500: Datagrams
 
@@ -39,7 +41,12 @@ class IpsecDatagrams(dialer: Dialer, host: String, psk: String, log: (String) ->
         },
         onDelete = { spi -> if (toServer?.spi == spi) askedAt = -RENEW_AGAIN_MS },
         log,
+        remote,
     )
+    /** With [remote], once connected. */
+    val address: TunnelAddress? get() = ike.address
+    @Volatile private var heardAt = 0L
+    private var probedAt = 0L
 
     init {
         ike500 = dialer.udp(host, 500, TIMEOUT_MS)
@@ -81,6 +88,11 @@ class IpsecDatagrams(dialer: Dialer, host: String, psk: String, log: (String) ->
 
     override fun send(buf: ByteArray, offset: Int, length: Int) {
         val esp = toServer ?: return
+        if (remote != null) {
+            synchronized(esp) { all4500.send(buf, offset - esp.headroom, esp.seal(buf, offset, length, IPV4)) }
+            sentAt = now()
+            return
+        }
         val udp = offset - UDP_HEAD
         buf.putShort(udp, L2TP_PORT)
         buf.putShort(udp + 2, L2TP_PORT)
@@ -128,6 +140,8 @@ class IpsecDatagrams(dialer: Dialer, host: String, psk: String, log: (String) ->
             return null
         }
         val size = data.last - data.first + 1
+        heardAt = t
+        if (remote != null) return if (esp.kind == IPV4 && size >= 20) data.first until data.first + buf.getShort(data.first + 2).coerceIn(20, size) else null
         if (esp.kind != UDP || size <= UDP_HEAD) return null
         val length = buf.getShort(data.first + 4)
         return if (length in UDP_HEAD + 1..size) data.first + UDP_HEAD until data.first + length else null
@@ -139,6 +153,16 @@ class IpsecDatagrams(dialer: Dialer, host: String, psk: String, log: (String) ->
         if ((esp.age > RENEW_MS || esp.worn || askedAt < 0) && t - askedAt > RENEW_AGAIN_MS) {
             askedAt = t
             ike.renewKeys()
+        }
+        if (remote != null) {
+            val silent = t - maxOf(heardAt, ike.heardAt)
+            if (silent > SILENCE_MS && ike.answersProbes) {
+                if (silent > SILENCE_MS * 2) throw IOException("The server has been silent for ${silent / 1000} s")
+                if (t - probedAt > PROBE_MS) {
+                    probedAt = t
+                    ike.probe()
+                }
+            }
         }
         // Keeps the way back open in a NAT.
         if (t - sentAt > KEEPALIVE_MS) {
@@ -157,6 +181,9 @@ class IpsecDatagrams(dialer: Dialer, host: String, psk: String, log: (String) ->
 
     private companion object {
         const val UDP = 17
+        const val IPV4 = 4
+        const val SILENCE_MS = 30_000L
+        const val PROBE_MS = 5_000L
         const val UDP_HEAD = 8
         const val L2TP_PORT = 1701
         const val MAX_ESP_HEAD = 24

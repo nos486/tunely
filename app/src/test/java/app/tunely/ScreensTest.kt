@@ -428,6 +428,21 @@ class ScreensTest {
         shoot("edit-ikev2")
     }
 
+    @Test fun aFortiGateIsAdded() {
+        fill()
+        open()
+        tab("VPN")
+        compose.onNode(hasContentDescription("Add") and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
+        settle()
+        tap("FortiGate", sheet = true)
+        shoot("edit-fortigate")
+        tap("IPsec IKEv1")
+        shoot("edit-fortigate-ipsec")
+        tap("Save")
+        // An empty address comes first.
+        compose.onAllNodesWithText("Enter the server's address").onFirst().assertExists()
+    }
+
     @Test fun aSocksProxyIsAddedAndGetsAnApp() {
         fill()
         open()

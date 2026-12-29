@@ -4,7 +4,7 @@ import androidx.compose.runtime.Composable
 import app.tunely.data.Kind
 import app.tunely.data.Profile
 
-/** "V2Ray", "SOCKS5", "SSH", "Keyhan", "OpenVPN", "AnyConnect", "L2TP", "SSTP", "WireGuard" or "IKEv2". */
+/** "V2Ray", "SOCKS5", "SSH", "Keyhan", "OpenVPN", "AnyConnect", "L2TP", "SSTP", "WireGuard", "IKEv2" or "FortiGate". */
 fun Profile.kindLabel(): String = when (kind) {
     Kind.SSH -> "SSH"
     Kind.XRAY -> if (isSocks) "SOCKS5" else "V2Ray"
@@ -15,6 +15,7 @@ fun Profile.kindLabel(): String = when (kind) {
     Kind.SSTP -> "SSTP"
     Kind.WIREGUARD -> "WireGuard"
     Kind.IKEV2 -> "IKEv2"
+    Kind.FORTINET -> "FortiGate"
 }
 
 /** What a connection in the chain is for. */

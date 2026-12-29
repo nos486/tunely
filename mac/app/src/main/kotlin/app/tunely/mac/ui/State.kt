@@ -94,4 +94,5 @@ fun kindName(p: Profile): String = when (p.kind) {
     Kind.SSTP -> "SSTP"
     Kind.WIREGUARD -> "WireGuard"
     Kind.IKEV2 -> "IKEv2"
+    Kind.FORTINET -> "FortiGate"
 }

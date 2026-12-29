@@ -30,6 +30,7 @@ fun Badge(p: Profile, exit: ExitIp?, size: Dp = 34.dp) {
         Kind.SSTP -> "SS" to 0xFFEC4899
         Kind.WIREGUARD -> "WG" to 0xFFE11D48
         Kind.IKEV2 -> "IK" to 0xFF14B8A6
+        Kind.FORTINET -> "FG" to 0xFFDC2626
     }
     val color = Color(tint)
     Box(Modifier.size(size).background(color.copy(alpha = 0.15f), RoundedCornerShape(size * 0.28f)), contentAlignment = Alignment.Center) {
