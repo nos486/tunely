@@ -6,6 +6,11 @@ Each change adds its lines under "## Next". To release, rename "## Next" to the 
 Without a section for its version, a release stops before it builds anything.
 -->
 
+## Next
+
+### Better
+- **VPN through VPN: the card says how to change the order.** With two or more connections in it, drag them by the handle at the end of their rows: the top one connects first, and each other one goes through the one above it. While the VPN is on, the card says that the new order is not in use until you press **Apply and reconnect**.
+
 ## 0.46.0
 
 ### New

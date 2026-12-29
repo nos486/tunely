@@ -68,7 +68,7 @@ internal fun OrderCard(host: MacHost, actions: Actions) {
             Row(Modifier.padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Column(Modifier.weight(1f)) {
                     Heading("VPN through VPN")
-                    Note(if (draft != null) "Not in use yet: they have to connect again" else if (entries.size > 1) "This ${Os.DEVICE}'s traffic goes through these from top to bottom" else "One connection now. Another one can go in between")
+                    Note(if (draft != null) "Not in use yet: they have to connect again" else if (entries.size > 1) "This ${Os.DEVICE}'s traffic goes through these from top to bottom. Drag them into another order" else "One connection now. Add another one, then drag them into the order you want")
                 }
                 if (draft != null) {
                     Action("Undo") { draft = null }
