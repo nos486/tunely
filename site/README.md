@@ -10,9 +10,10 @@ One page, in plain HTML, CSS and JavaScript. There is nothing to build: `public/
 | --- | --- |
 | `index.html` | The words and the download links. The links lead to the `debug` release, which always has the newest version, so a release changes nothing here. |
 | `style.css` | The look, with the colours of the app and of the intro video |
-| `main.js` | The first section, the only one that moves. `SCENES` lists what is on the phone, for how long, and what is drawn around it. Its order is that of the headings in `index.html`. |
+| `main.js` | The first section, the only one that moves. `SCENES` lists what is on the phone, for how long, and what is drawn around it. Its order is that of the headings in `index.html`. A finger or the mouse turns the phone to the previous or the next one. |
+| `phone.js` | The phone in 3D: one WebGL canvas, with the clip of the scene on its glass. Without WebGL the page shows a flat phone from `style.css`. |
 | `media/` | Short clips of the app with the first frame of each, two pictures from `docs/screens`, and the fonts |
 
-Keep the phone one flat layer, with its glow in the background of the section. As several layers in 3D with a large shadow, the glow flickered in Firefox.
+Keep the phone one canvas, with its glow in the background of the section. As several CSS layers in 3D with a large shadow, the glow flickered in Firefox.
 
 Fonts: Red Hat Display and JetBrains Mono (OFL 1.1). Icons: [Lucide](https://lucide.dev) (ISC). Logos of the systems and GitHub: [Simple Icons](https://simpleicons.org) (CC0).
