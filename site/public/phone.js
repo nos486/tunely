@@ -34,9 +34,9 @@ void main(){vec3 n=normalize(w),c;
   if(t.y<bar){vec4 z=texture2D(top,vec2(t.x,t.y/bar));s=mix(s,z.rgb,z.a);}
   c=mix(s,vec3(.012,.02,.027),smoothstep(-.003,.003,d));
   float g=o.x+o.y*.42+yaw*1.7;c+=vec3(.75,.9,1.)*.05*smoothstep(.0,.02,g+.2)*smoothstep(.62,.0,g);}
- else if(k<2.5){vec2 t=vec2(.5-o.x,.5-o.y/${HT.toFixed(2)});c=texture2D(rear,t).rgb*(.62+.45*up+.3*face)+vec3(.8,.95,1.)*.16*smoothstep(.35,.0,abs(o.x*.7+o.y*.5-sin(yaw)*1.4));}
+ else if(k<2.5){vec2 t=vec2(.5-o.x,.5-o.y/${HT.toFixed(2)});c=texture2D(rear,t).rgb*(.62+.45*up+.3*face)+vec3(.8,.95,1.)*.05*smoothstep(.5,.0,abs(o.x*.7+o.y*.5-sin(yaw)*1.4));}
  else if(k<3.5){c=vec3(.015,.03,.045)+vec3(.12,.3,.42)*pow(face,6.)*.5;}
- else{c=vec3(.05,.33,.41)*(.6+.5*up+.35*face)+vec3(.3)*edge*.4;}
+ else{c=vec3(.10,.23,.27)*(.6+.5*up+.35*face)+vec3(.3)*edge*.4;}
  gl_FragColor=vec4(c,1.);}`));
   gl.linkProgram(P); if (!gl.getProgramParameter(P, gl.LINK_STATUS)) return null; gl.useProgram(P);
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(V), gl.STATIC_DRAW);
@@ -48,7 +48,7 @@ void main(){vec3 n=normalize(w),c;
   const flat = (w, h, f) => { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d')); return c; };
   const paper = () => {
     put(1, flat(600, 54, g => { g.fillStyle = '#EEF3F7'; g.font = '700 23px "Red Hat Display",system-ui,sans-serif'; g.textBaseline = 'middle'; g.fillText('9:41', 52, 31); g.strokeStyle = '#EEF3F7'; g.lineWidth = 2; g.beginPath(); g.roundRect(518, 21, 32, 17, 5); g.stroke(); g.fillRect(522, 25, 19, 9); g.fillStyle = '#04070A'; g.beginPath(); g.arc(300, 30, 10, 0, 7); g.fill(); }));
-    put(2, flat(256, 535, g => { const b = g.createLinearGradient(0, 0, 256, 535); b.addColorStop(0, '#12839F'); b.addColorStop(1, '#0A5468'); g.fillStyle = b; g.fillRect(0, 0, 256, 535); g.strokeStyle = 'rgba(255,255,255,.92)'; g.lineCap = 'round'; g.translate(90, 240); g.scale(3.2, 3.2); g.lineWidth = 2; g.stroke(new Path2D('M3 21V12a9 9 0 0 1 18 0v9M8 21v-8a4 4 0 0 1 8 0v8')); }));
+    put(2, flat(256, 535, g => { const b = g.createLinearGradient(0, 0, 256, 535); b.addColorStop(0, '#1D4450'); b.addColorStop(1, '#11303A'); g.fillStyle = b; g.fillRect(0, 0, 256, 535); g.strokeStyle = 'rgba(255,255,255,.92)'; g.lineCap = 'round'; g.translate(90, 240); g.scale(3.2, 3.2); g.lineWidth = 2; g.stroke(new Path2D('M3 21V12a9 9 0 0 1 18 0v9M8 21v-8a4 4 0 0 1 8 0v8')); }));
   };
   paper(); document.fonts?.ready.then(paper);
   gl.enable(gl.DEPTH_TEST); gl.clearColor(0, 0, 0, 0);
