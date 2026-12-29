@@ -617,7 +617,7 @@ class ScreensTest {
         shoot("apps-iranian")
         compose.onAllNodesWithText("Send all direct").assertCountEquals(0)
         // An app's own choice still wins over that of its group.
-        assertEquals(listOf(AppRoutes.DIRECT, AppRoutes.DIRECT, wireGuard.id), ways(listOf("ir.divar", "cab.snapp.passenger", "com.digikala")))
+        assertEquals(listOf(AppRoutes.DIRECT, AppRoutes.DIRECT, wireGuard.id), listOf("ir.divar", "cab.snapp.passenger", "com.digikala").map { Store.vault.value.wayOfApp(it) })
         // Deleted, the rule stays away, also when the phone's apps are looked through again.
         Store.removeRule(Store.vault.value.firewallRules().single { it.group?.id == AppGroup.IRANIAN })
         IranDirect.sync(ApplicationProvider.getApplicationContext())
