@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,9 +17,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -56,9 +59,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.tunely.Attention
 import app.tunely.Host
+import app.tunely.data.AppRoutes
 import app.tunely.data.PortTunnel
+import app.tunely.data.Profile
 import app.tunely.data.ProxyPorts
+import app.tunely.data.SiteRules
 import app.tunely.data.Store
+import app.tunely.data.TunnelRule
 import app.tunely.data.Used
 import app.tunely.data.Vault
 import app.tunely.service.Hotspot
@@ -92,8 +99,8 @@ fun ProxyScreen(part: ProxyPart, onPart: (ProxyPart) -> Unit, onBack: () -> Unit
     val hotspot by Hotspot.state.collectAsState()
     val now = rememberNow()
     var adding by remember { mutableStateOf(false) }
-    val (there, here) = vault.tunnels.partition { it.reverse }
-    fun new(reverse: Boolean) = onOpen(PortForm.new(vault, reverse))
+    val (give, ports) = vault.tunnels.partition { it.givesInternet }
+    fun new(start: PortStart) = if (vault.profiles.none { it.isSsh }) adding = true else onOpen(PortForm.new(vault, start))
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -123,32 +130,37 @@ fun ProxyScreen(part: ProxyPart, onPart: (ProxyPart) -> Unit, onBack: () -> Unit
             Modifier.padding(pad).verticalScroll(rememberScrollState()).padding(horizontal = Ds.screen),
             verticalArrangement = Arrangement.spacedBy(Ds.gapM),
         ) {
-            Caption("On your servers (reverse tunnels)", Modifier.padding(start = 4.dp))
-            if (there.isEmpty()) Panel {
-                Muted("Opens a port or a proxy on an SSH server that leads back to this phone. So you can reach the phone, or its network, from anywhere.")
-                TonalButton(onClick = { new(true) }) { Text("Add a reverse tunnel") }
+            if (give.isEmpty()) Panel {
+                Text("Give internet to a server", fontWeight = FontWeight.Medium, fontSize = Ds.textName)
+                Muted("Programs on an SSH server go online through this phone, or through a VPN on it. It runs without the main VPN.")
+                TonalButton(onClick = { new(PortStart.GIVE) }) { Text("Set it up") }
             } else {
-                Rows(there.map { t -> @Composable { TunnelRow(t, vault, statuses, now) { onOpen(t) } } })
-                Muted("These stay up without the VPN, and come back after a restart.", Modifier.padding(horizontal = 4.dp))
+                Caption("Internet for servers", Modifier.padding(start = 4.dp))
+                give.forEach { t -> TunnelCard(t, vault, statuses, now) { onOpen(t) } }
+                Muted("For some sites another way? Add a rule for the tunnel in the firewall.", Modifier.padding(horizontal = 4.dp))
             }
-
-            if (here.isNotEmpty()) {
-                Caption("Ports on this phone", Modifier.padding(start = 4.dp, top = 8.dp))
-                Rows(here.map { t -> @Composable { TunnelRow(t, vault, statuses, now) { onOpen(t) } } })
+            if (ports.isNotEmpty()) {
+                Caption("Ports", Modifier.padding(start = 4.dp, top = 8.dp))
+                Rows(ports.map { t -> @Composable { TunnelRow(t, vault, statuses, now) { onOpen(t) } } })
             }
             Spacer(Modifier.height(20.dp))
         }
     }
 
-    if (adding) MenuSheet("Add", { adding = false }) {
+    if (adding) MenuSheet("What do you want to do?", { adding = false }) {
         if (vault.profiles.none { it.isSsh }) {
-            Muted("Both go through an SSH server, and there is none yet.", Modifier.padding(start = 2.dp))
+            Muted("All of it goes through an SSH server, and there is none yet.", Modifier.padding(start = 2.dp))
             MenuOption(TnIcons.Servers, "Add an SSH server", "Its address, and how to sign in") { adding = false; onAddServer() }
-        } else {
-            MenuOption(TnIcons.Proxy, "Reverse tunnel", "A port or a proxy on a server that leads to this phone") { adding = false; new(true) }
-            MenuOption(TnIcons.Phone, "Port on this phone", "Leads to something that a server can reach, or out through the server") { adding = false; new(false) }
+        } else PortStart.entries.forEach { p ->
+            MenuOption(startIcon(p), p.title(DEVICE), p.text(DEVICE)) { adding = false; new(p) }
         }
     }
+}
+
+private fun startIcon(start: PortStart) = when (start) {
+    PortStart.GIVE -> TnIcons.Globe
+    PortStart.REACH -> TnIcons.Phone
+    PortStart.OPEN -> TnIcons.Servers
 }
 
 /** How much goes through the proxy now, and who uses it today. Without the VPN, only what there was. */
@@ -479,11 +491,12 @@ fun PortScreen(first: PortTunnel, onBack: () -> Unit) {
     var deleting by remember { mutableStateOf(false) }
     val server = vault.profiles.firstOrNull { it.id == f.server }
     val name = server?.displayName ?: "Server"
+    val start = PortStart.entries.firstOrNull { it.type == first.forward.type } ?: PortStart.OPEN
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            BackTopBar(if (saved) vault.titleOf(first) else if (f.reverse) "New reverse tunnel" else "New port on this phone", onBack) {
+            BackTopBar(if (saved) vault.titleOf(first) else start.title(DEVICE), onBack) {
                 if (saved) IconAction(TnIcons.Trash, "Delete", { deleting = true })
                 PrimaryButton(onClick = {
                     error = f.problem(vault)
@@ -493,7 +506,7 @@ fun PortScreen(first: PortTunnel, onBack: () -> Unit) {
                         Store.putTunnel(f.value.let { if (now == null) it else it.copy(on = now.on) })
                         onBack()
                     }
-                }) { Text("Save") }
+                }) { Text(if (f.gives && !saved) "Start" else "Save") }
             }
         },
     ) { pad ->
@@ -502,32 +515,24 @@ fun PortScreen(first: PortTunnel, onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(Ds.gapM),
         ) {
             error?.let { Note(it, Tone.Bad) }
+            if (f.gives) {
+                GiveForm(f, vault) { choosing = true }
+                return@Column
+            }
             Panel {
                 val far = End(name, "port ${f.port.ifBlank { "…" }}")
                 val target = if (f.proxy) null else if (f.host.isBlank()) "port ${f.targetPort.ifBlank { "…" }}" else "${f.host.trim()}:${f.targetPort.ifBlank { "…" }}"
-                if (f.reverse) Ends(far, if (f.proxy) End(if (f.exitsAtVpn) "The VPN" else "This phone", if (f.exitsAtVpn) "of this phone" else "its internet") else End(if (f.host.isBlank()) "This phone" else "Near this phone", target!!))
+                if (f.reverse) Ends(far, End(if (f.host.isBlank()) "This phone" else "Near this phone", target!!))
                 else Ends(End("This phone", "port ${f.port.ifBlank { "…" }}"), if (f.proxy) End(name, "its internet") else End(if (f.host.isBlank()) name else "Behind $name", target!!))
                 Muted(f.explain(vault))
             }
 
             Caption(if (f.reverse) "What opens on the server" else "What opens on this phone", Modifier.padding(start = 4.dp, top = 8.dp))
-            Segmented(listOf("A port", "A proxy"), if (f.proxy) 1 else 0, { f.choose(it == 1) })
+            if (!f.reverse) Segmented(listOf("A port", "A proxy"), if (f.proxy) 1 else 0, { f.choose(it == 1) })
             Rows(
                 listOf(
                     {
-                        Row(
-                            Modifier.fillMaxWidth().clickable(role = Role.Button) { choosing = true }.padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            Box(Modifier.size(34.dp).background(Fill.active, RoundedCornerShape(Ds.radiusM)), contentAlignment = Alignment.Center) {
-                                Icon(TnIcons.Servers, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
-                            }
-                            Column(Modifier.weight(1f)) {
-                                Muted(if (f.reverse) "Server" else "Goes through")
-                                Text(server?.displayName ?: "Choose an SSH server", fontSize = Ds.textName, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                            Chevron(0f)
-                        }
+                        ServerRow(if (f.reverse) "Server" else "Goes through", server) { choosing = true }
                     },
                     { PortField(if (f.reverse) "Port on the server" else "Port on this phone", f.port, Modifier.fillMaxWidth().padding(14.dp)) { f.port = it } },
                     { Choice(if (f.reverse) "Only the server itself" else "Only this phone", if (f.reverse) "Works on every server" else "For apps on it", !f.open) { f.open = false } },
@@ -553,10 +558,6 @@ fun PortScreen(first: PortTunnel, onBack: () -> Unit) {
                     }
                     Muted(if (f.reverse) "Leave the address empty for this phone, or enter one that the phone can reach." else "Leave the address empty for the server, or enter one that the server can reach.")
                 }
-            } else if (f.reverse) {
-                Caption("Where its traffic comes out", Modifier.padding(start = 4.dp, top = 8.dp))
-                Segmented(listOf("This phone's internet", "The VPN"), if (f.exitsAtVpn) 1 else 0, { f.exitsAtVpn = it == 1 })
-                if (f.exitsAtVpn) Muted("While the VPN is off, nothing gets through.", Modifier.padding(horizontal = 4.dp))
             }
 
             Caption("How it connects to the server", Modifier.padding(start = 4.dp, top = 8.dp))
@@ -577,7 +578,7 @@ fun PortScreen(first: PortTunnel, onBack: () -> Unit) {
     if (deleting) AlertDialog(
         onDismissRequest = { deleting = false },
         properties = SafeDialog,
-        title = { Text("Delete this ${if (f.reverse) "reverse tunnel" else "port"}?") },
+        title = { Text("Delete this ${if (f.gives) "tunnel" else "port"}?") },
         text = { Text("It closes, and its settings are removed. The server stays in your list.") },
         confirmButton = {
             GhostButton(onClick = {
@@ -589,6 +590,164 @@ fun PortScreen(first: PortTunnel, onBack: () -> Unit) {
         dismissButton = { GhostButton(onClick = { deleting = false }) { Text("Cancel") } },
     )
 }
+
+@Composable
+private fun ServerRow(label: String, server: Profile?, onClick: () -> Unit) = Row(
+    Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp),
+    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+) {
+    Box(Modifier.size(34.dp).background(Fill.active, RoundedCornerShape(Ds.radiusM)), contentAlignment = Alignment.Center) {
+        Icon(TnIcons.Servers, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+    }
+    Column(Modifier.weight(1f)) {
+        Muted(label)
+        Text(server?.displayName ?: "Choose an SSH server", fontSize = Ds.textName, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+    Chevron(0f)
+}
+
+/** The three questions of a server that gets its internet from here, and what is seldom changed. */
+@Composable
+private fun GiveForm(f: PortForm, vault: Vault, onServer: () -> Unit) {
+    var more by remember { mutableStateOf(false) }
+    val server = vault.profiles.firstOrNull { it.id == f.server }
+    Question(1, "Which server?")
+    Rows(listOf({ ServerRow(server?.address ?: "One of your SSH servers", server, onServer) }))
+
+    Question(2, "Which port opens on it?")
+    Panel(spacing = 8.dp) {
+        PortField("Port on the server", f.port, Modifier.fillMaxWidth()) { f.port = it }
+        Muted("Programs on the server use it as a SOCKS5 proxy.")
+    }
+
+    Question(3, "Which internet does it get?")
+    Rows(tunnelExits(vault.shownProfiles, f.server, DEVICE).map { e -> @Composable { Choice(e.title, e.text, f.exit == e.target) { f.exit = e.target } } })
+    if (f.exit != AppRoutes.DIRECT) Muted("While that is not connected, the server has no internet through the tunnel. It never goes direct instead.", Modifier.padding(horizontal = 4.dp))
+
+    Panel(onClick = { more = !more }, padding = PaddingValues(horizontal = 14.dp, vertical = 8.dp), modifier = Modifier.padding(top = 8.dp)) {
+        ListRow("More options", if (more) null else f.more, trailing = { Chevron(if (more) 180f else 0f) })
+    }
+    if (more) {
+        Caption("Who can use it", Modifier.padding(start = 4.dp, top = 4.dp))
+        Rows(listOf(
+            { Choice("Only the server itself", "Works on every server", !f.open) { f.open = false } },
+            { Choice("Everyone who can reach the server", "Needs GatewayPorts in the server's sshd", f.open) { f.open = true } },
+        ))
+        Caption("How the phone connects to the server", Modifier.padding(start = 4.dp, top = 4.dp))
+        Segmented(listOf("Directly", "Through the VPN"), if (f.viaVpn) 1 else 0, { f.viaVpn = it == 1 })
+        if (f.viaVpn) Muted("It is up only while the VPN is connected.", Modifier.padding(horizontal = 4.dp))
+        Panel {
+            SwitchRow("Always on", "Reconnects by itself, and starts with the phone", f.always) { f.always = it }
+            Field(f.name, { f.name = it }, Modifier.fillMaxWidth(), label = { Text("Name (optional)") }, singleLine = true)
+        }
+    }
+    f.warning()?.let { Note(it) }
+    Spacer(Modifier.height(24.dp))
+}
+
+@Composable
+private fun Question(number: Int, text: String) = Row(
+    Modifier.padding(start = 4.dp, top = if (number == 1) 4.dp else 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+) {
+    Box(Modifier.size(20.dp).background(Fill.active, CircleShape), contentAlignment = Alignment.Center) {
+        Text("$number", fontSize = Ds.textMeta, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+    }
+    Text(text, fontSize = Ds.textName, fontWeight = FontWeight.Medium)
+}
+
+/** A server that gets its internet from here: how that is doing, where it comes from, and what to enter there. */
+@Composable
+private fun TunnelCard(t: PortTunnel, vault: Vault, statuses: Map<String, TunnelStatus>, now: Long, onClick: () -> Unit) {
+    val clipboard = LocalClipboardManager.current
+    var choosing by remember { mutableStateOf(false) }
+    val state = portState(t, statuses, now, DEVICE).let { if (it.mood == PortMood.UP) it.copy(text = it.text + tunnelTraffic(t.id)) else it }
+    val trouble = vault.exitTrouble(t, statuses).takeIf { state.mood == PortMood.UP }
+    Rows(listOfNotNull<@Composable () -> Unit>(
+        {
+            PortRow(TnIcons.Servers, t.on, vault.titleOf(t), "", AnnotatedString(if (t.name.isBlank()) "Port ${t.forward.bindPort} on it" else "Port ${t.forward.bindPort} on ${vault.serverOf(t)?.displayName ?: "a deleted server"}"), state, onClick) {
+                Toggle(t.on, { Store.setTunnelOn(t.id, it) }, Modifier.semantics { contentDescription = "Give internet to ${vault.titleOf(t)}" })
+            }
+        },
+        {
+            Row(
+                Modifier.fillMaxWidth().clickable(role = Role.Button) { choosing = true }.padding(horizontal = 14.dp, vertical = 11.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Internet from", fontSize = Ds.textBody)
+                    if (t.rules.any { it.on }) Muted(t.rules.count { it.on }.let { if (it == 1) "1 rule for other sites" else "$it rules for other sites" })
+                }
+                Tag(vault.exitName(t.exit), if (t.exit == AppRoutes.DIRECT) Tone.Good else Tone.Accent, modifier = Modifier.widthIn(max = 180.dp))
+                Chevron(0f)
+            }
+        },
+        if (trouble != null) ({ Muted(trouble, Modifier.padding(horizontal = 14.dp, vertical = 10.dp), color = StatusColors.Warn) }) else null,
+        {
+            Row(Modifier.padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Muted("On the server, use this proxy")
+                    Text(t.proxyAddress, fontFamily = Mono, fontSize = Ds.textName, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                IconAction(TnIcons.Copy, "Copy the address", { clipboard.setText(AnnotatedString(t.proxyAddress)) }, tint = MaterialTheme.colorScheme.primary)
+            }
+        },
+    ))
+    if (choosing) ExitSheet(t, vault) { choosing = false }
+}
+
+/** Where the internet of [t]'s server comes from. A tap is saved at once. */
+@Composable
+internal fun ExitSheet(t: PortTunnel, vault: Vault, onDismiss: () -> Unit) = MenuSheet("Internet for ${vault.titleOf(t)}", onDismiss) {
+    tunnelExits(vault.shownProfiles, t.server, DEVICE).forEach { e ->
+        Option(e.title, e.text, t.exit == e.target) {
+            Store.changeTunnel(t.id) { it.withExit(e.target) }
+            onDismiss()
+        }
+    }
+}
+
+/** Some sites that go another way than the rest of [t]'s traffic: a new rule, or the [saved] one. */
+@Composable
+internal fun TunnelRuleSheet(t: PortTunnel, saved: TunnelRule?, onDismiss: () -> Unit) {
+    val vault by Store.vault.collectAsState()
+    val f = remember { TunnelRuleForm(t, saved) }
+    var query by remember { mutableStateOf("") }
+    MenuSheet(if (saved == null) "New rule for ${vault.titleOf(t)}" else "Rule for ${vault.titleOf(t)}", onDismiss) {
+        Segmented(listOf("A site or address", "A service or country"), if (f.listed) 1 else 0, { f.listed = it == 1 })
+        if (!f.listed) {
+            Field(
+                f.text, { f.text = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Site or address") }, placeholder = { Text("example.com or 1.2.3.4") },
+                supportingText = { Text(f.problem ?: "With all sites under it. Also a range like 1.2.3.0/24") },
+            )
+            Field(f.ports, { f.ports = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Ports (optional)") }, placeholder = { Text("Every port") })
+        } else if (f.site.isNotEmpty()) ListRow(SiteRules.name(f.site), trailing = { TonalButton(onClick = { f.site = "" }) { Text("Change") } })
+        else {
+            SearchField(query, "Search services and countries") { query = it }
+            val found = remember(query) { (SiteRules.SERVICES.map { it.key } + SiteRules.IR_SITES + SiteRules.countries).filter { SiteRules.name(it).contains(query.trim(), ignoreCase = true) } }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                found.take(SHOWN_SITES).forEach { key -> Pill(SiteRules.name(key), false) { f.site = key } }
+            }
+            if (found.size > SHOWN_SITES) Muted("${found.size - SHOWN_SITES} more. Type a part of the name.")
+        }
+        Caption("Goes out by", Modifier.padding(start = 2.dp, top = 4.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            (tunnelExits(vault.shownProfiles, t.server, DEVICE).map { it.target } + AppRoutes.BLOCK).forEach { w -> Pill(vault.exitName(w), f.target == w) { f.target = w } }
+        }
+        Muted("Everything else from this server goes: ${vault.exitName(t.exit)}.")
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(Ds.gapM)) {
+            if (saved != null) DangerButton(onClick = {
+                Store.changeTunnel(t.id) { it.withoutRule(saved) }
+                onDismiss()
+            }) { Text("Delete") }
+            PrimaryButton(onClick = {
+                f.value?.let { r -> Store.changeTunnel(t.id) { it.withRule(r, saved) } }
+                onDismiss()
+            }, enabled = f.value != null, modifier = Modifier.weight(1f)) { Text("Save") }
+        }
+    }
+}
+
+private const val SHOWN_SITES = 12
 
 private class End(val title: String, val text: String)
 

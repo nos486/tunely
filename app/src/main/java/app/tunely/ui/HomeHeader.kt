@@ -184,7 +184,7 @@ internal fun ShortcutsSheet(vault: Vault, onDismiss: () -> Unit) {
 private fun forSomeApps(vault: Vault, statuses: Map<String, TunnelStatus>): String {
     val n = vault.appRoutes.vpnOnly.size
     val apps = if (n == 1) "1 app" else "$n apps"
-    val runs = AppRouter.beside(vault)
+    val runs = AppRouter.beside(vault).filter { it !in vault.tunnelConnections || vault.alone.any { e -> e.id == it } }
     return when {
         runs.isEmpty() -> "$apps may only use the VPN, and there is no connection for that yet."
         runs.all { statuses[it]?.phase == Phase.CONNECTED } -> "The VPN is off, but $apps still ${if (n == 1) "goes" else "go"} through it."

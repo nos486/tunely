@@ -7,9 +7,13 @@ import app.tunely.data.PortTunnel
 import app.tunely.data.Profile
 import app.tunely.data.Store
 import app.tunely.data.Vault
+import app.tunely.geo.GeoRules
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -30,8 +34,11 @@ object PortTunnels {
     internal fun wanted(v: Vault, vpnPort: Int): Map<String, Want> = v.wantedTunnels.associate { t ->
         val server = v.profiles.first { it.id == t.server }
         val hops = (server.jumpIds.mapNotNull { id -> v.profiles.firstOrNull { it.id == id } } + server).map(::bare)
-        t.id to Want(t.copy(always = true, name = ""), hops, if (t.viaVpn) vpnPort else 0)
+        t.id to Want(bare(t), hops, if (t.viaVpn) vpnPort else 0)
     }
+
+    /** Without what may change while it runs: where its traffic goes is looked up each time, see [TunnelWays]. */
+    private fun bare(t: PortTunnel) = t.copy(always = true, name = "", way = "", rules = emptyList(), forward = t.forward.copy(viaVpn = false))
 
     /** Without what makes no difference to a login. */
     private fun bare(p: Profile) = p.copy(name = "", active = false, vpn = false, autoStart = true, proxyPort = 0, dns = null, keyLabel = "")
@@ -41,12 +48,21 @@ object PortTunnels {
 
     /** Runs them in [scope] until it is cancelled. [ready] is called before one starts. Whoever comes next waits until those before are closed. */
     suspend fun watch(scope: CoroutineScope, ready: () -> Unit = {}): Unit = watching.withLock {
+        val ways = scope.launch(Dispatchers.IO) {
+            var sites = emptySet<String>()
+            Store.vault.map { v -> v.listedSites to v.tunnels.filter { it.givesInternet }.map { Triple(it.id, it.exit, it.rules) } }.distinctUntilChanged().collect { (listed, tunnels) ->
+                if (tunnels.any { t -> t.third.any { it.site.isNotEmpty() } } && listed != sites) GeoRules.sync(onlyMissing = true)
+                sites = listed
+                TunnelWays.recheck()
+            }
+        }
         try {
             combine(Store.vault, TunnelHub.status) { v, st -> wanted(v, vpnPort(v, st)) }.distinctUntilChanged().collect { want ->
                 if (want.isNotEmpty()) ready()
                 sync(scope, want)
             }
         } finally {
+            ways.cancel()
             stopAll()
         }
     }

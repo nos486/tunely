@@ -151,8 +151,9 @@ class TunnelService : Service() {
         // They start with the first of these. Before that, the networks they may be kept to are asked for.
         scope.launch { PortTunnels.watch(scope) { main.post(::holdNets) } }
         scope.launch {
-            Store.vault.map { it.wantedTunnels.isNotEmpty() to it.tunnelNets }.distinctUntilChanged().drop(1).collect {
+            Store.vault.map { Triple(it.wantedTunnels.isNotEmpty(), it.tunnelNets, it.tunnelConnections) }.distinctUntilChanged().drop(1).collect { (_, _, needed) ->
                 main.post {
+                    gaveUp -= needed.toSet()
                     holdNets()
                     adapt()
                 }
@@ -342,11 +343,14 @@ class TunnelService : Service() {
     private fun stopIfIdle(asked: Boolean = false): Boolean {
         val walled = VpnBridge.syncWall(this, asked)
         // What runs for single apps is of no use while Android doesn't bring their traffic here.
-        if (!walled && Store.chain.isEmpty() && runners.isNotEmpty()) {
-            runners.values.forEach { it.stop() }
-            runners.clear()
-            ports.clear()
-            nets.clear()
+        // What a tunnel gives to its server needs no VPN here.
+        val unused = if (walled || Store.chain.isNotEmpty()) emptySet() else runners.keys - Store.vault.value.tunnelConnections.toSet()
+        if (unused.isNotEmpty()) {
+            unused.forEach { rid ->
+                runners.remove(rid)?.stop()
+                ports.remove(rid)
+                nets.remove(rid)
+            }
             holdNets()
         }
         if (runners.isNotEmpty() || walled || Store.vault.value.wantedTunnels.isNotEmpty()) return false
@@ -413,7 +417,7 @@ class TunnelService : Service() {
      */
     private fun syncRunners() {
         val alone = if (VpnBridge.state.value.takenAway) emptyList() else AppRouter.alone(Store.vault.value)
-        val forApps = if (Store.chain.isEmpty() && VpnBridge.state.value.takenAway) emptyList() else AppRouter.extras(Store.vault.value)
+        val forApps = if (Store.chain.isEmpty() && VpnBridge.state.value.takenAway) Store.vault.value.tunnelConnections else AppRouter.extras(Store.vault.value)
         if (!Store.vault.value.leads && alone.isEmpty() && forApps.isEmpty()) gaveUp.clear()
         gaveUp -= Store.chain.map { it.id }.toSet()
         val chain = Store.chain.ifEmpty { alone.takeWhile { it.id !in gaveUp } }

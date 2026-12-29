@@ -36,7 +36,7 @@ data class Forward(
     val targetHost: String = "127.0.0.1",
     val targetPort: Int = 8080,
     val enabled: Boolean = true,
-    /** REMOTE_SOCKS: the traffic exits through the VPN's connection, and nowhere while there is none. */
+    /** REMOTE_SOCKS: the traffic does not go direct. Of a saved one, [PortTunnel.exit] says where it goes. */
     val viaVpn: Boolean = false,
 ) {
     val listensOnServer: Boolean
@@ -91,12 +91,55 @@ data class PortTunnel(
     val viaVpn: Boolean = false,
     /** Optional. Without it, it goes by the name of the server. */
     val name: String = "",
+    /** What [exit] says, or empty in a file from when there was only [Forward.viaVpn]. */
+    val way: String = "",
+    /** The exceptions from [exit], for some sites. Of two that match, the narrower one wins; see [app.tunely.service.TunnelWays]. */
+    val rules: List<TunnelRule> = emptyList(),
 ) {
+    /** It gives the server internet: a proxy there, whose traffic goes out here. */
+    val givesInternet: Boolean get() = forward.type == ForwardType.REMOTE_SOCKS
+
+    /**
+     * For one that [givesInternet], where that comes from: [AppRoutes.DIRECT], a connection's id, or [SiteRules.VPN]
+     * for whichever connection is the VPN. Nothing gets through while that is not there. Rules for apps and for everyone don't count.
+     */
+    val exit: String get() = way.ifEmpty { if (forward.viaVpn) SiteRules.VPN else AppRoutes.DIRECT }
+
+    /** Older versions, and links, only know whether it goes direct. */
+    fun withExit(target: String): PortTunnel = copy(way = target, forward = forward.copy(viaVpn = target != AppRoutes.DIRECT))
+
+    /** With [rule] in the place of [old], and of one about the same sites. */
+    fun withRule(rule: TunnelRule, old: TunnelRule? = null): PortTunnel {
+        val at = rules.indexOfFirst { it.key == (old ?: rule).key }
+        val rest = rules.filter { it.key != old?.key && it.key != rule.key }
+        return copy(rules = if (at < 0) rest + rule else rest.toMutableList().apply { add(at.coerceAtMost(size), rule) })
+    }
+
+    fun withoutRule(rule: TunnelRule): PortTunnel = copy(rules = rules.filter { it.key != rule.key })
+
+    /** Without the connection [id], which was deleted. What went through it never goes direct instead. */
+    fun freeOf(id: String): PortTunnel = copy(
+        way = if (way == id) SiteRules.VPN else way,
+        rules = rules.map { if (it.target == id) it.to(SiteRules.VPN) else it },
+    )
+
     /** A reverse tunnel: the port is on the server. */
     val reverse: Boolean get() = forward.listensOnServer
 
     /** What it is known by in [app.tunely.service.TunnelHub]. */
     val key: String get() = "tunnel@$id"
+}
+
+/** Where a tunnel's traffic to some place goes: to what [filter] is about, or to the sites of [site], a key of [SiteRules]. */
+@Serializable
+data class TunnelRule(val filter: Filter = Filter(), val site: String = "") {
+    val target: String get() = filter.target
+    val on: Boolean get() = filter.on
+
+    /** The same for as long as it is about the same place. */
+    val key: String get() = if (site.isNotEmpty()) "site:$site" else filter.label
+
+    fun to(target: String): TunnelRule = copy(filter = filter.copy(target = target))
 }
 
 /** Which of the phone's networks may be used: whatever there is, or only one kind and nothing without it. Android only. */
@@ -389,6 +432,18 @@ data class Vault(
 ) {
     /** The [tunnels] that should be up now. None in Simple, which doesn't show them. */
     val wantedTunnels: List<PortTunnel> get() = if (simple) emptyList() else tunnels.filter { t -> t.on && profiles.any { it.id == t.server && it.isSsh } }
+
+    /** The connections that [wantedTunnels] get their internet from. They run for them, also while the firewall and the VPN are off. */
+    val tunnelConnections: List<String>
+        get() {
+            val targets = wantedTunnels.filter { it.givesInternet }.flatMap { t -> listOf(t.exit) + t.rules.filter { it.on }.map { it.target } }
+            return connectionsIn(targets).filter { id -> profiles.any { it.id == id && !it.isKeyhan } }
+        }
+
+    /** What has a rule, of the VPN or of a tunnel, and so needs its list: keys of [SiteRules]. */
+    val listedSites: Set<String> get() = rules.keys + tunnels.filter { it.givesInternet }.flatMap { t -> t.rules.map { it.site } }.filter { it.isNotEmpty() }
+
+    fun withTunnel(t: PortTunnel): Vault = copy(tunnels = if (tunnels.any { it.id == t.id }) tunnels.map { if (it.id == t.id) t else it } else tunnels + t)
 
     /** Whether other devices may use the proxy now, as [shareProxy] says. Not in Simple, which doesn't show it. */
     val shares: Boolean get() = shareProxy && !simple && chain.isNotEmpty()
@@ -811,14 +866,14 @@ data class Vault(
     /**
      * Connections that must run next to the chain because apps or rules were given to them: while a VPN is
      * on, and otherwise only those of apps that may use nothing else ([AppRoutes.vpnOnly]). Not those
-     * already in the chain. [apps] false leaves out those of apps.
+     * already in the chain. [apps] false leaves out those of apps. Those of [tunnelConnections] always run.
      */
     fun appConnections(apps: Boolean = true): List<String> {
         val vpn = leads
-        if (!vpn && (!apps || !on || appRoutes.vpnOnly.isEmpty())) return emptyList()
         val shown = shownProfiles.map { it.id }.toSet()
-        val wanted = if (!vpn) appRoutes.vpnOnly.mapNotNull { appRoutes.apps[it] }
-        else (if (apps) appRoutes.connections else emptyList()) + ruleConnections.filter { it in shown }
+        val wanted = tunnelConnections +
+            if (!vpn) (if (apps && on) appRoutes.vpnOnly.mapNotNull { appRoutes.apps[it] } else emptyList())
+            else (if (apps) appRoutes.connections else emptyList()) + ruleConnections.filter { it in shown }
         val others = running + alone.map { it.id }
         return wanted.distinct().filter { id -> id !in paused && id !in others && profiles.any { it.id == id } }
     }

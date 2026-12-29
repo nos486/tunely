@@ -43,6 +43,7 @@ import app.tunely.data.AppRoutes
 import app.tunely.data.DnsRoute
 import app.tunely.data.ExitIp
 import app.tunely.data.OwnRule
+import app.tunely.data.PortTunnel
 import app.tunely.data.Profile
 import app.tunely.data.SiteRules
 import app.tunely.data.SiteText
@@ -53,6 +54,8 @@ import app.tunely.geo.GeoStatus
 import app.tunely.mac.Os
 import app.tunely.mac.Tunnels
 import app.tunely.ui.TnIcons
+import app.tunely.ui.exitName
+import app.tunely.ui.titleOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
@@ -91,7 +94,10 @@ internal fun AddRule(actions: Actions) {
 internal fun NewRuleSheet(actions: Actions, onClose: () -> Unit) {
     val vault by Store.vault.collectAsState()
     val cards = rememberCards().orEmpty().sortedBy { it.kind }
-    var apps by remember { mutableStateOf(false) }
+    var from by remember { mutableStateOf(Sender.EVERYONE) }
+    val apps = from == Sender.APPS
+    val tunnels = vault.tunnels.filter { it.givesInternet }
+    var tunnel by remember { mutableStateOf<PortTunnel?>(null) }
     var anywhere by remember { mutableStateOf(false) }
     var adding by remember { mutableStateOf(false) }
     var filtering by remember { mutableStateOf(false) }
@@ -105,12 +111,21 @@ internal fun NewRuleSheet(actions: Actions, onClose: () -> Unit) {
         actions.save { Store.setRule(key, target) }
     }
     if (filtering) return FilterSheet(AppRoutes.EVERY, null, "", actions, onClose)
+    val chosen = tunnel
+    if (chosen != null) return TunnelRuleSheet(chosen, null, actions, onClose)
     Sheet("New rule", onClose, { Action("Cancel", onClick = onClose) }) {
         Note("From")
-        Choice(listOf(false to "Everyone", true to "Apps"), apps) { apps = it }
+        Choice(listOfNotNull(Sender.EVERYONE to "Everyone", Sender.APPS to "Apps", if (tunnels.isNotEmpty()) Sender.TUNNEL to "A tunnel" else null), from) { from = it }
         Note("To")
         Choice(listOf(false to "Sites and addresses", true to "Anywhere"), anywhere) { anywhere = it }
         when {
+            from == Sender.TUNNEL -> {
+                tunnels.forEach { t ->
+                    if (anywhere) Setting(vault.titleOf(t), "To anywhere, but for its other rules") { ExitButton(vault, t, t.exit) { way -> actions.save { Store.changeTunnel(t.id) { it.withExit(way) } } } }
+                    else Option(vault.titleOf(t), "Now to anywhere: ${vault.exitName(t.exit)}", false, { WayIcon(TnIcons.Servers, accent, 26.dp) }) { tunnel = t }
+                }
+                Note("A server that gets its internet from here. Rules for everyone don't count for it, only its own.")
+            }
             !anywhere -> {
                 Option("One site, by port or by app", if (apps) "Choose \"One app\" at the end of its form" else "Such as SSH to example.com through the VPN, and its web pages direct", false, { WayIcon(TnIcons.Shield, accent, 26.dp) }) { filtering = true }
                 if (apps) Note("A list or a country is a rule for everyone. For one app, name the site or the port.")
@@ -145,6 +160,9 @@ internal fun NewRuleSheet(actions: Actions, onClose: () -> Unit) {
     }
 }
 
+/** Who a new rule is about. */
+private enum class Sender { EVERYONE, APPS, TUNNEL }
+
 /** What a rule's way is called on its tag. */
 private fun wayName(rule: Rule, vault: Vault): String = when {
     rule.way == Filter.ALLOW -> "Allowed"
@@ -172,12 +190,14 @@ internal fun RulesPart(actions: Actions) {
     val vault by Store.vault.collectAsState()
     val status by GeoRules.status.collectAsState()
     val scope = rememberCoroutineScope()
-    LaunchedEffect(vault.rules.keys) { GeoRules.sync(onlyMissing = true) }
-    val busy = vault.rules.keys.any { status[it]?.updating == true }
+    LaunchedEffect(vault.listedSites) { GeoRules.sync(onlyMissing = true) }
+    val busy = vault.listedSites.any { status[it]?.updating == true }
     val rules = vault.firewallRules()
     val p = vault.currentRoutes
     /** The filter that is being changed, and whose it is. */
     var filter by remember { mutableStateOf<Pair<String, Filter>?>(null) }
+    /** The rule of a tunnel that is being changed. */
+    var ofTunnel by remember { mutableStateOf<Rule?>(null) }
 
     Scrolling {
         Note("Who, where to, and the way out. Upper rules win, and Tunely keeps a narrower rule above a wider one.")
@@ -195,12 +215,13 @@ internal fun RulesPart(actions: Actions) {
                             val g = rule.group
                             val icons = g?.apps?.toList() ?: rule.apps
                             Row(Modifier.alpha(dim), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                                if (icons.isEmpty()) WayIcon(TnIcons.Apps, muted, 26.dp) else Box(Modifier.width((28 * minOf(icons.size, 3) + if (icons.size > 3) 22 else 0).dp)) { AppIconStack(icons, max = 3, size = 24.dp) }
+                                if (rule.tunnel != null) WayIcon(TnIcons.Servers, accent, 26.dp) else if (icons.isEmpty()) WayIcon(TnIcons.Apps, muted, 26.dp) else Box(Modifier.width((28 * minOf(icons.size, 3) + if (icons.size > 3) 22 else 0).dp)) { AppIconStack(icons, max = 3, size = 24.dp) }
                                 Column {
                                     Text(
-                                        g?.name ?: if (rule.everyone) "Everyone" else rule.apps.take(2).joinToString(", ") { MacApps.name(it) } + if (rule.apps.size > 2) " and ${rule.apps.size - 2} more" else "",
+                                        g?.name ?: rule.tunnel?.let(vault::titleOf) ?: if (rule.everyone) "Everyone" else rule.apps.take(2).joinToString(", ") { MacApps.name(it) } + if (rule.apps.size > 2) " and ${rule.apps.size - 2} more" else "",
                                         fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                     )
+                                    if (rule.tunnel != null) Note("Tunnel", lines = 1)
                                     if (g != null) Note(if (icons.size == 1) "1 app" else "${icons.size} apps", lines = 1)
                                 }
                             }
@@ -217,6 +238,9 @@ internal fun RulesPart(actions: Actions) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 when (rule.kind) {
+                                    Rule.Made.TUNNEL -> ExitButton(vault, rule.tunnel!!, rule.way, block = rule.exception != null, dim = !rule.on) { way ->
+                                        actions.save { Store.changeTunnel(rule.tunnel!!.id) { t -> rule.exception?.let { t.withRule(it.to(way)) } ?: t.withExit(way) } }
+                                    }
                                     Rule.Made.LIST -> Target(vault, own = true, rule.way, dim = !rule.on) { way -> actions.save { Store.putOwnRule(rule.own!!.copy(target = way)) } }
                                     Rule.Made.SITES -> Target(vault, own = false, rule.way) { way -> actions.save { Store.setRule(rule.site!!, way) } }
                                     Rule.Made.GROUP -> Target(vault, own = true, rule.way) { way -> actions.save { Store.changeRoutes(p.id) { it.withGroup(rule.group!!.id, way) } } }
@@ -227,6 +251,7 @@ internal fun RulesPart(actions: Actions) {
                                 }
                             }
                             when (rule.kind) {
+                                Rule.Made.TUNNEL -> if (rule.exception != null) IconAction(TnIcons.Edit, "Edit") { ofTunnel = rule }
                                 Rule.Made.FILTER -> IconAction(TnIcons.Edit, "Edit") { filter = (rule.apps.firstOrNull() ?: AppRoutes.EVERY) to rule.filter!! }
                                 Rule.Made.LIST -> IconAction(TnIcons.Edit, "Edit") { actions.open(Over.OwnList(rule.own!!.id)) }
                                 Rule.Made.GROUP -> IconAction(TnIcons.Edit, "Edit ${rule.group!!.name}") { actions.group = rule.group }
@@ -244,16 +269,17 @@ internal fun RulesPart(actions: Actions) {
                 }
             }
         }
-        if (vault.rules.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (vault.listedSites.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f)) { Note("The lists of services and countries are updated once a week by themselves.") }
             Action(if (busy) "Updating…" else "Update lists", enabled = !busy) { scope.launch(Dispatchers.IO) { runCatching { GeoRules.updateAll() } } }
         }
         if (vault.effectiveDns.route == DnsRoute.REMOTE && vault.rules.keys.any { SiteRules.isCountry(it) && it != SiteRules.IRAN }) {
             Note("With DNS at the other end, sites of a country under names like .com are missed. Choose DNS servers of your own in the firewall's overview to catch them.")
         }
-        Note("Blocking, and keeping an app to one network, hold with the VPN and without it. Where a rule sends traffic holds while the VPN is on. A blocked app is blocked for everything, and a direct app goes direct for everything but its own filters. A connection chosen for a rule runs next to the VPN, and if it is down, its traffic is blocked rather than sent another way.")
+        Note("Blocking, and keeping an app to one network, hold with the VPN and without it. Where a rule sends traffic holds while the VPN is on. A tunnel goes only by its own rules, also while the VPN is off. A blocked app is blocked for everything, and a direct app goes direct for everything but its own filters. A connection chosen for a rule runs next to the VPN, and if it is down, its traffic is blocked rather than sent another way.")
     }
     filter?.let { (who, f) -> FilterSheet(who, f, "", actions) { filter = null } }
+    ofTunnel?.let { r -> TunnelRuleSheet(r.tunnel!!, r.exception, actions) { ofTunnel = null } }
 }
 
 /** One line of the list in three columns, after its place in it. */

@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Icon
@@ -37,11 +39,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.tunely.data.AppRoutes
 import app.tunely.data.Kind
 import app.tunely.data.PortTunnel
 import app.tunely.data.Profile
 import app.tunely.data.ProxyPorts
+import app.tunely.data.SiteRules
 import app.tunely.data.Store
+import app.tunely.data.TunnelRule
 import app.tunely.data.Used
 import app.tunely.data.Vault
 import app.tunely.mac.Os
@@ -53,6 +58,13 @@ import app.tunely.ui.DayBars
 import app.tunely.ui.Palette
 import app.tunely.ui.PortForm
 import app.tunely.ui.PortMood
+import app.tunely.ui.PortStart
+import app.tunely.ui.TunnelRuleForm
+import app.tunely.ui.exitName
+import app.tunely.ui.exitTrouble
+import app.tunely.ui.proxyAddress
+import app.tunely.ui.serverOf
+import app.tunely.ui.tunnelExits
 import app.tunely.ui.PortState
 import app.tunely.ui.ProxyUser
 import app.tunely.ui.Speed
@@ -93,17 +105,14 @@ fun ProxyPage(actions: Actions) {
     val statuses by TunnelHub.status.collectAsState()
     val shared by SharedProxy.state.collectAsState()
     val now by rememberNow()
-    val (there, here) = vault.tunnels.partition { it.reverse }
-    fun new(reverse: Boolean) = actions.open(Over.Port(PortForm.new(vault, reverse)))
+    val (give, ports) = vault.tunnels.partition { it.givesInternet }
+    fun new(start: PortStart) = if (vault.profiles.none { it.isSsh }) actions.edit(Profile(kind = Kind.SSH)) else actions.open(Over.Port(PortForm.new(vault, start)))
     val users by ProxyUse.users.collectAsState()
     val part = actions.proxyPart
     PageFrame("Proxy", proxyLine(vault, statuses, shared, "local network", proxyLive(users), Os.DEVICE).ifEmpty { "Ports, reverse tunnels and the local network" }, actions = {
         if (part == ProxyPart.TUNNELS) MenuOf({
-            if (vault.profiles.none { it.isSsh }) listOf(MenuChoice("Add an SSH server first", "Reverse tunnels and ports go through one", TnIcons.Servers) { actions.edit(Profile(kind = Kind.SSH)) })
-            else listOf(
-                MenuChoice("Reverse tunnel", "A port or a proxy on a server that leads here", TnIcons.Proxy) { new(true) },
-                MenuChoice("Port on this ${Os.DEVICE}", "Leads to what a server can reach", TnIcons.Laptop) { new(false) },
-            )
+            if (vault.profiles.none { it.isSsh }) listOf(MenuChoice("Add an SSH server first", "Tunnels and ports go through one", TnIcons.Servers) { actions.edit(Profile(kind = Kind.SSH)) })
+            else PortStart.entries.map { p -> MenuChoice(p.title(Os.DEVICE), p.text(Os.DEVICE), startIcon(p)) { new(p) } }
         }) { open -> Action("Add", strong = true, icon = TnIcons.Plus, onClick = open) }
     }) {
         Choice(ProxyPart.entries.map { it to it.title }, part) { actions.proxyPart = it }
@@ -113,19 +122,68 @@ fun ProxyPage(actions: Actions) {
             Rows({ MainRow(vault, statuses, actions) }, *shareRows(vault, shared, actions).toTypedArray())
             return@PageFrame
         }
-        Caption("On your servers (reverse tunnels)")
-        if (there.isEmpty()) Panel {
-            Note("Opens a port or a proxy on an SSH server that leads back to this ${Os.DEVICE}. So you can reach the ${Os.DEVICE}, or its network, from anywhere.")
-            Row { Action("Add a reverse tunnel") { new(true) } }
+        if (give.isEmpty()) Panel {
+            Text("Give internet to a server", fontWeight = FontWeight.Medium)
+            Note("Programs on an SSH server go online through this ${Os.DEVICE}, or through a VPN on it. It runs without the main VPN, while Tunely is open.")
+            Row { Action("Set it up") { new(PortStart.GIVE) } }
         } else {
-            Rows(*there.map { t -> @Composable { TunnelRow(t, vault, statuses, now, actions) } }.toTypedArray())
-            Note("These stay up without the VPN, while Tunely is open. It can open when you log in: see Settings.")
+            Caption("Internet for servers")
+            give.forEach { t -> TunnelCard(t, vault, statuses, now, actions) }
+            Note("For some sites another way? Add a rule for the tunnel in the firewall. Tunnels run while Tunely is open. It can open when you log in: see Settings.")
         }
-        if (here.isNotEmpty()) {
-            Caption("Ports on this ${Os.DEVICE}")
-            Rows(*here.map { t -> @Composable { TunnelRow(t, vault, statuses, now, actions) } }.toTypedArray())
+        if (ports.isNotEmpty()) {
+            Caption("Ports")
+            Rows(*ports.map { t -> @Composable { TunnelRow(t, vault, statuses, now, actions) } }.toTypedArray())
         }
     }
+}
+
+private fun startIcon(start: PortStart) = when (start) {
+    PortStart.GIVE -> TnIcons.Globe
+    PortStart.REACH -> TnIcons.Laptop
+    PortStart.OPEN -> TnIcons.Servers
+}
+
+/** The choices of where the internet of [t]'s server comes from, or with [block] where that of some sites does. */
+internal fun exitChoices(vault: Vault, t: PortTunnel, chosen: String?, block: Boolean = false, onChoose: (String) -> Unit): List<MenuChoice> =
+    tunnelExits(targets(vault, own = false), t.server, Os.DEVICE).map { e -> MenuChoice(e.title, e.text, chosen = chosen == e.target) { onChoose(e.target) } } +
+        if (block) listOf(MenuChoice("Blocked", "Goes nowhere", chosen = chosen == AppRoutes.BLOCK) { onChoose(AppRoutes.BLOCK) }) else emptyList()
+
+/** A button with where [chosen] is, that opens [exitChoices]. */
+@Composable
+internal fun ExitButton(vault: Vault, t: PortTunnel, chosen: String, block: Boolean = false, dim: Boolean = false, onChoose: (String) -> Unit) =
+    MenuOf({ exitChoices(vault, t, chosen, block, onChoose) }) { open ->
+        Action(vault.exitName(chosen) + "  ▾", color = if (dim) muted else if (chosen == AppRoutes.DIRECT) Status.Good else if (chosen == AppRoutes.BLOCK) Status.Bad else accent, onClick = open)
+    }
+
+/** A server that gets its internet from here: how that is doing, where it comes from, and what to enter there. */
+@Composable
+private fun TunnelCard(t: PortTunnel, vault: Vault, statuses: Map<String, TunnelStatus>, now: Long, actions: Actions) {
+    val state = portState(t, statuses, now, Os.DEVICE).let { if (it.mood == PortMood.UP) it.copy(text = it.text + tunnelTraffic(t.id)) else it }
+    val trouble = vault.exitTrouble(t, statuses).takeIf { state.mood == PortMood.UP }
+    val rules = t.rules.count { it.on }
+    Rows(
+        {
+            PortRow(
+                TnIcons.Servers, t.on, vault.titleOf(t), "", AnnotatedString(if (t.name.isBlank()) "Port ${t.forward.bindPort} on it" else "Port ${t.forward.bindPort} on ${vault.serverOf(t)?.displayName ?: "a deleted server"}"),
+                state, { actions.open(Over.Port(t)) },
+            ) { Switch(t.on) { on -> actions.save { Store.setTunnelOn(t.id, on) } } }
+        },
+        {
+            Setting("Internet from", trouble ?: if (rules == 0) "" else if (rules == 1) "1 rule for other sites" else "$rules rules for other sites", if (trouble != null) Status.Warn else muted) {
+                ExitButton(vault, t, t.exit) { way -> actions.save { Store.changeTunnel(t.id) { it.withExit(way) } } }
+            }
+        },
+        {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Note("On the server, use this proxy")
+                    SelectionContainer { Text(t.proxyAddress, fontFamily = Mono) }
+                }
+                IconAction(TnIcons.Copy, "Copy the address", accent) { actions.copy(t.proxyAddress) }
+            }
+        },
+    )
 }
 
 /** How much goes through the proxy now, and who uses it today. Without the VPN, only what there was. */
@@ -365,15 +423,16 @@ internal fun PortPage(first: PortTunnel, actions: Actions) {
     val server = vault.profiles.firstOrNull { it.id == f.server }
     val name = server?.displayName ?: "Server"
     val here = "This ${Os.DEVICE}"
+    val start = PortStart.entries.firstOrNull { it.type == first.forward.type } ?: PortStart.OPEN
 
-    PageFrame(if (saved) vault.titleOf(first) else if (f.reverse) "New reverse tunnel" else "New port on this ${Os.DEVICE}", if (saved) "Edit" else "", onBack = actions::back, actions = {
+    PageFrame(if (saved) vault.titleOf(first) else start.title(Os.DEVICE), if (saved) "Edit" else "", onBack = actions::back, actions = {
         if (saved) Action("Delete", color = Status.Bad) {
-            actions.confirm("Delete this ${if (f.reverse) "reverse tunnel" else "port"}?", "It closes, and its settings are removed. The server stays in your list.", "Delete") {
+            actions.confirm("Delete this ${if (f.gives) "tunnel" else "port"}?", "It closes, and its settings are removed. The server stays in your list.", "Delete") {
                 actions.save { Store.deleteTunnel(first.id) }
                 actions.back()
             }
         }
-        Action("Save", strong = true) {
+        Action(if (f.gives && !saved) "Start" else "Save", strong = true) {
             error = f.problem(vault)
             if (error == null) {
                 // It may have been turned on or off meanwhile.
@@ -384,6 +443,10 @@ internal fun PortPage(first: PortTunnel, actions: Actions) {
         }
     }) {
         error?.let { Banner(it, Status.Bad) }
+        if (f.gives) {
+            GiveForm(f, vault)
+            return@PageFrame
+        }
         Panel {
             val port = "port ${f.port.ifBlank { "…" }}"
             val target = if (f.host.isBlank()) "port ${f.targetPort.ifBlank { "…" }}" else "${f.host.trim()}:${f.targetPort.ifBlank { "…" }}"
@@ -392,8 +455,7 @@ internal fun PortPage(first: PortTunnel, actions: Actions) {
                 Icon(TnIcons.ChevronDown, "leads to", Modifier.size(18.dp).rotate(-90f), tint = accent)
                 val m = Modifier.weight(1f)
                 when {
-                    f.reverse && f.proxy && f.exitsAtVpn -> End("The VPN", "of this ${Os.DEVICE}", m)
-                    f.proxy -> End(if (f.reverse) here else name, "its internet", m)
+                    f.proxy -> End(name, "its internet", m)
                     f.reverse -> End(if (f.host.isBlank()) here else "Near this ${Os.DEVICE}", target, m)
                     else -> End(if (f.host.isBlank()) name else "Behind $name", target, m)
                 }
@@ -402,13 +464,9 @@ internal fun PortPage(first: PortTunnel, actions: Actions) {
         }
 
         Caption(if (f.reverse) "What opens on the server" else "What opens on this ${Os.DEVICE}")
-        Row { Choice(listOf(false to "A port", true to "A proxy"), f.proxy) { f.choose(it) } }
+        if (!f.reverse) Row { Choice(listOf(false to "A port", true to "A proxy"), f.proxy) { f.choose(it) } }
         Panel {
-            Setting(if (f.reverse) "Server" else "Goes through", server?.address ?: "One of your SSH servers") {
-                MenuOf({ vault.profiles.filter { it.isSsh }.map { p -> MenuChoice(p.displayName, p.address, chosen = p.id == f.server) { f.server = p.id } } }) { open ->
-                    Action(server?.displayName ?: "Choose", icon = TnIcons.ChevronDown, onClick = open)
-                }
-            }
+            ServerSetting(if (f.reverse) "Server" else "Goes through", f, vault)
             PortField(if (f.reverse) "Port on the server" else "Port on this ${Os.DEVICE}", f.port, Modifier.fillMaxWidth()) { f.port = it }
             Option(if (f.reverse) "Only the server itself" else "Only this ${Os.DEVICE}", if (f.reverse) "Works on every server" else "For programs on it", !f.open) { f.open = false }
             Option(
@@ -427,10 +485,6 @@ internal fun PortPage(first: PortTunnel, actions: Actions) {
                 }
                 Note(if (f.reverse) "Leave the address empty for this ${Os.DEVICE}, or enter one that it can reach." else "Leave the address empty for the server, or enter one that the server can reach.")
             }
-        } else if (f.reverse) {
-            Caption("Where its traffic comes out")
-            Row { Choice(listOf(false to "This ${Os.DEVICE}'s internet", true to "The VPN"), f.exitsAtVpn) { f.exitsAtVpn = it } }
-            if (f.exitsAtVpn) Note("While the VPN is off, nothing gets through.")
         }
 
         Caption("How it connects to the server")
@@ -449,4 +503,95 @@ private fun End(title: String, text: String, modifier: Modifier) = Column(
 ) {
     Text(title, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
     Text(text, fontFamily = Mono, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+}
+
+@Composable
+private fun ServerSetting(title: String, f: PortForm, vault: Vault) {
+    val server = vault.profiles.firstOrNull { it.id == f.server }
+    Setting(title, server?.address ?: "One of your SSH servers") {
+        MenuOf({ vault.profiles.filter { it.isSsh }.map { p -> MenuChoice(p.displayName, p.address, chosen = p.id == f.server) { f.server = p.id } } }) { open ->
+            Action(server?.displayName ?: "Choose", icon = TnIcons.ChevronDown, onClick = open)
+        }
+    }
+}
+
+/** The three questions of a server that gets its internet from here, and what is seldom changed. */
+@Composable
+private fun GiveForm(f: PortForm, vault: Vault) {
+    var more by remember { mutableStateOf(false) }
+    Question(1, "Which server?")
+    Panel { ServerSetting("SSH server", f, vault) }
+
+    Question(2, "Which port opens on it?")
+    Panel {
+        PortField("Port on the server", f.port, Modifier.fillMaxWidth()) { f.port = it }
+        Note("Programs on the server use it as a SOCKS5 proxy.")
+    }
+
+    Question(3, "Which internet does it get?")
+    Panel {
+        tunnelExits(targets(vault, own = false), f.server, Os.DEVICE).forEach { e -> Option(e.title, e.text, f.exit == e.target) { f.exit = e.target } }
+        if (f.exit != AppRoutes.DIRECT) Note("While that is not connected, the server has no internet through the tunnel. It never goes direct instead.")
+    }
+
+    Panel {
+        Setting("More options", if (more) "" else f.more) { Action(if (more) "Hide" else "Show") { more = !more } }
+        if (more) {
+            Note("Who can use it")
+            Option("Only the server itself", "Works on every server", !f.open) { f.open = false }
+            Option("Everyone who can reach the server", "Needs GatewayPorts in the server's sshd", f.open) { f.open = true }
+            Note("How this ${Os.DEVICE} connects to the server")
+            Row { Choice(listOf(false to "Directly", true to "Through the VPN"), f.viaVpn) { f.viaVpn = it } }
+            if (f.viaVpn) Note("It is up only while the VPN is connected.")
+            Toggle("Always on", "Reconnects by itself, and starts with Tunely", f.always) { f.always = it }
+            Field("Name", f.name, { f.name = it }, Modifier.fillMaxWidth(), hint = "Optional")
+        }
+        f.warning()?.let { Note(it, Status.Warn) }
+    }
+}
+
+@Composable
+private fun Question(number: Int, text: String) = Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+    Box(Modifier.size(20.dp).background(accent.copy(alpha = 0.15f), CircleShape), contentAlignment = Alignment.Center) {
+        Text("$number", fontSize = 11.5.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold, color = accent)
+    }
+    Text(text, fontWeight = FontWeight.Medium)
+}
+
+private const val SHOWN_SITES = 12
+
+/** Some sites that go another way than the rest of [t]'s traffic: a new rule, or the [saved] one. */
+@Composable
+internal fun TunnelRuleSheet(t: PortTunnel, saved: TunnelRule?, actions: Actions, onClose: () -> Unit) {
+    val vault by Store.vault.collectAsState()
+    val f = remember { TunnelRuleForm(t, saved) }
+    var search by remember { mutableStateOf("") }
+    val value = f.value
+    Sheet("${if (saved == null) "New rule" else "Rule"} for ${vault.titleOf(t)}", onClose, {
+        if (saved != null) Action("Delete", color = Status.Bad) {
+            actions.save { Store.changeTunnel(t.id) { it.withoutRule(saved) } }
+            onClose()
+        }
+        Action("Cancel", onClick = onClose)
+        Action("Save", strong = true, enabled = value != null) {
+            if (value != null) actions.save { Store.changeTunnel(t.id) { it.withRule(value, saved) } }
+            onClose()
+        }
+    }) {
+        Choice(listOf(false to "A site or address", true to "A service or country"), f.listed) { f.listed = it }
+        if (!f.listed) {
+            Field("Site or address", f.text, { f.text = it }, Modifier.fillMaxWidth(), hint = "example.com or 1.2.3.4", mono = true)
+            Field("Ports (optional)", f.ports, { f.ports = it }, Modifier.fillMaxWidth(), hint = "Every port", mono = true)
+            f.problem?.let { Note(it, Status.Bad) } ?: Note("With all sites under it. Also a range like 1.2.3.0/24")
+        } else if (f.site.isNotEmpty()) Setting(SiteRules.name(f.site)) { Action("Change") { f.site = "" } }
+        else {
+            Field("", search, { search = it }, Modifier.fillMaxWidth(), hint = "Search services and countries", icon = TnIcons.Search)
+            val found = remember(search) { (SiteRules.SERVICES.map { it.key } + SiteRules.IR_SITES + SiteRules.countries).filter { SiteRules.name(it).contains(search.trim(), ignoreCase = true) } }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                found.take(SHOWN_SITES).forEach { key -> Pill(SiteRules.name(key), false) { f.site = key } }
+            }
+            if (found.size > SHOWN_SITES) Note("${found.size - SHOWN_SITES} more. Type a part of the name.")
+        }
+        Setting("Goes out by", "Everything else from this server: ${vault.exitName(t.exit)}") { ExitButton(vault, t, f.target, block = true) { f.target = it } }
+    }
 }

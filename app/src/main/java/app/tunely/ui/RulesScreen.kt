@@ -58,6 +58,7 @@ import app.tunely.data.AppRoutes
 import app.tunely.data.DnsRoute
 import app.tunely.data.ExitIp
 import app.tunely.data.OwnRule
+import app.tunely.data.PortTunnel
 import app.tunely.data.SiteRules
 import app.tunely.data.SiteText
 import app.tunely.data.Store
@@ -99,6 +100,7 @@ private fun listSummary(st: GeoStatus?): String = when {
 
 /** What a rule's way is called on its tag. */
 private fun wayName(rule: Rule, vault: Vault): String = when {
+    rule.tunnel != null -> vault.exitName(rule.way)
     rule.way == Filter.ALLOW -> "Allowed"
     rule.vpnOnly && rule.way == SiteRules.VPN -> VPN_ONLY_TITLE
     rule.way == SiteRules.VPN -> "VPN"
@@ -122,13 +124,16 @@ fun RulesList(padding: PaddingValues, onAdd: () -> Unit, onOpen: (String) -> Uni
     val status by GeoRules.status.collectAsState()
     val scope = rememberCoroutineScope()
     val rules = vault.firewallRules()
-    val busy = vault.rules.keys.any { status[it]?.updating == true }
+    val busy = vault.listedSites.any { status[it]?.updating == true }
     /** The filter that is being changed, and whose it is. */
     var filter by remember { mutableStateOf<Pair<String, Filter>?>(null) }
-    LaunchedEffect(Unit) { GeoRules.sync(onlyMissing = true) }
+    /** The rule of a tunnel that is being changed. */
+    var ofTunnel by remember { mutableStateOf<Rule?>(null) }
+    LaunchedEffect(vault.listedSites) { GeoRules.sync(onlyMissing = true) }
 
     fun open(rule: Rule) {
         when (rule.kind) {
+            Rule.Made.TUNNEL -> ofTunnel = rule
             Rule.Made.FILTER -> filter = (rule.apps.firstOrNull() ?: AppRoutes.EVERY) to rule.filter!!
             Rule.Made.LIST -> onOwn(rule.own!!.id)
             Rule.Made.SITES -> onOpen(rule.site!!)
@@ -149,7 +154,7 @@ fun RulesList(padding: PaddingValues, onAdd: () -> Unit, onOpen: (String) -> Uni
                 TonalButton(onClick = onAdd, modifier = Modifier.weight(1f)) { Text("Add a rule") }
                 TonalButton(
                     onClick = { scope.launch(Dispatchers.IO) { runCatching { GeoRules.updateAll() } } },
-                    enabled = !busy && vault.rules.isNotEmpty(),
+                    enabled = !busy && vault.listedSites.isNotEmpty(),
                     modifier = Modifier.weight(1f),
                 ) { Text(if (busy) "Updating…" else "Update lists") }
             }
@@ -157,7 +162,7 @@ fun RulesList(padding: PaddingValues, onAdd: () -> Unit, onOpen: (String) -> Uni
         item {
             Muted(
                 "Blocking, and keeping an app to one network, hold with the VPN and without it. Where a rule sends traffic holds while the VPN is on. " +
-                    "A blocked app is blocked for everything, and a direct app goes direct for everything but its own filters. " +
+                    "A tunnel goes only by its own rules, also while the VPN is off. A blocked app is blocked for everything, and a direct app goes direct for everything but its own filters. " +
                     "Lists on GitHub: bootmortis/iran-hosted-domains, v2fly/domain-list-community and Loyalsoldier/geoip. " +
                     "Updated weekly by themselves, through the running chain if there is one.",
                 Modifier.padding(horizontal = 2.dp),
@@ -165,12 +170,14 @@ fun RulesList(padding: PaddingValues, onAdd: () -> Unit, onOpen: (String) -> Uni
         }
     }
     filter?.let { (who, f) -> FilterSheet(who, f) { filter = null } }
+    ofTunnel?.let { r -> if (r.exception == null) ExitSheet(r.tunnel!!, vault) { ofTunnel = null } else TunnelRuleSheet(r.tunnel!!, r.exception) { ofTunnel = null } }
 }
 
 /** One rule: its place in the list, who it is about, where to, and the way out. */
 @Composable
 private fun RuleRow(place: Int, rule: Rule, vault: Vault, st: GeoStatus?, onClick: () -> Unit) {
     val who = when {
+        rule.tunnel != null -> vault.titleOf(rule.tunnel!!)
         rule.group != null -> rule.group!!.name
         rule.everyone -> "Everyone"
         else -> rule.apps.take(2).map { appName(it) }.joinToString(", ") + if (rule.apps.size > 2) " and ${rule.apps.size - 2} more" else ""
@@ -187,10 +194,14 @@ private fun RuleRow(place: Int, rule: Rule, vault: Vault, st: GeoStatus?, onClic
     Panel(onClick = onClick, spacing = 1.dp, padding = PaddingValues(start = 10.dp, end = 12.dp, top = 9.dp, bottom = 9.dp)) {
         Row(Modifier.alpha(if (rule.on) 1f else 0.55f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
             Text("$place", Modifier.widthIn(min = 16.dp), fontSize = Ds.textMeta, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (icons.isEmpty()) WayIcon(TnIcons.Apps, MaterialTheme.colorScheme.onSurfaceVariant)
+            if (rule.tunnel != null) WayIcon(TnIcons.Servers, MaterialTheme.colorScheme.primary)
+            else if (icons.isEmpty()) WayIcon(TnIcons.Apps, MaterialTheme.colorScheme.onSurfaceVariant)
             else Box(Modifier.widthIn(max = 62.dp)) { AppIconStack(icons, max = 2, size = 30.dp) }
             Column(Modifier.weight(1f)) {
-                Text(who, fontWeight = FontWeight.Medium, fontSize = Ds.textName, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(who, Modifier.weight(1f, fill = false), fontWeight = FontWeight.Medium, fontSize = Ds.textName, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (rule.tunnel != null) Tag("Tunnel")
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("to", fontSize = Ds.textMeta, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(where ?: "anywhere", fontSize = Ds.textMeta, color = if (where == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -243,6 +254,8 @@ fun AddRuleScreen(onBack: () -> Unit, onPick: (String) -> Unit, onOwn: () -> Uni
     var to by remember { mutableIntStateOf(0) }
     var tab by remember { mutableIntStateOf(0) }
     var filtering by remember { mutableStateOf(false) }
+    val tunnels = vault.tunnels.filter { it.givesInternet }
+    var tunnel by remember { mutableStateOf<PortTunnel?>(null) }
     var query by remember { mutableStateOf("") }
     val keys = remember(tab, query) {
         val q = query.trim()
@@ -256,17 +269,21 @@ fun AddRuleScreen(onBack: () -> Unit, onPick: (String) -> Unit, onOwn: () -> Uni
         Column(Modifier.padding(top = pad.calculateTopPadding()).imePadding()) {
             Column(Modifier.padding(horizontal = Ds.screen, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(Ds.gapM)) {
                 Caption("From", Modifier.padding(start = 2.dp))
-                Segmented(listOf("Everyone", "Apps", "A group"), from, { from = it })
+                Segmented(listOfNotNull("Everyone", "Apps", "A group", if (tunnels.isNotEmpty()) "A tunnel" else null), from, { from = it })
                 Caption("To", Modifier.padding(start = 2.dp))
                 Segmented(listOf("Sites and addresses", "Anywhere"), to, { to = it })
                 if (to == 0 && from == 0) Panel(onClick = onOwn, color = Fill.active) {
                     ListRow("IP addresses or sites of your own", "Ranges like 10.20.0.0/16, addresses and names you type in")
                 }
-                if (to == 0 && from != 2) Panel(onClick = { filtering = true }, color = Fill.active) {
+                if (to == 0 && from < 2) Panel(onClick = { filtering = true }, color = Fill.active) {
                     ListRow("One site, by port or by app", "Such as SSH to example.com through the VPN, and its web pages direct")
                 }
                 if (to == 0 && from == 1) Muted("A list or a country is a rule for everyone. For one app, name the site or the port, and choose \"One app\" at the end of that form.", Modifier.padding(horizontal = 2.dp))
                 if (to == 0 && from == 2) Muted("A group goes one way for everything that it sends. Choose \"Anywhere\".", Modifier.padding(horizontal = 2.dp))
+                if (from == TUNNEL) {
+                    tunnels.forEach { t -> Panel(onClick = { tunnel = t }) { ListRow(vault.titleOf(t), "Now to anywhere: ${vault.exitName(t.exit)}") } }
+                    Muted("A server that gets its internet from here. Rules for everyone don't count for it, only its own.", Modifier.padding(horizontal = 2.dp))
+                }
                 if (to == 0 && from == 0 && SiteRules.IR_SITES !in vault.rules) Panel(onClick = { onPick(SiteRules.IR_SITES) }) {
                     ListRow("Every .ir site", "All names under .ir, also those hosted abroad")
                 }
@@ -293,6 +310,7 @@ fun AddRuleScreen(onBack: () -> Unit, onPick: (String) -> Unit, onOwn: () -> Uni
                         Muted("What no other rule is about goes this way.", Modifier.padding(horizontal = 2.dp))
                     }
                     1 -> AppRuleForm(vault, onBack)
+                    TUNNEL -> {}
                     else -> {
                         vault.groups.forEach { g ->
                             Panel(onClick = { onGroup(g.id) }) { ListRow(g.name.ifEmpty { "Group" }, if (g.apps.size == 1) "1 app" else "${g.apps.size} apps") }
@@ -320,7 +338,11 @@ fun AddRuleScreen(onBack: () -> Unit, onPick: (String) -> Unit, onOwn: () -> Uni
         }
     }
     if (filtering) FilterSheet(AppRoutes.EVERY, null) { filtering = false }
+    tunnel?.let { t -> if (to == 1) ExitSheet(t, vault) { tunnel = null } else TunnelRuleSheet(t, null) { tunnel = null } }
 }
+
+/** In the choice of who a new rule is about. */
+private const val TUNNEL = 3
 
 private const val SHOWN_APPS = 8
 

@@ -137,8 +137,10 @@ object GeoRules {
     /** The rules in the order they are tried, made again when a rule or a list changes. */
     private class Active(val rules: Map<String, String>, val lists: Map<String, SiteList>) {
         val entries = rules.mapNotNull { (key, target) -> lists[key]?.let { Entry(key, target, it) } }
-            .sortedWith(compareBy({ SiteRules.isCountry(it.key) }, { it.key == SiteRules.IR_SITES }, { it.list.domainCount }))
+            .sortedWith(ORDER)
     }
+
+    private val ORDER = compareBy<Entry>({ SiteRules.isCountry(it.key) }, { it.key == SiteRules.IR_SITES }, { it.list.domainCount })
 
     @Volatile private var active = Active(emptyMap(), emptyMap())
 
@@ -161,6 +163,15 @@ object GeoRules {
     fun targetOf(host: String, learned: Boolean = true): String? {
         if (':' !in host && parseIpv4(host) == null) return entryOf(host)?.decides()
         return runCatching { InetAddress.getByName(host).address }.getOrNull()?.let { targetOf(it, learned) }
+    }
+
+    /** The one of [keys] that the site [name] belongs to, or else the address [ip], as rules would be tried. */
+    fun siteOf(name: String?, ip: String?, keys: Collection<String>): String? {
+        val all = lists
+        val found = keys.mapNotNull { key -> all[key]?.let { Entry(key, "", it) } }.sortedWith(ORDER)
+        val n = name?.lowercase()?.trimEnd('.')
+        val a = ip?.let(::parseIpv4)?.let { it.toLong() and 0xFFFFFFFFL }
+        return (n?.let { found.firstOrNull { e -> e.list.matchesDomain(n) } } ?: a?.let { found.firstOrNull { e -> e.list.matchesIp(a) } })?.key
     }
 
     /** Where the rules for Iran send the site [name], if one of them is what decides about it. */
@@ -220,7 +231,7 @@ object GeoRules {
      */
     fun sync(onlyMissing: Boolean = false) {
         thread(isDaemon = true, name = "geo-rules") {
-            val keys = Store.vault.value.rules.keys
+            val keys = Store.vault.value.listedSites
             keys.forEach { ensureLoaded(it) }
             runCatching {
                 update {
@@ -273,7 +284,7 @@ object GeoRules {
     private val updateLock = Any()
 
     /** Downloads the newest lists of every rule. Blocking; throws if one of them failed. */
-    fun updateAll() = update { Store.vault.value.rules.keys.toList() }
+    fun updateAll() = update { Store.vault.value.listedSites.toList() }
 
     /**
      * Downloads the lists of the rules [which] names, through the running chain if there is one, else

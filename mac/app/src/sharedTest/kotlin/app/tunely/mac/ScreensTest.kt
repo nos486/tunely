@@ -34,6 +34,7 @@ import app.tunely.data.LogBus
 import app.tunely.data.OwnRule
 import app.tunely.data.PortTunnel
 import app.tunely.data.Profile
+import app.tunely.data.TunnelRule
 import app.tunely.data.Protocol
 import app.tunely.data.RouteProfile
 import app.tunely.data.SiteRules
@@ -82,6 +83,7 @@ import app.tunely.service.TunnelHub
 import app.tunely.service.TunnelStatus
 import app.tunely.ui.DnsPart
 import app.tunely.ui.PortForm
+import app.tunely.ui.PortStart
 import app.tunely.ui.ProxyPart
 import app.tunely.ui.ShortcutPlace
 import app.tunely.ui.Traffic
@@ -146,7 +148,7 @@ class ScreensTest {
         // Ports and reverse tunnels, beside the VPN.
         val ports = listOf(
             PortTunnel("port", list[0].id, Forward("port", ForwardType.REMOTE, "0.0.0.0", 8080), on = true),
-            PortTunnel("socks", list[0].id, Forward("socks", ForwardType.REMOTE_SOCKS, "127.0.0.1", 1080), on = true),
+            PortTunnel("socks", list[0].id, Forward("socks", ForwardType.REMOTE_SOCKS, "127.0.0.1", 1080), on = true, rules = listOf(TunnelRule(Filter(target = list[1].id), "s-youtube"))),
             PortTunnel("db", list[0].id, Forward("db", ForwardType.LOCAL, "127.0.0.1", 5432, "10.0.0.8", 5432), on = true, name = "Company database"),
         )
         ports.forEachIndexed { i, t ->
@@ -229,7 +231,7 @@ class ScreensTest {
             draw(File(out, "proxy-tunnels-$mode.png"), 1000) { App(host, tunnels, first = Page.PROXY, proxy = ProxyPart.TUNNELS) }
             draw(File(out, "proxy-$mode.png"), 1200) { App(host, tunnels, first = Page.PROXY) }
             draw(File(out, "proxy-user-$mode.png"), 900) { App(host, tunnels, first = Page.PROXY, over = Over.ProxyUser("192.168.1.20")) }
-            draw(File(out, "proxy-new-$mode.png"), 1100) { App(host, tunnels, first = Page.PROXY, over = Over.Port(PortForm.new(Store.vault.value, true))) }
+            draw(File(out, "proxy-new-$mode.png"), 1100) { App(host, tunnels, first = Page.PROXY, over = Over.Port(PortForm.new(Store.vault.value, PortStart.GIVE))) }
         }
         // The size of the pictures in the README.
         draw(File(out, "proxy-readme.png")) { App(host, tunnels, first = Page.PROXY) }

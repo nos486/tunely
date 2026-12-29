@@ -17,6 +17,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import app.tunely.data.AppRoutes
+import app.tunely.data.SiteRules
 import app.tunely.data.UsageHistory
 import app.tunely.data.Used
 import app.tunely.data.ForwardType
@@ -89,7 +91,7 @@ fun tunnelLines(vault: Vault, statuses: Map<String, TunnelStatus>, device: Strin
             ForwardType.REMOTE -> "Port tunnel" to "$server:${f.bindPort} comes in to this $device:${f.targetPort}"
             ForwardType.LOCAL -> "Port tunnel" to "this $device:${f.bindPort} reaches ${f.targetHost}:${f.targetPort} from $server"
             ForwardType.DYNAMIC -> "Proxy tunnel" to "programs at 127.0.0.1:${f.bindPort} go out from $server"
-            ForwardType.REMOTE_SOCKS -> "Reverse tunnel" to "programs on $server go out from this $device"
+            ForwardType.REMOTE_SOCKS -> "Reverse tunnel" to "programs on $server go out " + if (t.exit == AppRoutes.DIRECT) "from this $device" else "by ${vault.exitName(t.exit).replaceFirstChar { if (t.exit == SiteRules.VPN) it.lowercase() else it.toString() }}"
         }
         TunnelLine(t.id, title, detail, Traffic.lately(Traffic.tunnel(t.id)))
     }

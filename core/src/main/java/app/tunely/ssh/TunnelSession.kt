@@ -41,6 +41,8 @@ class TunnelSession(
     private val viaSocksPort: Int = 0,
     /** Counts what passes through the forwards, if given. */
     private val ports: TrafficCounter? = null,
+    /** The [app.tunely.data.PortTunnel] that it is for, if any. */
+    private val tunnelId: String? = null,
     private val onHop: (Int) -> Unit = {},
 ) : Link {
     private val sessions = mutableListOf<Session>()
@@ -124,7 +126,7 @@ class TunnelSession(
             }
             ForwardType.REMOTE_SOCKS -> {
                 target.setPortForwardingR(
-                    f.bindHost, f.bindPort, ReverseSocksDaemon::class.java.name, arrayOf<Any?>(profile.id, f.viaVpn, ports),
+                    f.bindHost, f.bindPort, ReverseSocksDaemon::class.java.name, arrayOf<Any?>(profile.id, tunnelId, ports),
                 )
             }
         }

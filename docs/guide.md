@@ -84,12 +84,21 @@ Tunely can also make an Ed25519 key on the phone, with the public key ready to c
 ### Ports and reverse tunnels
 They are under **Tunnels** on the **Proxy** page, each with a switch of its own, and go through one of your SSH servers.
 
-| On the page | Like | What it does |
+| Under **Add** | Like | What it does |
 | --- | --- | --- |
-| **Reverse tunnel, a port** | `ssh -R` | A port on the server, such as 8080, leads to your device or to something near it |
-| **Reverse tunnel, a proxy** | `ssh -R 1080` | Programs on the server go out through your device's internet, or through its VPN |
-| **Port on this phone, a port** | `ssh -L` | A port on your device reaches something that the server can reach, such as a web panel |
-| **Port on this phone, a proxy** | `ssh -D` | Programs on your device go out through the server |
+| **Give internet to a server** | `ssh -R 1080` | Programs on the server go out through your device, or through a VPN on it |
+| **Reach this phone from outside** | `ssh -R` | A port on the server, such as 8080, leads to your device or to something near it |
+| **Open something behind a server**, a port | `ssh -L` | A port on your device reaches something that the server can reach, such as a web panel |
+| **Open something behind a server**, a proxy | `ssh -D` | Programs on your device go out through the server |
+
+To give a server internet, choose the server, the port that opens on it, and where its internet comes from:
+- **Direct** is your device's own internet, without a VPN.
+- **One of your connections** connects by itself for this, also while the VPN is off or another one is on.
+- **Whatever VPN is on** follows the switch on Home.
+
+If the chosen VPN is not connected, nothing gets through; it never goes direct instead. On the server, enter the address that the page shows, such as `socks5h://127.0.0.1:1080`. For example: `curl -x socks5h://127.0.0.1:1080 https://example.com`.
+
+To send some sites another way, add a rule under **Firewall**, **Rules**, with **A tunnel** as the sender. Rules for everyone don't count for tunnels, only their own do. They hold with the firewall on or off.
 
 - They have a connection of their own to the server, so they run without the VPN, and stay up while you connect, switch or stop it. **Through the VPN** makes one wait for the VPN instead.
 - **Always on** starts it again by itself: after the phone restarts, and on a computer once Tunely opens. A lost connection is made again within seconds of the network being back.
