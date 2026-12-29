@@ -6,6 +6,8 @@ One page, in plain HTML, CSS and JavaScript. There is nothing to build: `public/
 - **Cloudflare Pages:** connect the repository with no build command and `site/public` as the output directory.
 - **Cloudflare Workers:** `npx wrangler deploy` in this folder, or connect the repository with `site` as its root directory and `npx wrangler deploy` as the deploy command.
 
+**After any change in `public/`, run `python3 stamp.py`** and commit `index.html` with it. It gives the files new addresses. Otherwise returning visitors get the new page with the old CSS, JavaScript and clips from their cache, and it looks broken.
+
 | File | What it is |
 | --- | --- |
 | `index.html` | The words and the download links. The links lead to the `debug` release, which always has the newest version, so a release changes nothing here. |
