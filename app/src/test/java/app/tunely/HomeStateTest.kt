@@ -200,7 +200,7 @@ class HomeStateTest {
         val rules = said(lanes)
         assertEquals(listOf("mail: a.example", "Office"), rules[own.id])
         assertTrue("$rules", rules.getValue(AppRoutes.BLOCK).toSet() == setOf("bad.example", "TikTok"))
-        assertTrue("$rules", rules.getValue(AppRoutes.DIRECT).let { r -> "Server" in r && "Local network" in r && r.any { it.endsWith("Iran") } })
+        assertTrue("$rules", rules.getValue(AppRoutes.DIRECT).let { r -> "Tunnel Server" in r && "Local network" in r && r.any { it.endsWith("Iran") } })
         // No rule that is on is missing, whatever its kind.
         val shown = lanes.sumOf { l -> l.rules.sumOf { it.rules.size } }
         assertEquals(full.firewallRules().count { it.on && !(it.anywhere && it.tunnel == null) && it.near != Rule.Near.VPN }, shown)

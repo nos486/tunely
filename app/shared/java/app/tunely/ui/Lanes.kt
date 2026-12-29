@@ -109,7 +109,7 @@ private fun Vault.laneRules(top: String?, holds: (Rule) -> Boolean): Map<String,
         if (rule.near == Rule.Near.VPN) vpnNetsNow.map { (id, nets) -> Triple(id, rule.section, LaneRule(nets.take(3).joinToString(", ") + if (nets.size > 3) " and ${nets.size - 3} more" else "")) }
         else {
             val where = rule.filter?.label ?: rule.own?.displayName ?: rule.site?.let(::siteName) ?: rule.near?.title
-            val what = listOfNotNull(rule.tunnel?.let(::titleOf) ?: rule.group?.name, where).joinToString(": ").ifEmpty { "Anywhere" } + if (rule.way == Filter.ALLOW) " allowed" else ""
+            val what = listOfNotNull(rule.tunnel?.let { "Tunnel " + titleOf(it) } ?: rule.group?.name, where).joinToString(": ").ifEmpty { "Anywhere" } + if (rule.way == Filter.ALLOW) " allowed" else ""
             listOf(Triple(if (rule.way == SiteRules.VPN || rule.way == Filter.ALLOW) usual else rule.way, rule.section, LaneRule(what, rule.apps)))
         }
     }
