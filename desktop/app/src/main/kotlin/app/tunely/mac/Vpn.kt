@@ -125,7 +125,7 @@ class Vpn(
             install()
             sayGates()
         }
-        val a = tell("up", listOf(if (names) "names" else "servers", range.name) + words(apps) + listOfNotNull(card?.let { "card=" + encode(it) } + nets.map { "net=$it" }))
+        val a = tell("up", listOf(if (names) "names" else "servers", range.name) + words(apps) + listOfNotNull(card?.let { "card=" + encode(it) }) + nets.map { "net=$it" })
         if (a.getOrNull(1) != "up") throw IOException("The VPN did not start: ${a.getOrElse(2) { "no reason given" }}")
         current = this
     }
