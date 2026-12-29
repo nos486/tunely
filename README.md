@@ -59,7 +59,7 @@ These links always have the newest version that is ready for each system, and Tu
 
 <img src="docs/screens/mac-home.png" width="98%" alt="Home on the Mac: the switches of the firewall and the VPN, and a graph of who sends, on the left, and the way that each one takes, on the right.">
 
-<img src="docs/screens/mac-rules.png" width="49%" alt="The rules on the Mac, in one list with From, To and Goes out by."> <img src="docs/screens/mac-live.png" width="49%" alt="Live requests on the Mac: each with its app, way and size.">
+<img src="docs/screens/mac-rules.png" width="49%" alt="The rules on the Mac, in named parts, with From, To and Goes out by."> <img src="docs/screens/mac-live.png" width="49%" alt="Live requests on the Mac: each with its app, way and size.">
 
 <img src="docs/screens/mac-apps.png" width="49%" alt="The Apps page on the Mac, with groups of apps and where each one goes."> <img src="docs/screens/mac-proxy.png" width="49%" alt="The Proxy page on the Mac: a graph of the proxy's traffic, the devices that use it, and its address.">
 
