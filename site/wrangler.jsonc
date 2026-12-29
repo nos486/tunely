@@ -1,0 +1,6 @@
+{
+  // The website, as static files on Cloudflare Workers: "npx wrangler deploy" in this folder
+  "name": "tunely",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./public" }
+}
