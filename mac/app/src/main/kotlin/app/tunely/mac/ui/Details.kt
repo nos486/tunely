@@ -19,6 +19,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.tunely.data.Store
+import app.tunely.data.netsLine
 import app.tunely.mac.MacHost
 import app.tunely.mac.Os
 import app.tunely.service.ConnectionTests
@@ -52,7 +53,8 @@ fun DetailsPage(id: String, host: MacHost, actions: Actions) {
         return
     }
     val s = statuses[id]
-    val runs = id in vault.running
+    val side = id in vault.sideConnections
+    val runs = side || id in vault.running
     val hasMac = vault.vpnEntry?.id == id
     val state = stateOf(p, vault, statuses, route, now)
     val up = runs && s?.phase == Phase.CONNECTED
@@ -111,6 +113,9 @@ fun DetailsPage(id: String, host: MacHost, actions: Actions) {
                     (listOf("This ${Os.DEVICE}") + path.map { it.displayName } + hops.map { "$it (jump host)" } + p.displayName + "Internet").joinToString("  →  ") +
                         if (above.isEmpty()) "" else "\n${above.joinToString(", ") { it.displayName }} ${if (above.size == 1) "goes" else "go"} through it, and ${if (above.size == 1) "stops" else "stop"} with it.",
                 ) {}
+            }
+            if (side || vault.vpnNetsNow.any { it.first == id }) add {
+                Setting("Networks behind it", vault.netsLine(id, up) + if (side) ".\nIt is on only for these. Nothing else goes through it, unless a rule says so." else "") {}
             }
             if (runs && port > 0) add {
                 Setting("Proxy", "${ProxyDoors.address(ports)}, SOCKS5 or HTTP, for programs that take one") {

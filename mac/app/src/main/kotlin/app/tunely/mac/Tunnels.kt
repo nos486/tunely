@@ -74,7 +74,7 @@ class Tunnels(private val host: MacHost, private val scope: CoroutineScope = Cor
         }
         // Other apps have to be told apart now, or all of them. Often nothing changes for the tunnel.
         scope.launch(one) {
-            Store.vault.map { listOf(it.watched, it.looksAtAll, it.appRoutes.filters.keys, it.appRoutes.filterNeeds, it.ruleConnections, MacHost.needsWall(it), MacHost.seesAll(it), it.vpnNetsNow) }.distinctUntilChanged().drop(1).collect {
+            Store.vault.map { listOf(it.watched, it.looksAtAll, it.appRoutes.filters.keys, it.appRoutes.filterNeeds, it.ruleConnections, MacHost.needsWall(it), MacHost.seesAll(it), it.vpnNetsNow, it.sideConnections) }.distinctUntilChanged().drop(1).collect {
                 host.refreshVpn()
                 sync()
             }
@@ -99,6 +99,17 @@ class Tunnels(private val host: MacHost, private val scope: CoroutineScope = Cor
                 runners.remove(p.id)?.stop()
             }
             else -> LogBus.w(p, if (system) "Not started: another connection has this ${Os.DEVICE}'s traffic. Stop it first" else "Not started: it runs already, or what it should go through does not")
+        }
+        sync()
+    }
+
+    /** Starts [p] only for the networks behind it, whatever has the Mac's traffic; see [Store.startForNets]. Turns the firewall on. */
+    fun startForNets(p: Profile) = act {
+        if (!supported(p)) LogBus.w(p, UNSUPPORTED)
+        else if (Store.startForNets(p.id)) {
+            host.forgetProblem()
+            gaveUp -= p.id
+            runners.remove(p.id)?.stop()
         }
         sync()
     }

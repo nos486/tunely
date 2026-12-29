@@ -48,7 +48,7 @@ fun RunningStrip(id: String, onClick: () -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             StatusDot(sv.color)
             Text(
-                (if (forApps) (if (vault.chain.isEmpty()) (if (id in vault.tunnelConnections) "For a tunnel" else "Only for some apps") else "Next to the VPN") else "#${position + 1}") + " · ${sv.text}",
+                (if (id in vault.sideConnections) "Only for its networks" else if (forApps) (if (vault.chain.isEmpty()) (if (id in vault.tunnelConnections) "For a tunnel" else "Only for some apps") else "Next to the VPN") else "#${position + 1}") + " · ${sv.text}",
                 color = sv.color,
                 fontSize = Ds.textMeta,
                 maxLines = 1,

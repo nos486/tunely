@@ -142,8 +142,10 @@ class DnsFront(
         const val ONLY_DNS = -3
         /** From [named]: the proxy that [Route.app], a rule's target, stands for. The usual one if that is null. */
         const val BY_TARGET = -4
-        /** As [Route.app], without a connection: goes direct, but not where a rule of the user's blocks it. */
+        /** As [Route.app], without a connection: goes direct, but not where a rule of the user's blocks it, or a connection runs for that network. */
         const val GUARDED = "guarded"
+        /** The same, but no rule of the user's blocks anything outside the networks of [VpnNets], which go to their connections. */
+        const val NETS = "nets"
         /** Who connects to this port of the stand-in DNS server gets [CHECK_ANSWER] from here: so the way to here works. */
         const val CHECK_PORT = 9
         val CHECK_ANSWER = "Tunely".toByteArray()
@@ -202,7 +204,7 @@ class DnsFront(
      * is none, or the user wants neither. [up], [app] and [net] are those of [wayOf].
      */
     private fun near(host: String, up: Int, app: String?, net: NetPin): String? {
-        if (up == 0 || !Socks5Client.isIpLiteral(host) || Net.isIpv6Literal(host)) return null
+        if (up == 0 && app != GUARDED || !Socks5Client.isIpLiteral(host) || Net.isIpv6Literal(host)) return null
         return VpnNets.ofAddress(host, app, net) ?: if (isLocal(host)) AppRoutes.DIRECT else null
     }
 
@@ -217,7 +219,7 @@ class DnsFront(
      */
     private fun wayOf(host: String, up: Int, keyhan: TunnelStatus?, app: String?, net: NetPin, only: Boolean, named: Boolean = false): Way {
         if (app == AppRoutes.DIRECT || app == AppRoutes.BLOCK) return Way(app)
-        if (app == GUARDED) return guarded(host, net, named)
+        if (app == GUARDED || app == NETS) return guarded(host, net, named, everywhere = app == GUARDED)
         val literal = Socks5Client.isIpLiteral(host)
         val own = OwnRules.now
         if (!own.isEmpty) {
@@ -237,15 +239,21 @@ class DnsFront(
         return Way(if (!only && app == null && (up == upstreamPort || net != NetPin.ANY) && Store.vault.value.restDirect) AppRoutes.DIRECT else null)
     }
 
-    /** Direct, unless one of the user's rules blocks [host]. Its other rules wait for a connection. */
-    private fun guarded(host: String, net: NetPin, named: Boolean): Way {
+    /**
+     * Without a connection for all: direct, unless one of the user's rules blocks [host], or its address is in a network
+     * behind a connection that runs only for that. The other rules wait for a connection. Not [everywhere]: only in such a network a rule blocks.
+     */
+    private fun guarded(host: String, net: NetPin, named: Boolean, everywhere: Boolean): Way {
         val literal = Socks5Client.isIpLiteral(host)
         val own = OwnRules.now
         val byName = if (literal) null else own.ofName(host)
-        val ip = if (literal) host else if (byName == null && own.hasRanges) directAddressOf(host, Net.outside(net)) else null
-        val target = byName ?: ip?.let { own.ofAddress(InetAddress.getByName(it).address) }
-            ?: if (isLocal(host)) null else GeoRules.targetOf(host, learned = !named)
-        return Way(if (target == AppRoutes.BLOCK) target else AppRoutes.DIRECT, ip.takeIf { !literal })
+        val ip = if (literal) host else if (byName != AppRoutes.DIRECT && byName != AppRoutes.BLOCK && (own.hasRanges || VpnNets.any)) directAddressOf(host, Net.outside(net)) else null
+        val listed = byName ?: ip?.let { own.ofAddress(InetAddress.getByName(it).address) }
+        val behind = ip?.let { VpnNets.ofAddress(it, null, net) }
+        val address = ip.takeIf { !literal }
+        if (behind != null && listed != AppRoutes.DIRECT && listed != AppRoutes.BLOCK) return Way(behind, address)
+        val target = listed ?: if (!everywhere || isLocal(host)) null else GeoRules.targetOf(host, learned = !named)
+        return Way(if (target == AppRoutes.BLOCK && (everywhere || behind != null)) target else AppRoutes.DIRECT, address)
     }
 
     /** What is left of a rule's [target] for an app that may [only] use the VPN. Without a VPN for the others, the connections of rules don't run. */
@@ -460,7 +468,7 @@ class DnsFront(
             val pkg = r.pkg
             val exit = r.exit
             // What is blocked by its target keeps the usual proxy, for questions to a DNS server that come with it.
-            if (up == BY_TARGET) up = if (app == null || app == AppRoutes.DIRECT || app == AppRoutes.BLOCK || app == GUARDED) upstreamPort else portOf(app, upstreamPort, NetPin.ANY)
+            if (up == BY_TARGET) up = if (app == null || app == AppRoutes.DIRECT || app == AppRoutes.BLOCK || app == GUARDED || app == NETS) upstreamPort else portOf(app, upstreamPort, NetPin.ANY)
             if (up == CHOSEN || up == ONLY_DNS) {
                 app = if (up == CHOSEN) SiteRules.VPN else AppRoutes.BLOCK
                 up = upstreamPort
@@ -490,7 +498,7 @@ class DnsFront(
                 }
                 req.cmd == 1 && req.port == 53 && ownDns -> tcpDns(client, input, out)
                 req.cmd == 1 -> follow(client, req, out, up, null, app, net, pkg, only, exit)
-                req.cmd == 3 -> if (up == 0 && app != AppRoutes.DIRECT && app != GUARDED && !(dnsHere && (app == null || app == AppRoutes.BLOCK))) refuse(client, out) else UdpRelay(client, input, out, up, keyhan, app, net, pkg, only = only, exit = exit).run()
+                req.cmd == 3 -> if (up == 0 && app != AppRoutes.DIRECT && app != GUARDED && app != NETS && !(dnsHere && (app == null || app == AppRoutes.BLOCK))) refuse(client, out) else UdpRelay(client, input, out, up, keyhan, app, net, pkg, only = only, exit = exit).run()
                 else -> {
                     Socks5.reply(out, 7)
                     client.close()
@@ -550,7 +558,7 @@ class DnsFront(
         fun port() = if (way.target == AppRoutes.DIRECT) 0 else if (filtered != null) portFor(way.target, net, up) else portOf(way.target, up, net)
         var port = port()
         fun open() = port != 0 || way.target == AppRoutes.DIRECT
-        val decided = app == AppRoutes.DIRECT || app == AppRoutes.BLOCK || keyhan != null
+        val decided = app == AppRoutes.DIRECT || app == AppRoutes.BLOCK || app == NETS || keyhan != null
         val rules = !decided && filtered == null && Store.vault.value.hasRules
         // What is refused by its address is refused at once.
         if ((open() && (rules || !decided && AdBlock.on) || waits && app != AppRoutes.BLOCK) && req.port == tlsPort && literal)
@@ -584,7 +592,7 @@ class DnsFront(
             return refuse(client, out)
         }
         if (way.target == AppRoutes.DIRECT) direct(client, req, address ?: req.host, out, exit ?: Net.outside(net), live)
-        else passThrough(client, if (address != null && looksUp) at(req, address) else req, port, live)
+        else passThrough(client, if (address != null && (looksUp || app == GUARDED || app == NETS)) at(req, address) else req, port, live)
     }
 
     /**
@@ -616,7 +624,7 @@ class DnsFront(
         val own = OwnRules.now
         val ruled = if (rules) name?.let { own.ofName(it) ?: own.ofAddress(address) ?: if (near(req.host, up, app, net) == null) GeoRules.targetOf(it) else null } else null
         val filtered = wayOf(filter, app, only)
-        val target = if (filtered != null) filtered.target else if (!rules) usual else if (ruled != null) (if (app != GUARDED) allowed(ruled, only) else if (ruled == AppRoutes.BLOCK) ruled else AppRoutes.DIRECT) else wayOf(req.host, up, null, app, net, only, named = name != null).target
+        val target = if (filtered != null) filtered.target else if (!rules) usual else if (ruled != null && (app != GUARDED || ruled == AppRoutes.BLOCK || ruled == AppRoutes.DIRECT)) allowed(ruled, only) else wayOf(req.host, up, null, app, net, only, named = name != null).target
         // For what follows over UDP, which doesn't show the name.
         if (name != null) GeoRules.learn(name, listOf(req.host))
         val port = if (target == AppRoutes.DIRECT) 0 else if (filtered != null) portFor(target, net, up) else portOf(target, up, net)

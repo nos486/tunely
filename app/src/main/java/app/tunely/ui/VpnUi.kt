@@ -77,6 +77,19 @@ fun rememberFirewallStart(): () -> Unit {
     }
 }
 
+/** Connects a VPN only for the networks behind it, whatever the VPN for all others is. That turns the firewall on. */
+@Composable
+fun rememberNetsStart(): (Profile) -> Unit {
+    val ctx = LocalContext.current
+    val firewall = rememberFirewallStart()
+    return { p ->
+        // Turned on just now, [FirewallHost] starts it.
+        val was = Store.vault.value.on
+        TunnelService.startForNets(ctx, p.id)
+        if (was) firewall()
+    }
+}
+
 /** Starts the firewall once it is turned on. The service that runs then sees to the rest. */
 @Composable
 fun FirewallHost() {

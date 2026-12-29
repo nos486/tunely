@@ -9,6 +9,7 @@ Without a section for its version, a release stops before it builds anything.
 ## Next
 
 ### New
+- **Connect a VPN only for its networks**, on every system, without making it your main VPN. Only the private networks behind it go through it, and its page shows which ones once it is connected. On Android, open the connection. On a computer, use its **More** menu.
 - **Give internet to a server**, on every system: programs on your SSH server go online through your device, or through a VPN that you choose. On the **Proxy** page, under **Tunnels**, press **Add** and answer three questions: which server, which port opens on it, and which internet it gets.
   - The internet can be **Direct**, one of your connections, or whatever VPN is on. A connection that you choose need not be your main VPN: it connects by itself, also while the VPN and the firewall are off.
   - The page shows the address to enter on the server, and lets you change where its internet comes from without a new login.

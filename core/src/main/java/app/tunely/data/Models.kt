@@ -370,6 +370,8 @@ data class Vault(
     val vpnNetsOn: Boolean = true,
     /** Connection id -> the private networks behind it, as its server told the last time. */
     val vpnNets: Map<String, List<String>> = emptyMap(),
+    /** Connections that the user has on without making them the VPN: only what is in the networks behind them goes there; see [sideConnections]. */
+    val netsOnly: Set<String> = emptySet(),
     /** V2Ray subscription links. Only the servers picked from them are on the home screen. */
     val subscriptions: List<Subscription> = emptyList(),
     /** Connection id -> the address it was last seen coming out of (home screen, "Check IP"). */
@@ -597,8 +599,16 @@ data class Vault(
 
     /** The connections that run while the VPN is on, and the private networks behind each: the VPN's own first. */
     val vpnNetsNow: List<Pair<String, List<String>>>
-        get() = if (!vpnNetsOn || !leads || vpnNets.isEmpty()) emptyList()
+        get() = if (!leads) sideConnections.map { it to sideNets(it) }.filter { it.second.isNotEmpty() }
+        else if (!vpnNetsOn || vpnNets.isEmpty()) emptyList()
         else (chain.asReversed().map { it.id } + proxies.map { it.id } + appConnections()).distinct().mapNotNull { id -> vpnNets[id]?.let { id to it } }
+
+    /** Those of [netsOnly] that are to be up now. They need the firewall, which brings the traffic, and Simple doesn't know them. */
+    val sideConnections: List<String> get() = if (simple || !on) emptyList() else netsOnly.filter { id -> id !in running && profiles.any { it.id == id && !it.isKeyhan } }
+
+    /** What goes through the connection [id] of [netsOnly] while there is no VPN for all: its networks, and the addresses of the user's lists for it. */
+    private fun sideNets(id: String): List<String> =
+        ((if (vpnNetsOn) vpnNets[id].orEmpty() else emptyList()) + VpnNets.networks(ownRules.filter { it.on && it.target == id }.flatMap { it.sites })).distinct()
 
     /** Inside the VPN, each app has to be told apart: some go another way than the rest. */
     val splitsApps: Boolean get() = appRoutes.splits || restDirect && SiteRules.VPN in appRoutes.apps.values
@@ -866,12 +876,14 @@ data class Vault(
     /**
      * Connections that must run next to the chain because apps or rules were given to them: while a VPN is
      * on, and otherwise only those of apps that may use nothing else ([AppRoutes.vpnOnly]). Not those
-     * already in the chain. [apps] false leaves out those of apps. Those of [tunnelConnections] always run.
+     * already in the chain. Those of [netsOnly] run as long as the firewall is on. [apps] false leaves out those
+     * of apps and networks. Those of [tunnelConnections] always run.
      */
     fun appConnections(apps: Boolean = true): List<String> {
         val vpn = leads
         val shown = shownProfiles.map { it.id }.toSet()
         val wanted = tunnelConnections +
+            (if (apps) sideConnections else emptyList()) +
             if (!vpn) (if (apps && on) appRoutes.vpnOnly.mapNotNull { appRoutes.apps[it] } else emptyList())
             else (if (apps) appRoutes.connections else emptyList()) + ruleConnections.filter { it in shown }
         val others = running + alone.map { it.id }

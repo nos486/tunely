@@ -13,6 +13,7 @@ import app.tunely.data.ChainEntry
 import app.tunely.data.Kind
 import app.tunely.data.Profile
 import app.tunely.data.Vault
+import app.tunely.data.netsLine
 import app.tunely.data.simple
 import app.tunely.mac.Os
 import app.tunely.mac.SystemRoute
@@ -47,7 +48,8 @@ private fun proxyText(address: String): String =
 @Composable
 fun stateOf(p: Profile?, vault: Vault, statuses: Map<String, TunnelStatus>, route: SystemRoute, now: Long = System.currentTimeMillis()): StateView {
     val s = p?.let { statuses[it.id] }
-    val runs = p != null && p.id in vault.running
+    val side = p != null && p.id in vault.sideConnections
+    val runs = side || p != null && p.id in vault.running
     val system = p != null && vault.vpnEntry?.id == p.id
     val problem = p?.let { route.problems[it.id] }
     val taken by ProxyDoors.taken.collectAsState()
@@ -57,7 +59,7 @@ fun stateOf(p: Profile?, vault: Vault, statuses: Map<String, TunnelStatus>, rout
         problem != null -> StateView(Mood.BAD, "VPN problem", problem, Status.Bad)
         s?.phase == Phase.CONNECTED && system && !vault.on -> StateView(Mood.ON, PROXY_ONLY, proxyText(ProxyDoors.address(ProxyDoors.of(vault, p!!.id) - taken)), Status.Good)
         s?.phase == Phase.CONNECTED && system && route.ownerId != p?.id -> StateView(Mood.BUSY, "Starting the VPN", "Sending this ${Os.DEVICE}'s traffic through it…", Status.Warn)
-        s?.phase == Phase.CONNECTED -> StateView(Mood.ON, "Connected", if (system) "This ${Os.DEVICE}'s traffic goes through it" else "Runs as a proxy", Status.Good)
+        s?.phase == Phase.CONNECTED -> StateView(Mood.ON, "Connected", if (system) "This ${Os.DEVICE}'s traffic goes through it" else if (side) vault.netsLine(p.id, true) else "Runs as a proxy", Status.Good)
         s?.phase == Phase.RECONNECTING -> StateView(Mood.BUSY, "Reconnecting", "Trying again in ${((s.nextRetryAt - now) / 1000).coerceAtLeast(0)} s. ${s.lastError}".trim(), Status.Warn)
         s?.phase == Phase.ERROR -> StateView(Mood.BAD, "Failed", s.message, Status.Bad)
         else -> StateView(Mood.BUSY, "Connecting", (s?.message?.ifBlank { null } ?: "Connecting") + "…", Status.Warn)
