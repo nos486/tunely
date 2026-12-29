@@ -14,6 +14,8 @@ const DE = '<svg viewBox="0 0 30 21"><path d="M0 0h30v7H0z" fill="#111"/><path d
 // name: the tab. sec: how long it stays. draw: what is drawn behind the phone. tags: what comes up around it, each
 // [text, x, y, second, kind]: x in widths of the phone from its middle, y in halves of its height, at which second it comes, and its look
 const ms = (n, v, y, s, c = '') => [`${n}<b>${v}</b>`, .5, y, s, 'ms ' + c];
+// the version in this file's address, from stamp.py, goes on the clips too
+const VER = new URL(document.currentScript.src).search;
 const SCENES = [
   {name: 'Tunely', pic: 'media/home.webp', sec: 2.2, draw: orbit},
   {name: 'VPN', clip: 'connect', sec: 2.7, draw: rings, tags: [[`${DE}<span>198.51.100.24</span>`, -.12, -.12, 2, 'ip']]},
@@ -37,13 +39,13 @@ const TILT = 'perspective(1400px) rotateY(-16deg) rotate(1deg)', SIDE = a => `pe
 const svg = n => `<svg viewBox="0 0 24 24"><path d="${ICONS[n]}"/></svg>`;
 SCENES.forEach((s, i) => {
   // under each clip lies its first frame, so that the screen is never empty while a clip loads or starts
-  s.img = new Image(); s.img.alt = ''; s.img.src = s.pic || `media/${s.clip}.webp`; glass.append(s.img);
+  s.img = new Image(); s.img.alt = ''; s.img.src = (s.pic || `media/${s.clip}.webp`) + VER; glass.append(s.img);
   if (s.clip) { s.vid = document.createElement('video'); Object.assign(s.vid, {muted: true, playsInline: true, preload: 'auto'}); glass.append(s.vid); }
   s.els = (s.tags || []).map(t => { const e = document.createElement('div'); e.className = 'tag ' + (t[4] || ''); e.innerHTML = t[0]; stage.append(e); return e; });
   s.dot = document.createElement('button'); s.dot.type = 'button'; s.dot.innerHTML = `<span></span>${s.name}`; s.fill = s.dot.firstChild; s.dot.onclick = () => { more = 5; go(i); }; steps.append(s.dot);
 });
 // a clip is fetched whole, so that it starts again at once, also from a server that can't send a part of a file
-const load = s => s.vid && (s.got ??= fetch(`media/${s.clip}.mp4`).then(r => r.ok ? r.blob() : Promise.reject()).then(b => { s.vid.src = URL.createObjectURL(b); }).catch(() => { s.got = null; }));
+const load = s => s.vid && (s.got ??= fetch(`media/${s.clip}.mp4${VER}`).then(r => r.ok ? r.blob() : Promise.reject()).then(b => { s.vid.src = URL.createObjectURL(b); }).catch(() => { s.got = null; }));
 let cur = -1, u = 0, more = 0, turning = false, paused = still, seen = true;
 
 function screen(i) { SCENES.forEach((s, j) => { s.img.classList.toggle('on', j === i); s.vid?.classList.remove('on'); }); }
