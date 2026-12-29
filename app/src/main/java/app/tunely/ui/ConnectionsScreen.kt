@@ -79,6 +79,7 @@ fun ConnectionsScreen(
     /** With the link of the subscription, if it is known already. */
     onAddSubscription: (String?) -> Unit,
     onKeyhan: () -> Unit,
+    onNetSwitch: () -> Unit,
     /** Simple's: a page over its first one, without the order of connections and what else only Advanced has. */
     onBack: (() -> Unit)? = null,
     /** Asks at once what to add. */
@@ -140,6 +141,7 @@ fun ConnectionsScreen(
                 }
             } else {
                 if (!simple) item(key = "route") { RouteCard(vault, statuses) { run(it) } }
+                item(key = "nets") { NetSwitchRow(vault, onNetSwitch) }
                 item(key = "saved") {
                     Row(Modifier.fillMaxWidth().padding(start = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Caption("Saved", Modifier.weight(1f))

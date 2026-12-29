@@ -14,6 +14,7 @@ import app.tunely.R
 import app.tunely.TunelyApp
 import app.tunely.data.LogBus
 import app.tunely.data.Store
+import app.tunely.data.switchesByNet
 import app.tunely.ui.MainActivity
 import app.tunely.update.UpdateNotice
 import app.tunely.vpn.VpnBridge
@@ -28,12 +29,14 @@ class BootReceiver : BroadcastReceiver() {
         if (!isUpdate) {
             Store.setChain(Store.bootChain())
             Store.bootTunnels()
+            Store.markNet("")
         }
         val count = Store.chain.size
         if (count == 0) {
             keepFirewall(context)
             SpeedMeter.keepUp(context)
             keepPorts(context)
+            keepNetSwitch(context)
             return
         }
         LogBus.i(null, (if (isUpdate) "App updated" else "Phone started") + ", starting $count tunnel(s)")
@@ -67,6 +70,16 @@ fun keepPorts(ctx: Context) {
     }
 }
 
+/** Has [TunnelService] running to notice when the phone changes networks, if there are rules for that. */
+fun keepNetSwitch(ctx: Context) {
+    if (TunnelService.running || !Store.vault.value.switchesByNet) return
+    try {
+        TunnelService.send(ctx, TunnelService.ACTION_NETS)
+    } catch (e: Exception) {
+        LogBus.e(null, "Could not start to watch for another network: ${e.message}")
+    }
+}
+
 /** Every 15 minutes: if tunnels should be up but the service was killed, start it again. Also looks for new apps and versions. */
 class WatchdogWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, params) {
     override fun doWork(): Result {
@@ -81,6 +94,7 @@ class WatchdogWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, param
             keepFirewall(applicationContext)
             SpeedMeter.keepUp(applicationContext)
             keepPorts(applicationContext)
+            keepNetSwitch(applicationContext)
         }
         NewApps.check(applicationContext)
         UpdateNotice.check(applicationContext)

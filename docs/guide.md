@@ -119,6 +119,16 @@ A connection can go through others. For example: SSH, then V2Ray A through the S
 - The start/stop button on the home screen stops everything, or starts the last session again exactly as it was: same connections in the same order.
 - A connection that runs over UDP (WireGuard, IKEv2, L2TP, FortiGate's IPsec, OpenVPN with `proto udp`, V2Ray with mKCP) can't go through SSH. Put V2Ray or another VPN below it instead.
 
+## Another VPN for each network
+
+On Android. On the **VPN** page, open **Switch by network** and add the networks you use: one Wi-Fi by its name, any Wi-Fi, mobile data, or a wired network. For each, choose a connection, or **No VPN**. When the phone changes networks, Tunely connects the one for the new network, in the place of the last connection of [the chain](#the-chain).
+
+- A Wi-Fi with a name comes before **Any Wi-Fi**. On a network that isn't in the list, everything stays as it is.
+- What you connect or disconnect by hand stays until the network changes.
+- Android guards the name of a Wi-Fi like your location. For a rule with a name, allow the precise location **all the time** and keep the phone's location on. Tunely reads only the name, and it stays on the phone.
+- Tunely stays in the background for this, with its notification, also while no VPN is connected.
+- If another VPN app is on, Tunely leaves it alone and doesn't switch.
+
 ## Routing
 
 | | Default | What it does |
