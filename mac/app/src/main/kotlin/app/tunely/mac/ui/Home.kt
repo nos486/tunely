@@ -80,6 +80,7 @@ import app.tunely.data.Usage
 import app.tunely.data.Vault
 import app.tunely.geo.AdBlock
 import app.tunely.geo.AdListStatus
+import app.tunely.mac.MacApps
 import app.tunely.mac.MacHost
 import app.tunely.mac.Os
 import app.tunely.mac.Tunnels
@@ -113,6 +114,7 @@ import app.tunely.ui.ProxyLive
 import app.tunely.ui.ProxyPart
 import app.tunely.ui.ProxyRow
 import app.tunely.ui.RouteGraph
+import app.tunely.ui.RuleRows
 import app.tunely.ui.ShortcutPlace
 import app.tunely.ui.ShortcutRow
 import app.tunely.ui.Sparkline
