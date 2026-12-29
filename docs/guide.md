@@ -271,6 +271,7 @@ A VPN can be on without being your main VPN. Only the private networks behind it
 
 - **Android:** open the connection and press **Connect only for its networks**. **Computers:** choose the same in the connection's **More** menu. It turns the firewall on, which brings the traffic to Tunely.
 - Once it is connected, its page shows the networks that go through it, such as 192.168.1.0/24. So does the rule **Networks behind your VPNs**.
+- **Home** shows it as a way of its own, with these networks. If no app uses it, it says so. A tap opens its page.
 - If a range is missing, or the server tells of none, as with V2Ray and SSH, add a list with the range under **Firewall → Rules** and choose this connection.
 - Without a main VPN, only addresses work this way. Names that only the company's own DNS server knows don't open, and site names in your lists wait for a main VPN.
 - **Stop**, on its page, ends it. Disconnecting the main VPN leaves it on. After a restart of the phone it comes back if it has **Start on boot**.

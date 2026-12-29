@@ -80,6 +80,7 @@ import app.tunely.data.Usage
 import app.tunely.data.Vault
 import app.tunely.geo.AdBlock
 import app.tunely.geo.AdListStatus
+import app.tunely.mac.MacApps
 import app.tunely.mac.MacHost
 import app.tunely.mac.Os
 import app.tunely.mac.Tunnels
@@ -113,6 +114,7 @@ import app.tunely.ui.ProxyLive
 import app.tunely.ui.ProxyPart
 import app.tunely.ui.ProxyRow
 import app.tunely.ui.RouteGraph
+import app.tunely.ui.RuleRows
 import app.tunely.ui.ShortcutPlace
 import app.tunely.ui.ShortcutRow
 import app.tunely.ui.Sparkline
@@ -398,13 +400,13 @@ private fun GraphCard(order: List<ChainEntry>, host: MacHost, actions: Actions, 
     val used = remember(history, today) { history.apps(RECENT_DAYS, today).map { it.first }.filterNot(::isNoApp) }
     val wall by host.wall.collectAsState()
     // The rules of the firewall hold already, so the graph shows what is, not what would be.
-    val holds = wall.up && !otherVpn && !on && vault.appRoutes.vpnOnly.isNotEmpty()
+    val holds = wall.up && !otherVpn && !on && (vault.appRoutes.vpnOnly.isNotEmpty() || whole && vault.sideConnections.isNotEmpty())
     val users by ProxyUse.users.collectAsState()
     val lanes = remember(vault, used, last, order, whole, holds) {
-        if (holds) lanesOfWall(vault, used, last)
+        if (holds) lanesOfWall(vault, used, last, listsBlock = true)
         else if (whole) lanesOf(vault, used, last, chain = order, gates = true)
         // The proxy settings don't tell which app asks, so rules for apps are of no use.
-        else lanesOf(vault.copy(appRoutes = AppRoutes()), emptyList(), chain = order).map {
+        else lanesOf(vault.copy(appRoutes = AppRoutes(), netsOnly = emptySet(), vpnNetsOn = false), emptyList(), chain = order).map {
             when {
                 it.kind == LaneKind.VPN && !vault.restDirect -> it.copy(who = "Browsers and the like")
                 it.kind == LaneKind.DIRECT -> it.copy(who = "Programs without proxy support")
@@ -422,10 +424,10 @@ private fun GraphCard(order: List<ChainEntry>, host: MacHost, actions: Actions, 
     }
     fun open(lane: Lane) {
         when {
-            lane.kind == LaneKind.PROXY -> actions.open(Over.Details(lane.profile!!.id))
+            lane.kind == LaneKind.PROXY || lane.aboutNets -> actions.open(Over.Details(lane.profile!!.id))
             !whole -> if (lane.profile != null) actions.open(Over.Details(lane.profile.id)) else actions.firewall(FirewallPart.RULES)
             // What the card shows is what opens: the rules when it has only sites.
-            lane.apps.isEmpty() && lane.sites.isNotEmpty() -> actions.firewall(FirewallPart.RULES)
+            lane.onlyRules || lane.apps.isEmpty() && lane.sites.isNotEmpty() -> actions.firewall(FirewallPart.RULES)
             lane.kind == LaneKind.DIRECT -> actions.picking = AppRoutes.DIRECT
             // With all others blocked, the choice is who is not.
             lane.kind == LaneKind.BLOCKED -> actions.picking = if (vault.appRoutes.othersBlocked) SiteRules.VPN else AppRoutes.BLOCK
@@ -438,6 +440,7 @@ private fun GraphCard(order: List<ChainEntry>, host: MacHost, actions: Actions, 
             Heading("Where traffic goes")
             Note(
                 when {
+                    holds && vault.appRoutes.vpnOnly.isEmpty() -> "The VPN is off. Only the networks shown here go through a connection"
                     holds -> "The VPN is off, but \"VPN only\" apps still use it"
                     on && !vault.on -> "Now programs go direct. With the firewall on, they go through the VPN."
                     on -> "Click a way to change who takes it"
@@ -541,10 +544,7 @@ private fun LaneCard(lane: Lane, look: LaneLook, st: TunnelStatus?, exit: ExitIp
             Box(if (named) Modifier.width((28 * minOf(lane.apps.size, 6) + if (lane.apps.size > 6) 22 else 0).dp) else Modifier) { AppIconStack(lane.apps, max = if (named) 6 else 16, size = 24.dp) }
             if (named) Text(ANY_NETWORK, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1)
         }
-        if (lane.sites.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Icon(TnIcons.Route, "Sites", Modifier.size(13.dp), tint = muted)
-            Note(lane.sites.joinToString(", "), lines = 1)
-        }
+        RuleRows(lane, { MacApps.name(it) }, 12.sp)
         GateRows(lane, place, onGate) { gate ->
             val open = gateOpen(gate)
             val rate = gateRate(gate)

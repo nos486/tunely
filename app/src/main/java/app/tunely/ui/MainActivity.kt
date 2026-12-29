@@ -241,6 +241,10 @@ fun AppRoot(start: Tab = Tab.HOME) {
                 when (tab) {
                     Tab.HOME -> HomeScreen(
                         onDetails = { go(Screen.Detail(it)) }, onApp = { app = it }, onPickApps = { go(Screen.PickApps(it)) }, onSites = { go(Screen.Sites(it)) },
+                        onRules = {
+                            part = FirewallPart.RULES
+                            show(Tab.FIREWALL)
+                        },
                         onConnections = { show(Tab.VPN) }, onApps = { show(Tab.REPORTS) }, onSettings = { go(Screen.Settings) }, onLogs = { go(Screen.Logs) }, onProfile = onProfile,
                         onProxy = { go(Screen.Proxy()) },
                         onShortcut = { key ->

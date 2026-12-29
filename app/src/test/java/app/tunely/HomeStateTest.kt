@@ -24,6 +24,15 @@ import app.tunely.ui.proxyLive
 import app.tunely.ui.stateOf
 import app.tunely.vpn.ProxyUse
 import app.tunely.vpn.VpnState
+import app.tunely.data.Filter
+import app.tunely.data.Forward
+import app.tunely.data.ForwardType
+import app.tunely.data.OwnRule
+import app.tunely.data.PortTunnel
+import app.tunely.data.Rule
+import app.tunely.data.firewallRules
+import app.tunely.ui.Lane
+import app.tunely.ui.text
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -95,7 +104,7 @@ class HomeStateTest {
 
     @Test fun withoutAChoiceAllAppsShareTheVpn() {
         val lanes = lanesOf(vault.copy(siteRules = emptyMap()), listOf("chat"), split = true)
-        assertEquals(listOf(LaneKind.VPN to "All apps", LaneKind.DIRECT to "Nothing now"), lanes.map { it.kind to it.who })
+        assertEquals(listOf(LaneKind.VPN to "All apps", LaneKind.DIRECT to "Only these networks, no apps"), lanes.map { it.kind to it.who })
     }
 
     @Test fun aProxyLeavesAppsDirect() {
@@ -152,6 +161,53 @@ class HomeStateTest {
         assertEquals(listOf(emptyList(), emptyList(), listOf("chat"), listOf("game")), lanes.map { it.apps })
         assertEquals(listOf(listOf("mail"), listOf("work"), listOf("bank", "video"), emptyList()), lanes.map { l -> l.gates.flatMap { it.apps } })
         assertEquals(listOf(false, false, true, true), lanes.map { it.open })
+    }
+
+    /** What the card of each way says about the rules that lead there. */
+    private fun said(lanes: List<Lane>) = lanes.associate { l -> l.way to l.rules.map { it.text { app -> app } } }
+
+    @Test fun theNetworksBehindAConnectionHaveALane() {
+        val net = listOf("192.168.1.0/24")
+        val only = "Only these networks, no apps"
+        val side = vault.copy(netsOnly = setOf(own.id), vpnNets = mapOf(own.id to net))
+        // Next to a VPN, and without one.
+        val beside = lanesOf(side, listOf("chat"), gates = true)
+        assertEquals(listOf(LaneKind.VPN, LaneKind.OWN, LaneKind.DIRECT), beside.map { it.kind })
+        assertEquals(only, beside[1].who)
+        assertEquals(net, said(beside)[own.id])
+        assertTrue(beside[1].apart && beside[1].aboutNets)
+        val off = side.copy(chain = emptyList(), lastChain = chain)
+        assertEquals(listOf("Off", only, "All other apps"), lanesOfWall(off, listOf("chat")).map { it.who })
+        // The one that "Connect" would start: now it is there only for its networks.
+        val same = lanesOfWall(off.copy(lastChain = listOf(ChainEntry(own.id, vpn = true))), listOf("chat"))
+        assertEquals(listOf(LaneKind.OWN to only, LaneKind.DIRECT to "All other apps"), same.map { it.kind to it.who })
+        assertEquals("Its networks are not known yet", lanesOfWall(off.copy(vpnNets = emptyMap()), emptyList())[1].who)
+        // The VPN itself, when everything without a rule goes direct.
+        val main = lanesOf(vault.copy(restDirect = true, siteRules = emptyMap(), vpnNets = mapOf(last.id to net)), emptyList())
+        assertEquals(LaneKind.VPN to only, main[0].kind to main[0].who)
+    }
+
+    @Test fun everyRuleIsOnTheWayThatItLeadsTo() {
+        val server = Profile(name = "Server", host = "s")
+        val full = vault.copy(
+            profiles = vault.profiles + server,
+            appRoutes = AppRoutes(mapOf("bank" to AppRoutes.DIRECT), filters = mapOf("mail" to listOf(Filter("a.example", target = own.id)), AppRoutes.EVERY to listOf(Filter("bad.example"), Filter("off.example", on = false)))),
+            ownRules = listOf(OwnRule(name = "Office", sites = listOf("10.0.0.0/8"), target = own.id), OwnRule(name = "Unused", sites = listOf("b.example"), on = false)),
+            siteRules = mapOf("s-tiktok" to AppRoutes.BLOCK, "ir" to AppRoutes.DIRECT),
+            tunnels = listOf(PortTunnel(server = server.id, forward = Forward(type = ForwardType.REMOTE_SOCKS), on = true, way = AppRoutes.DIRECT)),
+        )
+        val lanes = lanesOf(full, listOf("chat"), gates = true)
+        val rules = said(lanes)
+        assertEquals(listOf("mail: a.example", "Office"), rules[own.id])
+        assertTrue("$rules", rules.getValue(AppRoutes.BLOCK).toSet() == setOf("bad.example", "TikTok"))
+        assertTrue("$rules", rules.getValue(AppRoutes.DIRECT).let { r -> "Tunnel Server" in r && "Local network" in r && r.any { it.endsWith("Iran") } })
+        // No rule that is on is missing, whatever its kind.
+        val shown = lanes.sumOf { l -> l.rules.sumOf { it.rules.size } }
+        assertEquals(full.firewallRules().count { it.on && !(it.anywhere && it.tunnel == null) && it.near != Rule.Near.VPN }, shown)
+        // Without the VPN, what needs it waits.
+        val wall = said(lanesOfWall(full.copy(chain = emptyList(), lastChain = chain), listOf("chat")))
+        assertEquals(setOf("bad.example"), wall.getValue(AppRoutes.BLOCK).toSet())
+        assertEquals(null, wall[own.id])
     }
 
     @Test fun whenOthersGoDirectOnlyChosenAppsAreInside() {

@@ -76,6 +76,8 @@ fun HomeScreen(
     onPickApps: (String) -> Unit,
     /** The same for the rules that send sites there. */
     onSites: (String) -> Unit,
+    /** Opens the list of all rules. */
+    onRules: () -> Unit,
     onConnections: () -> Unit,
     onApps: () -> Unit,
     onSettings: () -> Unit,
@@ -159,7 +161,7 @@ fun HomeScreen(
                 val used = remember(history, today) { history.apps(RECENT_DAYS, today).map { it.first }.filterNot(::isNoApp) }
                 val routes = vault.appRoutes
                 // The rules of the firewall hold already, so the graph shows what is, not what would be.
-                val holds = vault.on && vpn.walled && !otherVpn && !vault.leads && (routes.vpnOnly.isNotEmpty() || routes.kept.isNotEmpty())
+                val holds = vault.on && vpn.walled && !otherVpn && !vault.leads && (routes.vpnOnly.isNotEmpty() || routes.kept.isNotEmpty() || vault.sideConnections.isNotEmpty())
                 val users by ProxyUse.users.collectAsState()
                 val lanes = remember(vault, used, last, opened, holds) {
                     if (holds) lanesOfWall(vault, used, last, opened) else lanesOf(vault, used, last, opened, split = true, gates = true)
@@ -172,6 +174,7 @@ fun HomeScreen(
                         Muted(
                             when {
                                 holds && routes.vpnOnly.isNotEmpty() -> "The VPN is off, but \"VPN only\" apps still use it"
+                                holds && vault.sideConnections.isNotEmpty() -> "The VPN is off. Only the networks shown here go through a connection"
                                 holds -> "The VPN is off, and the firewall decides"
                                 on && !vault.on -> "Now apps go direct. With the firewall on:"
                                 on -> "Tap a way to change who takes it"
@@ -187,7 +190,9 @@ fun HomeScreen(
                     fun open(lane: Lane) {
                         // What the card shows is what opens: sites when it has only those.
                         val pick = if (lane.apps.isEmpty() && lane.sites.isNotEmpty()) onSites else onPickApps
-                        when (lane.kind) {
+                        if (lane.aboutNets) onDetails(lane.profile!!.id)
+                        else if (lane.onlyRules && lane.kind != LaneKind.PROXY) onRules()
+                        else when (lane.kind) {
                             LaneKind.DIRECT -> pick(AppRoutes.DIRECT)
                             // With all others blocked, the choice is who is not.
                             LaneKind.BLOCKED -> if (vault.appRoutes.othersBlocked) onPickApps(SiteRules.VPN) else pick(AppRoutes.BLOCK)

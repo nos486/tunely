@@ -13,6 +13,8 @@ Without a section for its version, a release stops before it builds anything.
 - **Every rule of the firewall can be deleted where it stands**, with the bin at its end, also the one for a group of apps.
 
 ### Better
+- **Home shows every rule of the firewall**, on every system. Each way in **Where traffic goes** says what leads there: sites, ports, your lists, services and countries, tunnels and private networks, next to the apps.
+- **A VPN that is on only for its networks has a way of its own on Home**, with these networks, such as 192.168.1.0/24. It says so when no app uses it.
 - **VPN through VPN: the card says how to change the order.** With two or more connections in it, drag them by the handle at the end of their rows: the top one connects first, and each other one goes through the one above it. While the VPN is on, the card says that the new order is not in use until you press **Apply and reconnect**.
 
 ### Fixed

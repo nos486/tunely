@@ -75,10 +75,7 @@ fun LaneCard(lane: Lane, look: LaneLook, st: TunnelStatus?, exit: ExitIp?, place
             // Beside the rows of single networks, this one says what the rest takes.
             if (lane.kind == LaneKind.DIRECT && lane.gates.isNotEmpty()) Text(ANY_NETWORK, fontSize = Ds.textMeta, maxLines = 1)
         }
-        if (lane.sites.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Icon(TnIcons.Route, "Sites", Modifier.size(13.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            Muted(lane.sites.joinToString(", "), lines = 1)
-        }
+        RuleRows(lane, { appName(it) }, Ds.textMeta)
         GateRows(lane, place, { onGate(it.rules.first()) }) { gate ->
             val open = gateOpen(gate)
             val rate = gateRate(gate)
