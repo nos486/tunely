@@ -71,7 +71,7 @@ object Store {
     @Synchronized
     private fun save(next: Vault) {
         // Said from the start: "never chosen" is only how old files look. So are .ir in Iran's rule and the row of four buttons, which load() has seen to.
-        val v = next.copy(power = next.power ?: if (next.mode == AppMode.ADVANCED) next.on else null, irSitesApart = true, moreShortcuts = true).withPortsApart().grouped()
+        val v = next.copy(power = next.power ?: if (next.mode == AppMode.ADVANCED) next.on else null, irSitesApart = true, moreShortcuts = true, netsOnly = next.netsOnly - next.running.toSet()).withPortsApart().grouped()
         _vault.value = v
         val bytes = Host.current.encrypt(json.encodeToString(Vault.serializer(), v).encodeToByteArray())
         val tmp = File(file.path + ".tmp")
@@ -179,11 +179,27 @@ object Store {
         val v = _vault.value
         val removed = v.above(id)
         if (removed.isEmpty()) {
+            if (id in v.netsOnly) {
+                save(v.copy(netsOnly = v.netsOnly - id))
+                return listOf(id)
+            }
             if (profile(id)?.active == true) setActive(id, false)
             return emptyList()
         }
         save(v.without(id).copy(profiles = v.profiles.map { if (it.id in removed) it.copy(active = false) else it }))
         return removed
+    }
+
+    /**
+     * Connects [id] beside whatever VPN there is, or without one, only for the networks behind it; see [Vault.netsOnly].
+     * The firewall has to be on for that. False if it runs as something else already, or can't run so.
+     */
+    @Synchronized
+    fun startForNets(id: String): Boolean {
+        val v = _vault.value
+        if (v.simple || id in v.running || !canRun(id) || profile(id)?.isKeyhan == true) return false
+        save(v.copy(netsOnly = v.netsOnly + id, paused = v.paused - id, power = true, vpnNetsOn = true))
+        return true
     }
 
     /** The firewall, on or off; see [Vault.on]. The connections run on without it, as proxies. */
@@ -319,6 +335,7 @@ object Store {
             exitIps = v.exitIps - id,
             vpnNets = v.vpnNets - id,
             paused = v.paused - id,
+            netsOnly = v.netsOnly - id,
             tunnels = v.tunnels.filter { it.server != id }.map { it.freeOf(id) },
             other = v.other?.without(id),
             netRules = v.netRules.filter { it.use != id },
@@ -371,6 +388,14 @@ object Store {
     fun setTunnelOn(id: String, on: Boolean) {
         val v = _vault.value
         save(v.copy(tunnels = v.tunnels.map { if (it.id == id) it.copy(on = on) else it }))
+    }
+
+    /** After a restart: of the connections for their own networks, only those with "Start on boot" are still on. */
+    @Synchronized
+    fun bootNetsOnly() {
+        val v = _vault.value
+        val left = v.netsOnly.filterTo(LinkedHashSet()) { profile(it)?.autoStart == true }
+        if (left != v.netsOnly) save(v.copy(netsOnly = left))
     }
 
     /** After a restart: only those that are always on are still on. */

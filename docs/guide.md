@@ -266,6 +266,17 @@ Two rules under **Firewall → Rules** are about 10.x, 172.16–31.x and 192.168
 - The networks are those that the server tells of, its DNS servers, and the 256 addresses around your address in the VPN and around its gateway. V2Ray, SSH and Keyhan don't tell theirs. For V2Ray and SSH, add a list with the range and choose the connection.
 - **Local network** sends all other private addresses direct. Turned off, they go the way of everything else. A computer still reaches the network that it is on directly.
 
+### Connect a VPN only for its networks
+A VPN can be on without being your main VPN. Only the private networks behind it go through it, and everything else stays as it is, with or without another VPN.
+
+- **Android:** open the connection and press **Connect only for its networks**. **Computers:** choose the same in the connection's **More** menu. It turns the firewall on, which brings the traffic to Tunely.
+- Once it is connected, its page shows the networks that go through it, such as 192.168.1.0/24. So does the rule **Networks behind your VPNs**.
+- If a range is missing, or the server tells of none, as with V2Ray and SSH, add a list with the range under **Firewall → Rules** and choose this connection.
+- Without a main VPN, only addresses work this way. Names that only the company's own DNS server knows don't open, and site names in your lists wait for a main VPN.
+- **Stop**, on its page, ends it. Disconnecting the main VPN leaves it on. After a restart of the phone it comes back if it has **Start on boot**.
+- Apps that you send direct stay outside, so they don't reach these networks.
+- Keyhan can't run this way.
+
 ### Local network direct, casting and Android Auto
 - 10.x, 172.16–31.x, 192.168.x, link-local and multicast addresses are left out of the VPN's routes, except the networks behind a VPN. The switch in **Settings** is the same as that of the **Local network** rule.
 - Wireless display, casting and file sharing over Wi-Fi (Samsung, Xiaomi, Oppo, Vivo, Huawei and others) stay outside the VPN too, unless you choose another way for one of them. Tapping such an app says so.

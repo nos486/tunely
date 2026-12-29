@@ -33,7 +33,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.tunely.data.ChainEntry
 import app.tunely.data.Store
+import app.tunely.data.netsLine
 import app.tunely.data.newId
+import app.tunely.data.simple
 import app.tunely.service.Phase
 import app.tunely.service.TunnelHub
 import app.tunely.service.TunnelService
@@ -51,6 +53,7 @@ fun DetailScreen(id: String, onBack: () -> Unit, onProxy: () -> Unit, onUsage: (
     val statuses by TunnelHub.status.collectAsState()
     val vpnState by VpnBridge.state.collectAsState()
     val run = rememberRun()
+    val runForNets = rememberNetsStart()
     val now = rememberNow()
     var detailsOpen by remember { mutableStateOf(false) }
     var shareOpen by remember { mutableStateOf(false) }
@@ -67,7 +70,8 @@ fun DetailScreen(id: String, onBack: () -> Unit, onProxy: () -> Unit, onUsage: (
     val below = chain.getOrNull(position - 1)?.let { e -> vault.profiles.firstOrNull { it.id == e.id } }
     val above = if (running) chain.drop(position + 1).mapNotNull { e -> vault.profiles.firstOrNull { it.id == e.id } } else emptyList()
     val top = chain.lastOrNull()?.let { e -> vault.profiles.firstOrNull { it.id == e.id } }
-    val sv = statusView(st, running, now)
+    val side = p.id in vault.sideConnections
+    val sv = statusView(st, running || side, now)
     val hops = Store.chainFor(p)?.dropLast(1)?.map { it.displayName } ?: listOf("deleted connection")
 
     Scaffold(
@@ -175,11 +179,16 @@ fun DetailScreen(id: String, onBack: () -> Unit, onProxy: () -> Unit, onUsage: (
                 }
             }
 
+            if (side || vault.vpnNetsNow.any { it.first == p.id }) SectionCard("Networks behind it") {
+                Text(vault.netsLine(p.id, connected), fontSize = 12.5.sp)
+                if (side) Muted("It is on only for these. Everything else goes " + (if (top != null) "through ${top.displayName}, or as your rules say." else "out as without it."))
+            }
+
             if (!st?.lastError.isNullOrBlank()) {
                 SectionCard("Last problem") { Text(st!!.lastError, fontSize = 13.sp) }
             }
 
-            if (running) {
+            if (running || side) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     TonalButton(
                         onClick = { TunnelService.send(ctx, TunnelService.ACTION_RECONNECT, p.id) },
@@ -190,7 +199,8 @@ fun DetailScreen(id: String, onBack: () -> Unit, onProxy: () -> Unit, onUsage: (
                         modifier = Modifier.weight(1f),
                     ) { Text(if (above.isEmpty()) "Stop" else "Stop (+${above.size})") }
                 }
-            } else {
+            }
+            if (!running) {
                 SectionCard(null) {
                     Muted(
                         if (top != null) "${top.displayName} is the VPN now. Switching puts this one in its place."
@@ -198,7 +208,11 @@ fun DetailScreen(id: String, onBack: () -> Unit, onProxy: () -> Unit, onUsage: (
                         else "The firewall is off, so only apps that you point at its proxy use it.",
                     )
                     PrimaryButton(onClick = { run(if (top != null) vault.planWith(p.id) else listOf(ChainEntry(p.id, vpn = true))) }, modifier = Modifier.fillMaxWidth()) {
-                        Text(if (top != null) "Switch to this connection" else "Connect")
+                        Text(if (top != null) "Switch to this connection" else if (side) "Use it for everything" else "Connect")
+                    }
+                    if (!side && !p.isKeyhan && !vault.simple) {
+                        TonalButton(onClick = { runForNets(p) }, modifier = Modifier.fillMaxWidth()) { Text("Connect only for its networks") }
+                        Muted("Only the private networks behind it go through it, and this page then shows which they are. Everything else stays as it is." + if (vault.on) "" else " This turns the firewall on.")
                     }
                 }
             }

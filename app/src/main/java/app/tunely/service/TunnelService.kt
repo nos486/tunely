@@ -114,6 +114,12 @@ class TunnelService : Service() {
             ctx, Intent(ctx, TunnelService::class.java).setAction(ACTION_START).putExtra(EXTRA_ID, id).putExtra(EXTRA_VPN, true).putExtra(EXTRA_ASKED, Store.vault.value.on),
         )
 
+        /** Starts [id] only for the networks behind it; see [Store.startForNets]. */
+        fun startForNets(ctx: Context, id: String) {
+            if (!Store.startForNets(id)) return
+            ContextCompat.startForegroundService(ctx, Intent(ctx, TunnelService::class.java).setAction(ACTION_START).putExtra(EXTRA_ID, id).putExtra(EXTRA_ASKED, true))
+        }
+
         /** Runs [Store.chain] from the start, because the user wants it now. */
         fun restart(ctx: Context) = ContextCompat.startForegroundService(
             ctx, Intent(ctx, TunnelService::class.java).setAction(ACTION_RESTART).putExtra(EXTRA_ASKED, Store.vault.value.on),
@@ -200,7 +206,7 @@ class TunnelService : Service() {
             // Apps or sites were given to other connections: start or stop those, then rebuild the VPN, which
             // also ends the open connections so none stays on the old route.
             // What filters say is looked up for each connection, so little of it needs a new start.
-            Store.vault.map { listOf(it.appRoutes.ways, it.appRoutes.filterNeeds, it.routing, it.watched, it.watchAll, it.watchDirect, it.bypassLan, it.vpnNetsNow) }.distinctUntilChanged().drop(1).collect {
+            Store.vault.map { listOf(it.appRoutes.ways, it.appRoutes.filterNeeds, it.routing, it.watched, it.watchAll, it.watchDirect, it.bypassLan, it.vpnNetsNow, it.sideConnections) }.distinctUntilChanged().drop(1).collect {
                 main.post {
                     if (!running) return@post
                     gaveUp.clear()
@@ -256,11 +262,14 @@ class TunnelService : Service() {
 
     private fun stopAll() {
         Store.clearChain()
-        runners.values.forEach { it.stop() }
-        runners.clear()
-        ports.clear()
-        nets.clear()
-        LogBus.i(null, "All connections stopped")
+        // Those that never were a part of the VPN go on.
+        val stay = Store.vault.value.let { it.sideConnections + it.tunnelConnections }.filter { it in extras }.toSet()
+        runners.keys.filter { it !in stay }.forEach { rid ->
+            runners.remove(rid)?.stop()
+            ports.remove(rid)
+            nets.remove(rid)
+        }
+        LogBus.i(null, if (stay.isEmpty()) "All connections stopped" else "The VPN stopped")
     }
 
     private fun dropChain() = runners.keys.filter { it !in extras }.forEach { rid ->

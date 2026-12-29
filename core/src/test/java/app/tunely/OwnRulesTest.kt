@@ -189,8 +189,44 @@ class OwnRulesTest {
         assertEquals(listOf("v"), vault.copy(proxies = emptyList()).vpnNetsNow.map { it.first })
     }
 
+    /** Connected without being the VPN: only its networks go through it, and all else goes on as before. */
+    @Test
+    fun aVpnThatIsOnOnlyForItsNetworks() {
+        val here = server("here", socks = false)
+        val office = server("office")
+        TunnelHub.update("a") { TunnelStatus(phase = Phase.CONNECTED, proxyPort = office.localPort) }
+        val vault = Vault(
+            profiles = listOf(Profile(id = "a"), Profile(id = "v")), siteRules = emptyMap(), power = true, netsOnly = setOf("a", "gone"),
+            vpnNets = mapOf("a" to listOf("192.168.1.0/24"), "v" to listOf("10.0.0.0/8")),
+            ownRules = listOf(
+                OwnRule(sites = listOf("192.168.1.7"), target = AppRoutes.BLOCK), OwnRule(sites = listOf("172.16.0.4-172.16.0.9", "site.example", "0.0.0.0/0"), target = "a"),
+                OwnRule(sites = listOf("127.0.0.0/8"), target = "v"),
+            ),
+        )
+        setVault(vault)
+        assertEquals(listOf("a"), vault.appConnections())
+        assertEquals(listOf("a" to listOf("192.168.1.0/24", "172.16.0.4/30", "172.16.0.8/31")), vault.vpnNetsNow)
+        for (app in listOf(DnsFront.NETS, DnsFront.GUARDED)) {
+            val front = DnsFront(0) { DnsFront.Route(0, app = app) }.start()
+            try {
+                assertEquals("office", ask(front, "192.168.1.13"))
+                assertEquals("office", ask(front, "172.16.0.9"))
+                assertEquals("refused", ask(front, "192.168.1.7"))
+                assertEquals("here", ask(front, "127.0.0.1", here.localPort))
+            } finally {
+                front.close()
+            }
+        }
+        // Next to a VPN it runs too. As the VPN itself, or without the firewall, it isn't on only for these.
+        assertEquals(listOf("v", "a"), vault.copy(chain = listOf(ChainEntry("v", true))).vpnNetsNow.map { it.first })
+        assertEquals(emptyList<String>(), vault.copy(chain = listOf(ChainEntry("a", true))).sideConnections)
+        assertEquals(emptyList<String>(), vault.copy(power = false).appConnections())
+        assertEquals(emptyList<Any>(), vault.copy(power = false).vpnNetsNow)
+    }
+
     @Test
     fun whatIsKnownOfTheNetworksBehindAVpn() {
+        assertEquals(listOf("10.0.0.5/32", "10.0.0.6/31", "10.0.0.8/32", "10.1.0.0/16"), VpnNets.networks(listOf("10.0.0.5-10.0.0.8", "a.example", "10.1.0.0/16")))
         assertEquals(listOf("192.168.1.0/24"), VpnNets.of("192.168.1.50", listOf("192.168.1.1", "8.8.8.8"), listOf("192.168.1.1/24", "0.0.0.0/0")))
         assertEquals(listOf("10.0.0.0/8", "172.16.5.4/32"), VpnNets.of("10.8.0.6", listOf("172.16.5.4"), listOf("10.0.0.0/8", "10.20.0.0/16", "5.0.0.0/8")))
         assertEquals(emptyList<String>(), VpnNets.of("100.64.0.2", listOf("1.1.1.1"), listOf("bad", "0.0.0.0/1")))

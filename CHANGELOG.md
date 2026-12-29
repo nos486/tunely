@@ -9,6 +9,7 @@ Without a section for its version, a release stops before it builds anything.
 ## Next
 
 ### New
+- **Connect a VPN only for its networks**, on every system, without making it your main VPN. Only the private networks behind it go through it, and its page shows which ones once it is connected. On Android, open the connection. On a computer, use its **More** menu.
 - **The rules of the firewall stand in named parts.** Blocked apps, sites and ports, direct apps, your lists, private networks, apps with a way of their own, and services and countries each have a heading that says what its rules have in common, with their number. A tap on a heading folds its part. Your own lists can be moved up and down: where two of them name the same site, the upper one decides.
 - **Give internet to a server**, on every system: programs on your SSH server go online through your device, or through a VPN that you choose. On the **Proxy** page, under **Tunnels**, press **Add** and answer three questions: which server, which port opens on it, and which internet it gets.
   - The internet can be **Direct**, one of your connections, or whatever VPN is on. A connection that you choose need not be your main VPN: it connects by itself, also while the VPN and the firewall are off.

@@ -43,8 +43,11 @@ class TunelyVpnService : VpnService() {
         data class Tunnel(val port: Int) : Carry
         /** Tunely itself, without a connection for all: each app over the network it may use, or through a connection that runs only for it. */
         data object Direct : Carry
-        /** Without a connection, only the names that apps look up come here ([Shape.names]), and Tunely answers. */
-        data object Names : Carry
+        /**
+         * Without a connection for all, only some comes here ([Shape.part]): with [names] the names that apps look up,
+         * which Tunely answers, and what is in the networks of connections that run only for those.
+         */
+        data class Part(val names: Boolean) : Carry
         /** Nobody reads it, so it leads nowhere, and costs nothing. */
         data object Nobody : Carry
     }
@@ -60,7 +63,8 @@ class TunelyVpnService : VpnService() {
         val nets: List<String> = emptyList(),
         val bypass: Boolean = false,
         val metered: Boolean = false,
-        /** Only Tunely's DNS server is in it. All else that the apps send goes out as if there were no VPN. */
+        /** Only [nets] are in it, and Tunely's DNS server with [names]. All else that the apps send goes out as if there were no VPN. */
+        val part: Boolean = false,
         val names: Boolean = false,
     )
 
@@ -117,7 +121,9 @@ class TunelyVpnService : VpnService() {
         // Android has one list of apps and one of addresses for a VPN. To stop some apps and hear the names that the others look up, all has to go in.
         // The same while Android blocks all that is not in the VPN.
         val lockdown = isLockdownEnabled
-        if (VpnBridge.names()) return if (walls || lockdown) Plan(wholeShape(), Carry.Direct, whole = true) else Plan(namesShape(), Carry.Names, whole = false)
+        // And with networks that go to a connection of their own.
+        if (VpnBridge.names() || Store.vault.value.vpnNetsNow.isNotEmpty())
+            return if (walls || lockdown) Plan(wholeShape(), Carry.Direct, whole = true) else Plan(partShape(), Carry.Part(VpnBridge.names()), whole = false)
         if (lockdown) return Plan(wholeShape(), Carry.Direct, whole = true)
         if (wall == null || !walls) return idle()?.let { Plan(Shape(setOf(it), allBut = false), Carry.Nobody, whole = false) } ?: Plan(wholeShape(), Carry.Direct, whole = true)
         // Metered, so that apps on mobile data don't take it for Wi-Fi, and download what can wait.
@@ -174,8 +180,8 @@ class TunelyVpnService : VpnService() {
                 // Those that may only use mobile data have no internet now, but none goes over Wi-Fi either. All the others must not suffer for it.
                 if (whole) return close()
             }
-            Carry.Names -> if (!startNames()) {
-                LogBus.w(null, "The VPN engine did not start, so names are not looked up by Tunely")
+            is Carry.Part -> if (!startPart(c.names)) {
+                LogBus.w(null, "The VPN engine did not start, so Tunely looks up no names, and the networks behind your connections are out of reach")
                 return close()
             }
             Carry.Nobody -> {}
@@ -203,10 +209,12 @@ class TunelyVpnService : VpnService() {
             .setSession("Tunely")
             .setMtu(VpnConfig.MTU)
             .addAddress(VpnConfig.ADDRESS_V4, 32)
-            .addDnsServer(VpnConfig.DNS_V4)
             .setBlocking(false)
-        if (s.names) {
-            b.addRoute(VpnConfig.DNS_V4, 32)
+        // Without a DNS server of its own, Android asks that of the network.
+        if (!s.part || s.names) b.addDnsServer(VpnConfig.DNS_V4)
+        if (s.part) {
+            if (s.names) b.addRoute(VpnConfig.DNS_V4, 32)
+            s.nets.forEach { b.addRoute(it.substringBefore('/'), it.substringAfter('/').toInt()) }
             // Otherwise Android stops all IPv6 of the apps, because the VPN has no address of that kind.
             b.allowFamily(OsConstants.AF_INET6)
             b.allowBypass()
@@ -240,9 +248,9 @@ class TunelyVpnService : VpnService() {
     }
 
     /** All apps but Tunely, and those that the user sends direct: some of these don't work when they see a VPN. */
-    private fun namesShape(): Shape {
+    private fun partShape(): Shape {
         val direct = Store.vault.value.appRoutes.apps.filterValues { it == AppRoutes.DIRECT }.keys + AppRoutes.ALWAYS_OUTSIDE
-        return Shape(installed(direct) + packageName, allBut = true, names = true)
+        return Shape(installed(direct) + packageName, allBut = true, nets = netsNow(), part = true, names = VpnBridge.names())
     }
 
     /**
@@ -256,7 +264,7 @@ class TunelyVpnService : VpnService() {
         // With a company behind one of the connections, private addresses go in as well;
         // DnsFront sends the others to the local network.
         val skip = if (!vault.bypassLan) null else if (vault.privateInVpn) VpnConfig.LOCAL_V4 - VpnConfig.PRIVATE_V4.toSet() else VpnConfig.LOCAL_V4
-        val nets = if (skip == VpnConfig.LOCAL_V4) vault.vpnNetsNow.flatMap { it.second }.distinct() else emptyList()
+        val nets = if (skip == VpnConfig.LOCAL_V4) netsNow() else emptyList()
         // Lets apps that pick the Wi-Fi network themselves use it, which Cast and Quick Share do to
         // reach a device nearby. Android refuses that inside a VPN by default. Apps that don't
         // ask for a network, which is nearly all traffic, still go into the VPN.
@@ -270,6 +278,8 @@ class TunelyVpnService : VpnService() {
         }
         return Shape(installed(routes.outside(vault.bypassLan) - looked) + packageName, allBut = true, skip, nets, bypass)
     }
+
+    private fun netsNow(): List<String> = Store.vault.value.vpnNetsNow.flatMap { it.second }.distinct()
 
     /** Android refuses the names of others. */
     private fun installed(apps: Set<String>): Set<String> =
@@ -306,10 +316,10 @@ class TunelyVpnService : VpnService() {
         }
     }
 
-    /** The engine sleeps until an app looks up a name. */
-    private fun startNames(): Boolean = startEngine(mapDns = false) {
+    /** The engine sleeps until an app looks up a name, or wants something in one of the networks. */
+    private fun startPart(names: Boolean): Boolean = startEngine(mapDns = false) {
         // What the apps then do with an address is not Tunely's business, so they are told IPv6 ones too.
-        DnsFront(0, dnsHere = true, ipv6 = { true }).start().also { front = it }.port
+        DnsFront(0, dnsHere = names, ipv6 = { true }, route = { DnsFront.Route(0, app = DnsFront.NETS) }).start().also { front = it }.port
     }
 
     private fun byApp(way: (AppRouter, Int) -> DnsFront.Route): (Int) -> DnsFront.Route {

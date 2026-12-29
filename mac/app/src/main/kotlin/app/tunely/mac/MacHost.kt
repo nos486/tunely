@@ -288,7 +288,7 @@ class MacHost(
         made = t
         vpn.up(t.names, t.range, t.beside, programs(t.apps, base), t.card, t.nets)
         // With nothing to do there is nothing to count, and that costs no battery.
-        if (t.range == Vpn.Range.NOTHING) meter.stop() else meter.start()
+        if (t.range == Vpn.Range.NOTHING && t.nets.isEmpty()) meter.stop() else meter.start()
     }
 
     // ---- The firewall ----
@@ -367,11 +367,13 @@ class MacHost(
 
     private fun tunnel(p: Profile?): Tunnel {
         val v = Store.vault.value
-        if (p == null && !needsWall(v)) return Tunnel(false, Vpn.Range.NOTHING, emptyList(), emptyList(), null)
+        val nets = v.vpnNetsNow.flatMap { it.second }.distinct()
+        // Without a connection for all, only what is behind one that runs for its networks comes here.
+        if (p == null && !needsWall(v)) return Tunnel(false, Vpn.Range.NOTHING, if (nets.isEmpty()) emptyList() else beside, emptyList(), null, nets)
         // Without a connection, names are looked up as if Tunely weren't there. But who sees what an app that may
         // only use the VPN looks up isn't known: all names come from one part of macOS.
         val names = if (p != null) answersNames(p) else v.appRoutes.vpnOnly.isNotEmpty()
-        return Tunnel(names, range(p), beside, apps(v), if (p != null || names || seesAll(v)) null else outside.card(), if (p != null) v.vpnNetsNow.flatMap { it.second }.distinct() else emptyList())
+        return Tunnel(names, range(p), beside, apps(v), if (p != null || names || seesAll(v) || nets.isNotEmpty()) null else outside.card(), nets)
     }
 
     /** The apps that have to be told apart. Xray finds the program of each connection for this, so it is none unless somebody needs it. */

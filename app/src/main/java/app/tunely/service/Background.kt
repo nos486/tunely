@@ -29,6 +29,7 @@ class BootReceiver : BroadcastReceiver() {
         if (!isUpdate) {
             Store.setChain(Store.bootChain())
             Store.bootTunnels()
+            Store.bootNetsOnly()
             Store.markNet("")
         }
         val count = Store.chain.size
