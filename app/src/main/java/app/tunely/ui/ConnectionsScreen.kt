@@ -56,6 +56,7 @@ import app.tunely.data.Store
 import app.tunely.data.Subscription
 import app.tunely.data.Subscriptions
 import app.tunely.data.Vault
+import app.tunely.data.netsLine
 import app.tunely.keyhan.KeyhanSupport
 import app.tunely.service.ConnectionTests
 import app.tunely.service.IpChecks
@@ -391,11 +392,12 @@ private fun ConnectionRow(p: Profile, vault: Vault, st: TunnelStatus?, now: Long
                 }
             }
             when {
-                beside -> Tag(if (p.id in vault.tunnelConnections) "For a tunnel" else if (apps.isEmpty()) "For sites" else "For apps", Tone.Accent)
+                beside -> Tag(if (p.id in vault.sideConnections) "Its networks" else if (p.id in vault.tunnelConnections) "For a tunnel" else if (apps.isEmpty()) "For sites" else "For apps", Tone.Accent)
                 place >= 0 -> ModeChip(vault.chain[place].vpn)
                 else -> DsButton(onClick = onUse, small = true) { Text(if (vault.chain.isEmpty()) "Connect" else "Switch") }
             }
         }
+        if (p.id in vault.sideConnections) Muted(vault.netsLine(p.id, st?.phase == Phase.CONNECTED), lines = 2)
         if (!runs) {
             if (test is TestResult.Failed) Muted("Test: ${test.message}", color = StatusColors.Bad, lines = 2)
             else if (st?.phase == Phase.ERROR) Muted(st.message, color = StatusColors.Bad, lines = 2)

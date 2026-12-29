@@ -98,16 +98,18 @@ class AppRouter(ctx: Context) {
      * the VPN, and not only those that the firewall is about ([AppRoutes.wall]), so the others go on as usual too.
      */
     fun guardedRoute(clientPort: Int, all: Boolean): DnsFront.Route {
-        val usual = DnsFront.Route(0, app = AppRoutes.DIRECT)
+        val vault = Store.vault.value
+        val direct = DnsFront.Route(0, app = AppRoutes.DIRECT)
+        // Beside a connection that runs only for the networks behind it.
+        val usual = if (vault.vpnNetsNow.isEmpty()) direct else DnsFront.Route(0, app = DnsFront.NETS)
         val other = if (all && !othersBlocked) usual else DnsFront.Route(DnsFront.BLOCKED)
         val flow = Flows.take(clientPort)?.let { AppFlow.parse(it) } ?: return other.copy(pkg = nameOf(-1))
         val uid = runCatching { cm.getConnectionOwnerUid(flow.protocol, flow.app, flow.target) }.getOrDefault(-1)
         if (uid >= 0 && uid % PER_USER < FIRST_APP) return usual.copy(pkg = nameOf(uid))
         val (pkg, target) = uids().targets[uid] ?: return other.copy(pkg = nameOf(uid))
         if (target == AppRoutes.BLOCK || target == null && othersBlocked) return DnsFront.Route(DnsFront.BLOCKED, pkg = pkg)
-        val vault = Store.vault.value
         if (pkg in vault.appRoutes.vpnOnly) return alone(pkg, target).copy(pkg = pkg)
-        val net = vault.appRoutes.kept[pkg] ?: return (if (all && target != null || pkg in vault.looked) usual else other).copy(pkg = pkg)
+        val net = vault.appRoutes.kept[pkg] ?: return (if (target == AppRoutes.DIRECT) direct else if (all && target != null || pkg in vault.looked) usual else other).copy(pkg = pkg)
         if (logged.add("$pkg>$net")) LogBus.i(null, "$pkg goes direct, over ${PinnedNetworks.label(net)} only")
         return DnsFront.Route(0, net, AppRoutes.DIRECT, pkg)
     }

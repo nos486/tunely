@@ -29,6 +29,7 @@ import app.tunely.data.Kind
 import app.tunely.data.Profile
 import app.tunely.data.ShareLinks
 import app.tunely.data.Store
+import app.tunely.data.netsLine
 import app.tunely.data.newId
 import app.tunely.data.simple
 import app.tunely.mac.MacHost
@@ -180,7 +181,8 @@ private fun ConnectionRow(p: Profile, host: MacHost, actions: Actions) {
     val tests by ConnectionTests.results.collectAsState()
     val checking by IpChecks.checking.collectAsState()
     val now by rememberNow()
-    val runs = p.id in vault.running
+    val side = p.id in vault.sideConnections
+    val runs = side || p.id in vault.running
     val state = stateOf(p, vault, statuses, route, now)
     val exit = vault.exitIps[p.id]
     Panel(active = runs, onClick = { if (vault.simple) actions.edit(p) else actions.open(Over.Details(p.id)) }, padding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)) {
@@ -189,7 +191,7 @@ private fun ConnectionRow(p: Profile, host: MacHost, actions: Actions) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(p.displayName, Modifier.weight(1f, fill = false), fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (vault.vpnEntry?.id == p.id) Tag("VPN", accent) else if (runs) Tag("Proxy", accent)
+                    if (vault.vpnEntry?.id == p.id) Tag("VPN", accent) else if (side) Tag("Its networks", accent) else if (runs) Tag("Proxy", accent)
                 }
                 if (state.mood == Mood.OFF) Note(listOfNotNull(p.address, exit?.ip).joinToString("  ·  "), lines = 1)
                 else {
@@ -198,6 +200,7 @@ private fun ConnectionRow(p: Profile, host: MacHost, actions: Actions) {
                         if (state.mood == Mood.ON) listOfNotNull(if (state.short == PROXY_ONLY) PROXY_ONLY else "Connected", via?.let { "through ${it.displayName}" }).joinToString(" ") + "  ·  " + duration(now - (statuses[p.id]?.since ?: now)) else state.text,
                         state.color, lines = 1,
                     )
+                    if (side) Note(vault.netsLine(p.id, state.mood == Mood.ON), lines = 1)
                 }
             }
             when (val t = tests[p.id]) {
@@ -226,6 +229,7 @@ fun choices(p: Profile, host: MacHost, actions: Actions, runs: Boolean, details:
     val simple = Store.vault.value.simple
     val hasMac = Store.vault.value.vpnEntry?.id == p.id
     return listOfNotNull(
+        if (can && !runs && !simple && !p.isKeyhan && host.wholeMac.value) MenuChoice("Connect only for its networks", "Private addresses behind it go through it, and nothing else", TnIcons.Laptop) { actions.tunnels.startForNets(p) } else null,
         if (can && !runs && !simple) MenuChoice("Start as a proxy only", "Nothing changes on this ${Os.DEVICE}", TnIcons.Servers) { actions.start(p, system = false) } else null,
         if (can && runs && !hasMac) MenuChoice("Use for this ${Os.DEVICE}", "All traffic goes through it", TnIcons.Laptop) { actions.start(p, system = true) } else null,
         MenuChoice("Choose apps for it", "They always use it while the VPN is on", TnIcons.Apps) { actions.picking = p.id }.takeIf { can && host.wholeMac.value && !simple },

@@ -150,6 +150,27 @@ class WallTest {
         waitFor("it goes straight out again") { "card=en0" in helper.said.last() }
     }
 
+    @Test fun aConnectionForItsNetworksBringsOnlyThose() {
+        val tunnels = Tunnels(host)
+        val p = Profile(kind = Kind.SSH, name = "Office", host = "192.0.2.7")
+        Store.upsert(p)
+        Store.putVpnNets(p, listOf("192.168.77.0/24"))
+        tunnels.startForNets(p)
+        waitFor("its network comes") { helper.said.lastOrNull()?.contains("192.168.77.") == true }
+        val up = helper.said.last()
+        assertTrue(up, up.startsWith("up servers 4") || up.startsWith("up servers NOTHING"))
+        assertEquals(null, host.route.value.ownerId)
+        // With something else for the firewall to do, all comes, since what goes straight out would miss the network.
+        Store.setApp(mail, AppRoutes.BLOCK)
+        waitFor("the app comes") { "app=" in helper.said.last() }
+        assertTrue(helper.said.last(), "card=" !in helper.said.last() && "192.168.77." in helper.said.last())
+        Store.setApp(mail, null)
+        tunnels.stop(p.id)
+        waitFor("nothing comes any more") { "192.168.77." !in helper.said.last() }
+        assertEquals(emptySet<String>(), Store.vault.value.netsOnly)
+        assertTrue(Store.vault.value.on)
+    }
+
     @Test fun withoutThePasswordItAsksOnce() {
         helper.cancel = true
         val tunnels = Tunnels(host)

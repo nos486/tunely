@@ -112,6 +112,7 @@ fun HomeHeader(
                 state.text.isNotEmpty() -> state.text
                 connected -> ""
                 vault.on && vault.appRoutes.vpnOnly.isNotEmpty() -> forSomeApps(vault, statuses)
+                vault.sideConnections.isNotEmpty() -> forNetworks(vault, statuses)
                 vault.on -> "The firewall works without the VPN too."
                 else -> "The firewall works alone or with the VPN. The VPN without it is only a proxy."
             }
@@ -180,11 +181,18 @@ internal fun ShortcutsSheet(vault: Vault, onDismiss: () -> Unit) {
     }
 }
 
+/** While the VPN is off: the connections that are on only for the networks behind them. */
+private fun forNetworks(vault: Vault, statuses: Map<String, TunnelStatus>): String {
+    val (up, waiting) = vault.sideConnections.partition { statuses[it]?.phase == Phase.CONNECTED }
+    fun names(ids: List<String>) = ids.mapNotNull { id -> vault.profiles.firstOrNull { it.id == id }?.displayName }.joinToString(", ")
+    return if (up.isEmpty()) "Connecting ${names(waiting)}, only for the networks behind it…" else "${names(up)}: on, only for the networks behind it."
+}
+
 /** While the VPN is off: that it still is there for the apps that may use nothing else. */
 private fun forSomeApps(vault: Vault, statuses: Map<String, TunnelStatus>): String {
     val n = vault.appRoutes.vpnOnly.size
     val apps = if (n == 1) "1 app" else "$n apps"
-    val runs = AppRouter.beside(vault).filter { it !in vault.tunnelConnections || vault.alone.any { e -> e.id == it } }
+    val runs = AppRouter.beside(vault).filter { it !in vault.tunnelConnections && it !in vault.sideConnections || vault.alone.any { e -> e.id == it } }
     return when {
         runs.isEmpty() -> "$apps may only use the VPN, and there is no connection for that yet."
         runs.all { statuses[it]?.phase == Phase.CONNECTED } -> "The VPN is off, but $apps still ${if (n == 1) "goes" else "go"} through it."
