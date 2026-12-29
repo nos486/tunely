@@ -6,7 +6,7 @@ Each change adds its lines under "## Next". To release, rename "## Next" to the 
 Without a section for its version, a release stops before it builds anything.
 -->
 
-## Next
+## 0.46.0
 
 ### New
 - **Connect a VPN only for its networks**, on every system, without making it your main VPN. Only the private networks behind it go through it, and its page shows which ones once it is connected. On Android, open the connection. On a computer, use its **More** menu.
