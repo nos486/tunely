@@ -7,6 +7,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.ui.draw.alpha
 import app.tunely.data.Filter
 import app.tunely.data.Rule
+import app.tunely.data.RuleSection
+import app.tunely.data.section
+import androidx.compose.foundation.clickable
+import androidx.compose.material3.Icon
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.background
+import androidx.compose.ui.semantics.Role
 import app.tunely.data.firewallRules
 import app.tunely.data.hasSwitch
 import app.tunely.data.nearSummary
@@ -199,12 +206,30 @@ internal fun RulesPart(actions: Actions) {
     /** The rule of a tunnel that is being changed. */
     var ofTunnel by remember { mutableStateOf<Rule?>(null) }
 
+    /** The parts of the list that are shut. */
+    var folded by remember { mutableStateOf(emptySet<RuleSection>()) }
+    val lists = rules.mapNotNull { it.own?.id }
+
     Scrolling {
-        Note("Who, where to, and the way out. Upper rules win, and Tunely keeps a narrower rule above a wider one.")
+        Note("Who, where to, and the way out. Upper rules win. The parts come in the order that the firewall checks them, and in a part the narrower rule is first. Click a part to fold it.")
         Panel(padding = PaddingValues(0.dp)) {
             Column {
                 RuleLine(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), "", { Note("From") }, { Note("To") }) { Note("Goes out by") }
                 rules.forEachIndexed { i, rule ->
+                    val s = rule.section
+                    val shut = s in folded
+                    if (i == 0 || rules[i - 1].section != s) {
+                        Line()
+                        Row(
+                            Modifier.fillMaxWidth().clickable(role = Role.Button) { folded = if (shut) folded - s else folded + s }.background(inset).padding(horizontal = 16.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(if (shut) TnIcons.ChevronDown else TnIcons.ChevronUp, if (shut) "Show these rules" else "Hide these rules", Modifier.size(14.dp), tint = muted)
+                            Text("${s.title} · ${rules.count { it.section == s }}", fontWeight = FontWeight.SemiBold, fontSize = 12.sp, maxLines = 1)
+                            Box(Modifier.weight(1f)) { Note(s.about, lines = 1) }
+                        }
+                    }
+                    if (shut) return@forEachIndexed
                     Line()
                     val st = rule.site?.let { status[it] }
                     val where = rule.filter?.label ?: rule.own?.displayName ?: rule.site?.let(::title) ?: rule.near?.title
@@ -253,7 +278,14 @@ internal fun RulesPart(actions: Actions) {
                             when (rule.kind) {
                                 Rule.Made.TUNNEL -> if (rule.exception != null) IconAction(TnIcons.Edit, "Edit") { ofTunnel = rule }
                                 Rule.Made.FILTER -> IconAction(TnIcons.Edit, "Edit") { filter = (rule.apps.firstOrNull() ?: AppRoutes.EVERY) to rule.filter!! }
-                                Rule.Made.LIST -> IconAction(TnIcons.Edit, "Edit") { actions.open(Over.OwnList(rule.own!!.id)) }
+                                Rule.Made.LIST -> {
+                                    // Of two lists that are alike the upper one decides, so these can be moved.
+                                    if (lists.size > 1) {
+                                        IconAction(TnIcons.ChevronUp, "Move up", enabled = lists.first() != rule.own!!.id) { actions.save { Store.moveOwnRule(rule.own!!.id, -1) } }
+                                        IconAction(TnIcons.ChevronDown, "Move down", enabled = lists.last() != rule.own!!.id) { actions.save { Store.moveOwnRule(rule.own!!.id, 1) } }
+                                    }
+                                    IconAction(TnIcons.Edit, "Edit") { actions.open(Over.OwnList(rule.own!!.id)) }
+                                }
                                 Rule.Made.GROUP -> IconAction(TnIcons.Edit, "Edit ${rule.group!!.name}") { actions.group = rule.group }
                                 Rule.Made.APPS -> IconAction(TnIcons.Edit, "Choose the apps") { actions.picking = pickerOf(rule) }
                                 Rule.Made.SITES -> IconAction(TnIcons.Trash, "Remove") { actions.save { Store.setRule(rule.site!!, null) } }

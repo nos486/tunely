@@ -60,6 +60,47 @@ data class Rule(
 }
 
 /**
+ * The parts of the list, in the order that they come in it. Which part wins over which is how the firewall works,
+ * so a rule can't be moved from one to another.
+ */
+enum class RuleSection(val title: String, val about: String) {
+    BLOCKED("Blocked apps", "No internet, for anything that they send"),
+    TUNNELS("Servers on your tunnels", "They go only by these rules"),
+    FILTERS("Sites and ports", "One site, address or port. The narrower one wins"),
+    DIRECT("Direct apps", "Around the VPN, for all but the sites and ports above"),
+    LISTS("Your lists", "Addresses and sites that you typed in. The narrower one wins, and of two alike the upper one"),
+    NEAR("Private networks", "Addresses that are not on the internet"),
+    APPS("Apps with a way of their own", "A connection, the VPN, or one network only"),
+    SITES("Services and countries", "For what no rule above is about"),
+}
+
+/** The part of the list that the rule stands in. */
+val Rule.section: RuleSection
+    get() = when (kind) {
+        Rule.Made.TUNNEL -> RuleSection.TUNNELS
+        Rule.Made.FILTER -> RuleSection.FILTERS
+        Rule.Made.LIST -> RuleSection.LISTS
+        Rule.Made.NEAR -> RuleSection.NEAR
+        Rule.Made.SITES -> RuleSection.SITES
+        else -> when (way) {
+            AppRoutes.BLOCK -> RuleSection.BLOCKED
+            AppRoutes.DIRECT -> RuleSection.DIRECT
+            else -> RuleSection.APPS
+        }
+    }
+
+/**
+ * With the list [id] one place up ([by] -1) or down (1) among the user's own lists. Where two of them name the same
+ * site or the same range, the upper one decides.
+ */
+fun Vault.withOwnRuleMoved(id: String, by: Int): Vault {
+    val at = ownRules.indexOfFirst { it.id == id }
+    val to = at + by
+    if (at < 0 || to !in ownRules.indices) return this
+    return copy(ownRules = ownRules.toMutableList().apply { add(to, removeAt(at)) })
+}
+
+/**
  * Every rule of the firewall in one list, the one that wins first:
  *
  *  1. apps that are blocked, which are so for everything. In each of the steps for apps, an app's own rule

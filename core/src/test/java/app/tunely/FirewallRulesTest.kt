@@ -8,6 +8,9 @@ import app.tunely.data.NetPin
 import app.tunely.data.OwnRule
 import app.tunely.data.Profile
 import app.tunely.data.Rule
+import app.tunely.data.RuleSection
+import app.tunely.data.section
+import app.tunely.data.withOwnRuleMoved
 import app.tunely.data.SiteRules
 import app.tunely.data.Vault
 import app.tunely.data.firewallRules
@@ -129,5 +132,20 @@ class FirewallRulesTest {
         val gone = v.withoutRule(v.firewallRules().first { it.group != null })
         assertEquals(SiteRules.VPN, gone.wayOfApp("bank"))
         assertEquals(listOf(banks), gone.groups)
+    }
+
+    @Test fun rulesStandInPartsAndOwnListsMove() {
+        val a = OwnRule(id = "a", name = "A", sites = listOf("one.example"), target = AppRoutes.DIRECT)
+        val b = OwnRule(id = "b", name = "B", sites = listOf("one.example"), target = AppRoutes.BLOCK)
+        val v = Vault(ownRules = listOf(a, b), appRoutes = AppRoutes(mapOf("game" to AppRoutes.BLOCK, "bank" to AppRoutes.DIRECT)))
+        val parts = v.firewallRules().map { it.section }
+        // Each part is in one piece, and they come in their order.
+        assertEquals(parts.sortedBy { it.ordinal }, parts)
+        assertEquals(listOf(RuleSection.BLOCKED, RuleSection.DIRECT, RuleSection.LISTS, RuleSection.NEAR, RuleSection.SITES), parts.distinct())
+        assertEquals(listOf("b", "a"), v.withOwnRuleMoved("b", -1).ownRules.map { it.id })
+        assertEquals(listOf("b", "a"), v.withOwnRuleMoved("a", 1).ownRules.map { it.id })
+        // Nowhere to go.
+        assertEquals(v, v.withOwnRuleMoved("a", -1))
+        assertEquals("own:b", v.withOwnRuleMoved("b", -1).firewallRules().first { it.own != null }.key)
     }
 }
