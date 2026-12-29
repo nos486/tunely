@@ -319,7 +319,7 @@ object Store {
             exitIps = v.exitIps - id,
             vpnNets = v.vpnNets - id,
             paused = v.paused - id,
-            tunnels = v.tunnels.filter { it.server != id },
+            tunnels = v.tunnels.filter { it.server != id }.map { it.freeOf(id) },
             other = v.other?.without(id),
             netRules = v.netRules.filter { it.use != id },
         ))
@@ -352,9 +352,13 @@ object Store {
 
     /** Saves [t], new or changed. */
     @Synchronized
-    fun putTunnel(t: PortTunnel) {
-        val v = _vault.value
-        save(v.copy(tunnels = if (v.tunnels.any { it.id == t.id }) v.tunnels.map { if (it.id == t.id) t else it } else v.tunnels + t))
+    fun putTunnel(t: PortTunnel) = save(_vault.value.withTunnel(t))
+
+    /** Changes the tunnel [id] as it is now, if it is still there. */
+    @Synchronized
+    fun changeTunnel(id: String, change: (PortTunnel) -> PortTunnel) {
+        val t = _vault.value.tunnels.firstOrNull { it.id == id } ?: return
+        putTunnel(change(t))
     }
 
     @Synchronized

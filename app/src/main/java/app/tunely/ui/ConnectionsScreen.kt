@@ -391,7 +391,7 @@ private fun ConnectionRow(p: Profile, vault: Vault, st: TunnelStatus?, now: Long
                 }
             }
             when {
-                beside -> Tag(if (apps.isEmpty()) "For sites" else "For apps", Tone.Accent)
+                beside -> Tag(if (p.id in vault.tunnelConnections) "For a tunnel" else if (apps.isEmpty()) "For sites" else "For apps", Tone.Accent)
                 place >= 0 -> ModeChip(vault.chain[place].vpn)
                 else -> DsButton(onClick = onUse, small = true) { Text(if (vault.chain.isEmpty()) "Connect" else "Switch") }
             }

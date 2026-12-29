@@ -406,7 +406,8 @@ fun ConnectionAppsSection(id: String, onClick: () -> Unit) {
 fun appsFreedNote(id: String): String {
     val n = Store.vault.value.appRoutes.appsOf(id).size
     val rules = if (id in Store.vault.value.ruleConnections) " Its rules for sites are removed, and lists of your own that use it are switched off." else ""
-    return rules + when (n) {
+    val tunnels = if (Store.vault.value.tunnels.any { t -> t.exit == id || t.rules.any { it.target == id } }) " Tunnels that get their internet from it use the VPN instead." else ""
+    return rules + tunnels + when (n) {
         0 -> ""
         1 -> " The app that uses it does what all other apps do."
         else -> " The $n apps that use it do what all other apps do."

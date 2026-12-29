@@ -45,8 +45,11 @@ class Tunnels(private val host: MacHost, private val scope: CoroutineScope = Cor
         scope.launch(Dispatchers.IO) { SharedProxy.watch() }
         // Tunely's own connections must not come back into the VPN.
         scope.launch(Dispatchers.IO) { PortTunnels.watch(scope) { host.openWayOut() } }
-        // The way out ends with the last of them.
-        scope.launch(one) { Store.vault.map { it.wantedTunnels.isNotEmpty() }.distinctUntilChanged().drop(1).collect { sync() } }
+        // The way out ends with the last of them, and so do the connections that only they need.
+        scope.launch(one) { Store.vault.map { it.wantedTunnels.isNotEmpty() to it.tunnelConnections }.distinctUntilChanged().drop(1).collect { (_, needed) ->
+            gaveUp -= needed.toSet()
+            sync()
+        } }
         // Not on [one]: a look waits a while when nothing gets through.
         scope.launch(Dispatchers.IO) {
             while (true) {

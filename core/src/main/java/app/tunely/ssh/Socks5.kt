@@ -5,7 +5,7 @@ import app.tunely.data.LogBus
 import app.tunely.data.Net
 import app.tunely.data.Profile
 import app.tunely.data.Store
-import app.tunely.service.TunnelHub
+import app.tunely.service.TunnelWays
 import app.tunely.vpn.Socks5Client
 import com.jcraft.jsch.ChannelDirectTCPIP
 import com.jcraft.jsch.ChannelForwardedTCPIP
@@ -207,7 +207,7 @@ private class GatedOutputStream(private val out: OutputStream, private val gate:
 
 /**
  * Reverse SOCKS (like `ssh -R 1080`): the server listens, and every connection it accepts arrives here
- * as a forwarded-tcpip channel speaking SOCKS5. We connect to the requested target from the phone.
+ * as a forwarded-tcpip channel speaking SOCKS5. We connect to the requested target, by the way that [TunnelWays] says.
  * JSch creates this class by name, so it needs a no-argument constructor.
  */
 class ReverseSocksDaemon : ForwardedTCPIPDaemon {
@@ -215,7 +215,7 @@ class ReverseSocksDaemon : ForwardedTCPIPDaemon {
     private var input: InputStream? = null
     private var output: OutputStream? = null
     private var profileId: String? = null
-    private var viaVpn = false
+    private var tunnelId: String? = null
     private var counter: TrafficCounter? = null
 
     override fun setChannel(channel: ChannelForwardedTCPIP?, `in`: InputStream?, out: OutputStream?) {
@@ -226,15 +226,8 @@ class ReverseSocksDaemon : ForwardedTCPIPDaemon {
 
     override fun setArg(arg: Array<out Any>?) {
         profileId = arg?.firstOrNull() as? String
-        viaVpn = arg?.getOrNull(1) == true
+        tunnelId = arg?.getOrNull(1) as? String
         counter = arg?.getOrNull(2) as? TrafficCounter
-    }
-
-    /** Never around it. */
-    private fun throughVpn(req: Socks5.Request): Socket {
-        val port = TunnelHub.vpnPort()
-        if (port == 0) throw IOException("The VPN is off")
-        return Socks5Client.connect(port, req.host, req.port, 20_000).apply { soTimeout = 0 }
     }
 
     override fun run() {
@@ -244,10 +237,10 @@ class ReverseSocksDaemon : ForwardedTCPIPDaemon {
         try {
             val req = Socks5.handshake(ins, out) ?: return
             val s = try {
-                (if (viaVpn) throughVpn(req) else Net.connect(req.host, req.port, 10_000)).also { sock = it }
+                TunnelWays.connect(tunnelId, req.host, req.port).also { sock = it }
             } catch (e: IOException) {
                 Socks5.reply(out, 5)
-                LogBus.w(Store.profile(profileId), "Reverse SOCKS: ${req.host}:${req.port} unreachable")
+                LogBus.w(Store.profile(profileId), "Tunnel: ${req.host}:${req.port} not reached. ${e.message.orEmpty()}".trim())
                 return
             }
             Socks5.replySuccess(out)
@@ -263,6 +256,7 @@ class ReverseSocksDaemon : ForwardedTCPIPDaemon {
             for (i in 1..100) if (back.isAlive || channel?.isClosed != false) break else Thread.sleep(50)
         } catch (_: Exception) {
         } finally {
+            sock?.let(TunnelWays::closed)
             try { sock?.close() } catch (_: IOException) {}
             try { channel?.disconnect() } catch (_: Exception) {}
         }

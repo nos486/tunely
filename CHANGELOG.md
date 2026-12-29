@@ -6,6 +6,18 @@ Each change adds its lines under "## Next". To release, rename "## Next" to the 
 Without a section for its version, a release stops before it builds anything.
 -->
 
+## Next
+
+### New
+- **Give internet to a server**, on every system: programs on your SSH server go online through your device, or through a VPN that you choose. On the **Proxy** page, under **Tunnels**, press **Add** and answer three questions: which server, which port opens on it, and which internet it gets.
+  - The internet can be **Direct**, one of your connections, or whatever VPN is on. A connection that you choose need not be your main VPN: it connects by itself, also while the VPN and the firewall are off.
+  - The page shows the address to enter on the server, and lets you change where its internet comes from without a new login.
+  - If the VPN that you chose is not connected, nothing gets through. It never goes direct instead.
+- **Tunnels have rules in the firewall**, like a device: such as YouTube from your server through one VPN, and everything else direct. Add one under Firewall, Rules, with **A tunnel** as the sender. Only a tunnel's own rules count for it.
+
+### Better
+- **Adding a tunnel or a port is easier.** It starts with what you want to do: give internet to a server, reach your device from outside, or open something behind a server.
+
 ## 0.45.0
 
 ### New

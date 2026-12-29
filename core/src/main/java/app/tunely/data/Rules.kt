@@ -10,6 +10,10 @@ data class Rule(
     val key: String,
     /** The apps it is about. Empty for everyone, or for the apps of [group]. */
     val apps: List<String> = emptyList(),
+    /** The tunnel it is about: a server that gets its internet from here ([PortTunnel.givesInternet]). */
+    val tunnel: PortTunnel? = null,
+    /** Of [tunnel], the one of its rules that this is. Null for its [PortTunnel.exit]. */
+    val exception: TunnelRule? = null,
     /** The group of apps it is about, whoever is in it. */
     val group: AppGroup? = null,
     /** Where to. All of them null: anywhere. Of [filter] only the place counts here: where it sends things is [way]. */
@@ -29,12 +33,13 @@ data class Rule(
     val vpnOnly: Boolean = false,
     val on: Boolean = true,
 ) {
-    val everyone: Boolean get() = apps.isEmpty() && group == null
+    val everyone: Boolean get() = apps.isEmpty() && group == null && tunnel == null
     val anywhere: Boolean get() = filter == null && own == null && site == null && near == null
 
     /** What kind of thing it was made from, which says how it is changed. */
     val kind: Made
         get() = when {
+            tunnel != null -> Made.TUNNEL
             filter != null -> Made.FILTER
             own != null -> Made.LIST
             site != null -> Made.SITES
@@ -43,7 +48,7 @@ data class Rule(
             else -> Made.APPS
         }
 
-    enum class Made { FILTER, APPS, GROUP, LIST, SITES, NEAR }
+    enum class Made { TUNNEL, FILTER, APPS, GROUP, LIST, SITES, NEAR }
 
     /** The two rules about private addresses, which are always there and can only be switched off. */
     enum class Near(val title: String, val about: String) {
@@ -59,12 +64,14 @@ data class Rule(
  *
  *  1. apps that are blocked, which are so for everything. In each of the steps for apps, an app's own rule
  *     comes before the rule of its group
- *  2. filters, an app's own before those for everyone, and of two the narrower one
- *  3. apps that go direct, which do so for everything else
- *  4. the user's own lists of sites and addresses
- *  5. the private networks behind a VPN, then all other private addresses
- *  6. apps with another way: a connection, the VPN, or only a limit to one network
- *  7. services, then all of .ir, then countries
+ *  2. tunnels, each with its exceptions before where the rest of it goes. No other rule is about them, so
+ *     they only stand here to be found
+ *  3. filters, an app's own before those for everyone, and of two the narrower one
+ *  4. apps that go direct, which do so for everything else
+ *  5. the user's own lists of sites and addresses
+ *  6. the private networks behind a VPN, then all other private addresses
+ *  7. apps with another way: a connection, the VPN, or only a limit to one network
+ *  8. services, then all of .ir, then countries
  *
  * Apps that have the same way and the same limits are one rule. What is switched off stays in its place.
  */
@@ -94,7 +101,7 @@ fun Vault.firewallRules(): List<Rule> {
     val every = routes.filters[AppRoutes.EVERY].orEmpty().map { f -> Rule(key = "filter:*:${f.label}", filter = f, way = f.target, on = f.on) }
 
     val lists = ownRules.map { Rule(key = "own:${it.id}", own = it, way = it.target, on = it.on) }
-    val sites = rules.entries.sortedBy { (key, _) -> if (key == SiteRules.IR_SITES) 1 else if (SiteRules.isCountry(key)) 2 else 0 }
+    val sites = rules.entries.sortedBy { (key, _) -> siteRank(key) }
         .map { (key, target) -> Rule(key = "site:$key", site = key, way = target) }
 
     val near = listOf(
@@ -102,9 +109,20 @@ fun Vault.firewallRules(): List<Rule> {
         Rule(key = "near:local", near = Rule.Near.LOCAL, way = AppRoutes.DIRECT, on = bypassLan),
     )
 
-    return apps.filter { stage(it) == 0 } + own.sortedWith(NARROWER) + every.sortedWith(NARROWER) +
+    return apps.filter { stage(it) == 0 } + tunnelRules() + own.sortedWith(NARROWER) + every.sortedWith(NARROWER) +
         apps.filter { stage(it) == 1 } + lists + near + apps.filter { stage(it) == 2 } + sites
 }
+
+private fun Vault.tunnelRules(): List<Rule> = tunnels.filter { it.givesInternet }.flatMap { t ->
+    val some = t.rules.map { r ->
+        Rule(key = "tunnel:${t.id}:${r.key}", tunnel = t, exception = r, filter = r.filter.takeIf { r.site.isEmpty() }, site = r.site.ifEmpty { null }, way = r.target, on = r.on)
+    }
+    some.filter { it.site == null }.sortedWith(NARROWER) + some.filter { it.site != null }.sortedBy { siteRank(it.site!!) } +
+        Rule(key = "tunnel:${t.id}", tunnel = t, way = t.exit, on = t.on)
+}
+
+/** Services, then all of .ir, then countries. */
+private fun siteRank(key: String) = if (key == SiteRules.IR_SITES) 1 else if (SiteRules.isCountry(key)) 2 else 0
 
 /** As [Filters] choose between two that match: a name before an address before everywhere, the longer name, the smaller range, the fewer ports. */
 private val NARROWER = compareBy<Rule>({ narrowness(it.filter).place }, { narrowness(it.filter).name }, { narrowness(it.filter).range }, { narrowness(it.filter).ports }, { narrowness(it.filter).protocol })
@@ -161,6 +179,8 @@ fun Vault.withAppRule(apps: Collection<String>, way: String?, net: NetPin = NetP
 
 /** Without [rule]: its apps do what their group does or all others do, its filter or list is deleted, its sites go like all other sites. */
 fun Vault.withoutRule(rule: Rule): Vault = when (rule.kind) {
+    // Where a tunnel's traffic goes is not to be deleted, only to be changed.
+    Rule.Made.TUNNEL -> rule.exception?.let { r -> tunnelNow(rule)?.let { withTunnel(it.withoutRule(r)) } } ?: this
     Rule.Made.FILTER -> copy(appRoutes = (rule.apps.ifEmpty { listOf(AppRoutes.EVERY) }).fold(appRoutes) { r, app -> r.withoutFilter(app, rule.filter!!) })
     Rule.Made.LIST -> copy(ownRules = ownRules.filterNot { it.id == rule.own!!.id })
     Rule.Made.SITES -> withRule(rule.site!!, null)
@@ -169,8 +189,12 @@ fun Vault.withoutRule(rule: Rule): Vault = when (rule.kind) {
     Rule.Made.GROUP -> withRoutesChanged(routeProfile) { it.withGroup(rule.group!!.id, null) }
 }
 
+/** The tunnel of [rule] as it is now. */
+private fun Vault.tunnelNow(rule: Rule): PortTunnel? = tunnels.firstOrNull { it.id == rule.tunnel?.id }
+
 /** With [rule] switched on or off. Services, countries and rules for apps have no switch: they are deleted to end them. */
 fun Vault.withRuleOn(rule: Rule, on: Boolean): Vault = when (rule.kind) {
+    Rule.Made.TUNNEL -> rule.exception?.let { r -> tunnelNow(rule)?.let { withTunnel(it.withRule(r.copy(filter = r.filter.copy(on = on)))) } } ?: this
     Rule.Made.FILTER -> copy(appRoutes = (rule.apps.ifEmpty { listOf(AppRoutes.EVERY) }).fold(appRoutes) { r, app -> r.withFilter(app, rule.filter!!.copy(on = on)) })
     Rule.Made.LIST -> withOwnRule(rule.own!!.copy(on = on))
     Rule.Made.NEAR -> if (rule.near == Rule.Near.LOCAL) copy(bypassLan = on) else copy(vpnNetsOn = on)
@@ -178,4 +202,4 @@ fun Vault.withRuleOn(rule: Rule, on: Boolean): Vault = when (rule.kind) {
 }
 
 /** Whether [rule] can be switched off and on again without losing it. */
-val Rule.hasSwitch: Boolean get() = kind == Rule.Made.FILTER || kind == Rule.Made.LIST || kind == Rule.Made.NEAR
+val Rule.hasSwitch: Boolean get() = kind == Rule.Made.FILTER || kind == Rule.Made.LIST || kind == Rule.Made.NEAR || exception != null

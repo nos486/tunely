@@ -225,7 +225,8 @@ class Actions(val tunnels: Tunnels, first: Over? = null, page: Page = Page.HOME,
         "Delete ${p.displayName}?",
         "It stops, and its settings, password and keys are removed from this ${Os.DEVICE}." +
             (if (p.id in Store.vault.value.ruleConnections) " Rules for sites that use it are removed, and lists of your own that use it are switched off." else "") +
-            if (Store.vault.value.tunnels.any { it.server == p.id }) " The ports and reverse tunnels of this server are removed too." else "",
+            (if (Store.vault.value.tunnels.any { it.server == p.id }) " The ports and tunnels of this server are removed too." else "") +
+            if (Store.vault.value.tunnels.any { t -> t.exit == p.id || t.rules.any { it.target == p.id } }) " Tunnels that get their internet from it use the VPN instead." else "",
         "Delete",
     ) {
         tunnels.stop(p.id)
