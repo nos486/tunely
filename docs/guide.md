@@ -132,6 +132,7 @@ A connection can go through others. For example: SSH, then V2Ray A through the S
 | **Another VPN** | On | Says on **Home** when another app's VPN has the traffic, with a button that turns it off and connects Tunely. Android doesn't tell whose VPN it is, so the name is a guess and is shown as one. If the other one is set to always-on, that has to be changed in Android's settings first |
 | **Everything without a rule** | Uses the VPN | Or goes direct, so that only what you list uses the VPN |
 | **Local network direct** | On | Devices at home are reached directly, never through the chain |
+| **Networks behind your VPNs** | On | Private addresses that belong to a connected VPN go through it |
 | **DNS server** | Far end of the chain | Or your own servers, over plain DNS, DoH or DoT. All of it is on the **DNS** page |
 | **Ad blocker** | Off | Blocks ads and trackers in all apps, with a VPN and without one, and counts them. |
 | **IPv6** | Off | Servers are reached over IPv4, and apps are told at once to use IPv4 |
@@ -239,8 +240,15 @@ Iranian apps are known by their package name: it starts with `ir.`, is an Irania
 
 Iran's domains come from [bootmortis/iran-hosted-domains](https://github.com/bootmortis/iran-hosted-domains), other domains from [v2fly/domain-list-community](https://github.com/v2fly/domain-list-community), and addresses from [Loyalsoldier/geoip](https://github.com/Loyalsoldier/geoip).
 
+### Private addresses
+Two rules under **Firewall → Rules** are about 10.x, 172.16–31.x and 192.168.x. Each has a switch, and your own lists win over both.
+
+- **Networks behind your VPNs** sends the private network of a connected VPN through that VPN. If its gateway is 192.168.1.1, then 192.168.1.13 opens through it, even if your Wi-Fi uses the same addresses. To reach your own router or printer on such a Wi-Fi, turn it off, or add a list with that one address that goes direct.
+- The networks are those that the server tells of, its DNS servers, and the 256 addresses around your address in the VPN and around its gateway. V2Ray, SSH and Keyhan don't tell theirs. For V2Ray and SSH, add a list with the range and choose the connection.
+- **Local network** sends all other private addresses direct. Turned off, they go the way of everything else. A computer still reaches the network that it is on directly.
+
 ### Local network direct, casting and Android Auto
-- 10.x, 172.16–31.x, 192.168.x, link-local and multicast addresses are left out of the VPN's routes.
+- 10.x, 172.16–31.x, 192.168.x, link-local and multicast addresses are left out of the VPN's routes, except the networks behind a VPN. The switch in **Settings** is the same as that of the **Local network** rule.
 - Wireless display, casting and file sharing over Wi-Fi (Samsung, Xiaomi, Oppo, Vivo, Huawei and others) stay outside the VPN too, unless you choose another way for one of them. Tapping such an app says so.
 - Google Cast and Quick Share run inside Google Play services, which stays in the VPN but may use the Wi-Fi network when it asks for it. Android allows that for all apps or none, so while this is on, any app that asks for a specific network can go around the VPN. Turn it off to forbid that.
 - **Android Auto works with the VPN on.** Android Auto itself always stays out of the VPN, because it can't reach the car from inside one. Maps, music and other apps on the car's screen still use the VPN. If Android's own "Block connections without VPN" is on for Tunely, turn it off: it cuts off every app outside the VPN.

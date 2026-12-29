@@ -26,6 +26,7 @@ data class ModeSettings(
     val ads: AdSettings = AdSettings(on = true),
     val ipv6: Boolean = false,
     val bypassLan: Boolean = true,
+    val vpnNetsOn: Boolean = true,
     val watched: Set<String> = emptySet(),
     val watchAll: Boolean = false,
     val watchDirect: Boolean = false,
@@ -77,13 +78,13 @@ fun Vault.withIranianApps(apps: Set<String>): Vault =
 
 private val Vault.settings: ModeSettings
     get() = ModeSettings(
-        appRoutes, siteRules, ownRules, restDirect, savedRoutes, routeProfile, dns, ads, ipv6, bypassLan, watched, watchAll, watchDirect,
+        appRoutes, siteRules, ownRules, restDirect, savedRoutes, routeProfile, dns, ads, ipv6, bypassLan, vpnNetsOn, watched, watchAll, watchDirect,
         onNewApp, power, lastChain, proxies.ifEmpty { lastProxies },
     )
 
 private fun Vault.with(s: ModeSettings): Vault = copy(
     appRoutes = s.appRoutes, siteRules = s.siteRules, ownRules = s.ownRules, restDirect = s.restDirect, savedRoutes = s.savedRoutes, routeProfile = s.routeProfile,
-    dns = s.dns, ads = s.ads, ipv6 = s.ipv6, bypassLan = s.bypassLan, watched = s.watched, watchAll = s.watchAll, watchDirect = s.watchDirect,
+    dns = s.dns, ads = s.ads, ipv6 = s.ipv6, bypassLan = s.bypassLan, vpnNetsOn = s.vpnNetsOn, watched = s.watched, watchAll = s.watchAll, watchDirect = s.watchDirect,
     onNewApp = s.onNewApp, power = s.power, lastChain = s.lastChain, lastProxies = s.lastProxies,
 )
 

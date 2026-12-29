@@ -10,6 +10,7 @@ import app.tunely.data.Net
 import app.tunely.data.NetPin
 import app.tunely.data.SiteRules
 import app.tunely.data.Store
+import app.tunely.data.VpnNets
 import app.tunely.geo.AdBlock
 import app.tunely.geo.GeoRules
 import app.tunely.geo.OwnRules
@@ -191,10 +192,19 @@ class DnsFront(
         return port
     }
 
-    /** Private addresses go to the local network; they only come here while Keyhan uses the VPN. */
+    /** Private addresses go to the local network; they only come here while the VPN takes some of them. */
     private fun isLocal(host: String): Boolean =
         Store.vault.value.bypassLan && Socks5Client.isIpLiteral(host) && !Net.isIpv6Literal(host) &&
             VpnConfig.isPrivate(InetAddress.getByName(host).address)
+
+    /**
+     * Where the private address [host] goes: to the VPN whose network it is in, else to the local network. Null if it
+     * is none, or the user wants neither. [up], [app] and [net] are those of [wayOf].
+     */
+    private fun near(host: String, up: Int, app: String?, net: NetPin): String? {
+        if (up == 0 || !Socks5Client.isIpLiteral(host) || Net.isIpv6Literal(host)) return null
+        return VpnNets.ofAddress(host, app, net) ?: if (isLocal(host)) AppRoutes.DIRECT else null
+    }
 
     /** Where something goes: a rule's target, or null for the usual way. [address]: what its name was found to be, if that decided. */
     private class Way(val target: String?, val address: String? = null)
@@ -220,7 +230,7 @@ class DnsFront(
             }
         }
         if (keyhan == null) {
-            if (up != 0 && isLocal(host)) return Way(AppRoutes.DIRECT)
+            near(host, up, app, net)?.let { return Way(it) }
             GeoRules.targetOf(host, learned = !named)?.let { return Way(allowed(it, only)) }
         }
         // An app with a connection of its own was given that for everything.
@@ -604,7 +614,7 @@ class DnsFront(
         }
         val address = InetAddress.getByName(req.host).address
         val own = OwnRules.now
-        val ruled = if (rules) name?.let { own.ofName(it) ?: own.ofAddress(address) ?: GeoRules.targetOf(it) } else null
+        val ruled = if (rules) name?.let { own.ofName(it) ?: own.ofAddress(address) ?: if (near(req.host, up, app, net) == null) GeoRules.targetOf(it) else null } else null
         val filtered = wayOf(filter, app, only)
         val target = if (filtered != null) filtered.target else if (!rules) usual else if (ruled != null) (if (app != GUARDED) allowed(ruled, only) else if (ruled == AppRoutes.BLOCK) ruled else AppRoutes.DIRECT) else wayOf(req.host, up, null, app, net, only, named = name != null).target
         // For what follows over UDP, which doesn't show the name.

@@ -19,6 +19,7 @@ import app.tunely.data.NetPin
 import app.tunely.data.Rule
 import app.tunely.data.firewallRules
 import app.tunely.data.hasSwitch
+import app.tunely.data.nearSummary
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -133,6 +134,7 @@ fun RulesList(padding: PaddingValues, onAdd: () -> Unit, onOpen: (String) -> Uni
             Rule.Made.SITES -> onOpen(rule.site!!)
             Rule.Made.GROUP -> onGroup(rule.group!!.id)
             Rule.Made.APPS -> onApps(pickerOf(rule))
+            Rule.Made.NEAR -> Store.setRuleOn(rule, !rule.on)
         }
     }
 
@@ -174,10 +176,11 @@ private fun RuleRow(place: Int, rule: Rule, vault: Vault, st: GeoStatus?, onClic
         else -> rule.apps.take(2).map { appName(it) }.joinToString(", ") + if (rule.apps.size > 2) " and ${rule.apps.size - 2} more" else ""
     }
     val icons = rule.group?.apps?.toList() ?: rule.apps
-    val where = rule.filter?.label ?: rule.own?.displayName ?: rule.site?.let(::ruleTitle)
+    val where = rule.filter?.label ?: rule.own?.displayName ?: rule.site?.let(::ruleTitle) ?: rule.near?.title
     val more = when {
         rule.own != null -> ownSummary(rule.own!!)
         rule.site != null && rule.site != SiteRules.IR_SITES -> listSummary(st)
+        rule.near != null -> vault.nearSummary(rule.near!!)
         rule.group != null -> if (icons.size == 1) "1 app" else "${icons.size} apps"
         else -> null
     }

@@ -186,7 +186,7 @@ class TunnelService : Service() {
             // Apps or sites were given to other connections: start or stop those, then rebuild the VPN, which
             // also ends the open connections so none stays on the old route.
             // What filters say is looked up for each connection, so little of it needs a new start.
-            Store.vault.map { listOf(it.appRoutes.ways, it.appRoutes.filterNeeds, it.routing, it.watched, it.watchAll, it.watchDirect) }.distinctUntilChanged().drop(1).collect {
+            Store.vault.map { listOf(it.appRoutes.ways, it.appRoutes.filterNeeds, it.routing, it.watched, it.watchAll, it.watchDirect, it.bypassLan, it.vpnNetsNow) }.distinctUntilChanged().drop(1).collect {
                 main.post {
                     if (!running) return@post
                     gaveUp.clear()

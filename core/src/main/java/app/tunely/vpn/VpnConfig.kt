@@ -81,6 +81,15 @@ object VpnConfig {
         return out
     }
 
+    /** The network [net] in parts whose prefix is [more] bits longer, up to single addresses. With [more] below 0, the wider network around it. */
+    fun split(net: String, more: Int): List<String> {
+        val bits = net.substringAfter('/').toInt()
+        val to = (bits + more).coerceIn(0, 32)
+        val size = 1L shl (32 - minOf(bits, to))
+        val first = ipv4(net.substringBefore('/')) and (size - 1).inv()
+        return List(1 shl maxOf(to - bits, 0)) { text(first + it * (1L shl (32 - to))) + "/$to" }
+    }
+
     private fun ipv4(s: String): Long = s.split('.').fold(0L) { acc, x -> (acc shl 8) or x.toLong() }
 
     private fun text(v: Long): String = listOf(24, 16, 8, 0).joinToString(".") { ((v ushr it) and 0xFF).toString() }

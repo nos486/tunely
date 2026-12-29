@@ -281,7 +281,7 @@ object Store {
         val fixed = p.copy(active = p.id in v.running)
         val moved = i >= 0 && list[i].exitKey != fixed.exitKey
         if (i >= 0) list[i] = fixed else list.add(fixed)
-        save(v.copy(profiles = list, exitIps = if (moved) v.exitIps - p.id else v.exitIps))
+        save(v.copy(profiles = list, exitIps = if (moved) v.exitIps - p.id else v.exitIps, vpnNets = if (moved) v.vpnNets - p.id else v.vpnNets))
     }
 
     /** Saves where [checked] comes out, unless it was deleted or pointed at another server meanwhile. */
@@ -290,6 +290,14 @@ object Store {
         if (profile(checked.id)?.exitKey != checked.exitKey) return
         val v = _vault.value
         save(v.copy(exitIps = v.exitIps + (checked.id to ip)))
+    }
+
+    /** Saves the private networks behind [of], as its server just told. */
+    @Synchronized
+    fun putVpnNets(of: Profile, nets: List<String>) {
+        val v = _vault.value
+        if (profile(of.id)?.exitKey != of.exitKey || v.vpnNets[of.id].orEmpty() == nets) return
+        save(v.copy(vpnNets = if (nets.isEmpty()) v.vpnNets - of.id else v.vpnNets + (of.id to nets)))
     }
 
     @Synchronized
@@ -309,6 +317,7 @@ object Store {
             ownRules = v.ownRules.freeOf(id),
             savedRoutes = v.savedRoutes.map { it.without(id) },
             exitIps = v.exitIps - id,
+            vpnNets = v.vpnNets - id,
             paused = v.paused - id,
             tunnels = v.tunnels.filter { it.server != id },
             other = v.other?.without(id),

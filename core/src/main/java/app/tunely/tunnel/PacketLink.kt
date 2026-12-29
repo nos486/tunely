@@ -2,6 +2,8 @@ package app.tunely.tunnel
 
 import app.tunely.data.LogBus
 import app.tunely.data.Profile
+import app.tunely.data.Store
+import app.tunely.data.VpnNets
 import app.tunely.service.ForwardStatus
 import app.tunely.service.Link
 import app.tunely.vpn.VpnUpstream
@@ -11,7 +13,13 @@ import java.io.IOException
 open class VpnConfigException(message: String) : Exception(message)
 
 /** What the server gave this phone for use inside the tunnel. */
-data class TunnelAddress(val ip: String, val dns: List<String>, val mtu: Int)
+data class TunnelAddress(
+    val ip: String,
+    val dns: List<String>,
+    val mtu: Int,
+    /** The networks behind the server that it told of, as 10.0.0.0/8. */
+    val nets: List<String> = emptyList(),
+)
 
 /** The tunnel's side of the proxy: whole IP packets. */
 interface PacketPipe {
@@ -79,6 +87,7 @@ class PacketLink(
             client.start(FdPipe(p[0].toInt()))
             up = true
         }
+        Store.putVpnNets(profile, VpnNets.of(address.ip, address.dns, address.nets))
         LogBus.i(profile, "Address ${address.ip}, DNS ${address.dns.joinToString(", ").ifEmpty { "not given, using ${FALLBACK_DNS.joinToString(", ")}" }}")
     }
 

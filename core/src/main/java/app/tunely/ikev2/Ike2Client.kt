@@ -404,7 +404,7 @@ class Ike2Client(
             use(answer.need(SA), spi, ourNonce + theirNonce, ByteArray(0), true)
             log("IKEv2: signed in, tunnel with ${toServer!!.suite}")
             tellNetworks(only, log)
-            done(TunnelAddress(ip ?: throw IOException("The server gave this phone no address"), dns.distinct(), MTU))
+            done(TunnelAddress(ip ?: throw IOException("The server gave this phone no address"), dns.distinct(), MTU, only))
         }
 
         fun handle(answer: List<Payload>) {

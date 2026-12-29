@@ -13,6 +13,9 @@ Without a section for its version, a release stops before it builds anything.
   - **SSL VPN:** with a username and password, a realm if there is one, and a one-time code or an approval in FortiToken.
   - **IPsec with IKEv2 or IKEv1:** with the pre-shared key, a username and password, and a local ID if there is one.
   - Not supported yet: signing in on a web page (SAML), and certificates of your own.
+- **Private addresses have rules in the firewall**, on every system, under Firewall, Rules. Both are on from the start and have a switch:
+  - **Local network:** 10.x, 172.16–31.x and 192.168.x go direct, as before. Turn it off to send them the way of everything else, such as through the VPN.
+  - **Networks behind your VPNs:** if a VPN's gateway is 192.168.1.1, then 192.168.1.13 opens through that VPN, even if your Wi-Fi has the same addresses. Tunely learns the networks from the VPN when it connects. V2Ray and SSH don't tell theirs: for those, add a list with the range.
 
 ### Better
 - **IKEv2: servers that ask for a one-time code** can be used. Tunely asks you for it while connecting.

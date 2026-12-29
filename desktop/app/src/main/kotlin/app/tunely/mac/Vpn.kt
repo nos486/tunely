@@ -117,14 +117,15 @@ class Vpn(
      * names; otherwise the proxy gets the questions for DNS. [beside] is only for Keyhan, which is not here.
      * What the programs in [apps] send comes to the proxy with a login, whose name is their key there. With
      * [card], all others go straight out over that network card, and only their questions for DNS come here.
+     * [nets] come into the tunnel whatever [range] says, also when the computer is on a network with the same addresses.
      */
     @Synchronized
-    fun up(names: Boolean, range: Range, @Suppress("unused") beside: List<String> = emptyList(), apps: Map<Int, List<String>> = emptyMap(), card: String? = null) {
+    fun up(names: Boolean, range: Range, @Suppress("unused") beside: List<String> = emptyList(), apps: Map<Int, List<String>> = emptyMap(), card: String? = null, nets: List<String> = emptyList()) {
         if (line?.answer == null) {
             install()
             sayGates()
         }
-        val a = tell("up", listOf(if (names) "names" else "servers", range.name) + words(apps) + listOfNotNull(card?.let { "card=" + encode(it) }))
+        val a = tell("up", listOf(if (names) "names" else "servers", range.name) + words(apps) + listOfNotNull(card?.let { "card=" + encode(it) } + nets.map { "net=$it" }))
         if (a.getOrNull(1) != "up") throw IOException("The VPN did not start: ${a.getOrElse(2) { "no reason given" }}")
         current = this
     }
@@ -276,14 +277,14 @@ class Vpn(
             programs.filter { p -> p.none { it == '"' || it == '\\' || it.isISOControl() } }.map { "app=$n:" + encode(it) }
         }
 
-        /** The routes of [range]. */
-        fun routes(range: Range, ipv6: Boolean = true): List<String> = when (range) {
+        /** The routes of [range], and of [nets]: these in halves, which win over the route of a network that the computer is on. */
+        fun routes(range: Range, ipv6: Boolean = true, nets: List<String> = emptyList()): List<String> = (when (range) {
             Range.INTERNET -> VpnConfig.routesExcluding(VpnConfig.LOCAL_V4 + ZERO_V4) + VpnConfig.routesExcludingV6(VpnConfig.LOCAL_V6 + ZERO_V6)
             Range.COMPANY -> VpnConfig.routesExcluding(VpnConfig.LOCAL_V4 - VpnConfig.PRIVATE_V4.toSet() + ZERO_V4) + VpnConfig.routesExcludingV6(VpnConfig.LOCAL_V6 + ZERO_V6)
             // In halves: a second default route would compete with the network's own.
             Range.ALL -> listOf("0.0.0.0" to 1, "128.0.0.0" to 1, "::" to 1, "8000::" to 1)
             Range.NOTHING -> emptyList()
-        }.filter { ipv6 || ':' !in it.first }.map { (a, p) -> "$a/$p" }
+        }.filter { ipv6 || ':' !in it.first }.map { (a, p) -> "$a/$p" } + nets.flatMap { VpnConfig.split(it, 1) }).distinct()
 
         /** Nothing is there, and this one has the loopback addresses' neighbours. */
         private const val ZERO_V4 = "0.0.0.0/8"

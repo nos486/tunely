@@ -178,6 +178,10 @@ class SystemTest {
             }
             for (ip in listOf("10.1.2.3", "192.168.1.1", "172.16.0.9")) assertEquals(listOf(false, true, true), listOf(internet, company, all).map { it.lead(ip) })
             assertEquals(listOf(false, false, true), listOf(internet, company, all).map { it.lead("224.0.0.251") })
+            // What is behind a VPN wins over the network that the Mac is on, and no route is one of the other turn's.
+            for (bits in listOf(8, 16, 23, 24, 31, 32)) Vpn.netRoutes(listOf("192.168.1.12/$bits"), turn).map { it.substringAfter('/').toInt() }.forEach {
+                assertTrue("$bits $turn $it", it % 2 == turn && (it > bits || bits > 30))
+            }
             val nothing = routes(Vpn.Range.NOTHING, turn)
             assertTrue(nothing.lead("198.18.0.2") && !nothing.lead("1.1.1.1") && !nothing.lead("198.18.1.1"))
         }

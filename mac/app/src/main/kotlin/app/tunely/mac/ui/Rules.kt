@@ -9,6 +9,7 @@ import app.tunely.data.Filter
 import app.tunely.data.Rule
 import app.tunely.data.firewallRules
 import app.tunely.data.hasSwitch
+import app.tunely.data.nearSummary
 import app.tunely.data.rest
 import app.tunely.data.withGroup
 import app.tunely.data.withRest
@@ -186,7 +187,7 @@ internal fun RulesPart(actions: Actions) {
                 rules.forEachIndexed { i, rule ->
                     Line()
                     val st = rule.site?.let { status[it] }
-                    val where = rule.filter?.label ?: rule.own?.displayName ?: rule.site?.let(::title)
+                    val where = rule.filter?.label ?: rule.own?.displayName ?: rule.site?.let(::title) ?: rule.near?.title
                     val dim = if (rule.on) 1f else 0.5f
                     RuleLine(
                         Modifier.padding(horizontal = 16.dp, vertical = 9.dp), "${i + 1}",
@@ -208,6 +209,7 @@ internal fun RulesPart(actions: Actions) {
                             Column(Modifier.alpha(dim)) {
                                 if (where == null) Note("Anywhere") else Text(where, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 rule.own?.let { Note(ownSummary(it), lines = 1) }
+                                rule.near?.let { Note(vault.nearSummary(it), lines = 2) }
                                 if (rule.site != null && rule.site != SiteRules.IR_SITES) Note(summary(st), if (st?.error != null && !st.updating) Status.Bad else muted, lines = 1)
                             }
                         },
@@ -230,6 +232,7 @@ internal fun RulesPart(actions: Actions) {
                                 Rule.Made.GROUP -> IconAction(TnIcons.Edit, "Edit ${rule.group!!.name}") { actions.group = rule.group }
                                 Rule.Made.APPS -> IconAction(TnIcons.Edit, "Choose the apps") { actions.picking = pickerOf(rule) }
                                 Rule.Made.SITES -> IconAction(TnIcons.Trash, "Remove") { actions.save { Store.setRule(rule.site!!, null) } }
+                                Rule.Made.NEAR -> {}
                             }
                             if (rule.hasSwitch) Switch(rule.on) { on -> actions.save { Store.setRuleOn(rule, on) } }
                         }

@@ -8,10 +8,12 @@ import app.tunely.data.KeyhanLogin
 import app.tunely.data.Kind
 import app.tunely.data.OwnRule
 import app.tunely.data.Profile
+import app.tunely.data.ProxyEntry
 import app.tunely.data.SiteRules
 import app.tunely.data.SiteText
 import app.tunely.data.Store
 import app.tunely.data.Vault
+import app.tunely.data.VpnNets
 import app.tunely.geo.GeoRules
 import app.tunely.geo.OwnRules
 import app.tunely.service.Phase
@@ -19,6 +21,7 @@ import app.tunely.service.TunnelHub
 import app.tunely.service.TunnelStatus
 import app.tunely.ssh.Socks5
 import app.tunely.vpn.DnsFront
+import app.tunely.vpn.VpnConfig
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -146,6 +149,56 @@ class OwnRulesTest {
         } finally {
             front.close()
         }
+    }
+
+    /** A VPN with the gateway 192.168.1.1: 192.168.1.13 is behind it, and not on the local network. */
+    @Test
+    fun theNetworkBehindAVpnGoesThroughIt() {
+        val here = server("here", socks = false)
+        val main = server("main")
+        val office = server("office")
+        TunnelHub.update("v") { TunnelStatus(phase = Phase.CONNECTED, proxyPort = main.localPort) }
+        TunnelHub.update("a") { TunnelStatus(phase = Phase.CONNECTED, proxyPort = office.localPort) }
+        val vault = Vault(
+            profiles = listOf(Profile(id = "v"), Profile(id = "a")), chain = listOf(ChainEntry("v", true)), proxies = listOf(ProxyEntry("a")),
+            siteRules = emptyMap(), power = true, restDirect = true,
+            vpnNets = mapOf("v" to listOf("192.168.1.0/24", "10.0.0.0/8"), "a" to listOf("10.9.0.0/16")),
+        )
+        setVault(vault)
+        var app: String? = null
+        val front = DnsFront(main.localPort, named = { DnsFront.Route(DnsFront.BY_TARGET, app = app) }).start()
+        try {
+            assertEquals("main", ask(front, "192.168.1.13"))
+            assertEquals("main", ask(front, "10.1.1.1"))
+            // The narrower network wins, but an app's own connection does before that.
+            assertEquals("office", ask(front, "10.9.1.1"))
+            app = "v"
+            assertEquals("main", ask(front, "10.9.1.1"))
+            app = null
+            // The user's own lists come first.
+            setVault(vault.copy(ownRules = listOf(OwnRule(sites = listOf("192.168.1.13"), target = "a"))))
+            assertEquals("office", ask(front, "192.168.1.13"))
+            assertEquals("main", ask(front, "192.168.1.14"))
+            assertEquals("here", ask(front, "127.0.0.1", here.localPort))
+        } finally {
+            front.close()
+        }
+        assertEquals(listOf("v", "a"), vault.vpnNetsNow.map { it.first })
+        assertEquals(emptyList<Any>(), vault.copy(vpnNetsOn = false).vpnNetsNow)
+        assertEquals(emptyList<Any>(), vault.copy(power = false).vpnNetsNow)
+        assertEquals(listOf("v"), vault.copy(proxies = emptyList()).vpnNetsNow.map { it.first })
+    }
+
+    @Test
+    fun whatIsKnownOfTheNetworksBehindAVpn() {
+        assertEquals(listOf("192.168.1.0/24"), VpnNets.of("192.168.1.50", listOf("192.168.1.1", "8.8.8.8"), listOf("192.168.1.1/24", "0.0.0.0/0")))
+        assertEquals(listOf("10.0.0.0/8", "172.16.5.4/32"), VpnNets.of("10.8.0.6", listOf("172.16.5.4"), listOf("10.0.0.0/8", "10.20.0.0/16", "5.0.0.0/8")))
+        assertEquals(emptyList<String>(), VpnNets.of("100.64.0.2", listOf("1.1.1.1"), listOf("bad", "0.0.0.0/1")))
+        assertEquals("10.0.0.0/8", VpnNets.network("10.0.0.0", "255.0.0.0"))
+        assertEquals("10.0.0.0/8", VpnNets.network("10.0.0.0", "8"))
+        assertEquals(listOf("192.168.1.0/25", "192.168.1.128/25"), VpnConfig.split("192.168.1.0/24", 1))
+        assertEquals(listOf("10.0.0.7/32"), VpnConfig.split("10.0.0.7/32", 1))
+        assertEquals(listOf("10.0.0.6/31"), VpnConfig.split("10.0.0.7/32", -1))
     }
 
     /** On a Mac, the VPN engine tells whose traffic it is by a login. */

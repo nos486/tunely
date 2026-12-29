@@ -1,5 +1,6 @@
 package app.tunely.mac
 
+import app.tunely.data.SiteText
 import app.tunely.vpn.VpnConfig
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.addJsonObject
@@ -44,7 +45,7 @@ import kotlin.concurrent.thread
  * It answers with "status <number> <up|down|failed> [why]", and with "count <line>" for what it counts.
  */
 class Helper(private val proxy: Int, private val parts: File, private val say: (String) -> Unit) {
-    class Wanted(val names: Boolean, val range: Vpn.Range, val apps: List<Pair<Int, String>>, val card: String?)
+    class Wanted(val names: Boolean, val range: Vpn.Range, val apps: List<Pair<Int, String>>, val card: String?, val nets: List<String> = emptyList())
 
     private val folder: File = if (Os.windows) Files.createTempDirectory(File(System.getenv("SystemRoot"), "Temp").toPath(), "tunely").toFile()
     else Files.createTempDirectory(File("/run").toPath(), "tunely.").toFile()
@@ -145,7 +146,7 @@ class Helper(private val proxy: Int, private val parts: File, private val say: (
             script.writeText(route(w))
             synchronized(said) { said.clear() }
             val ipv6 = Os.windows || runCatching { File("/proc/net/if_inet6").readText().isNotBlank() }.getOrDefault(false)
-            floor.lay(Vpn.routes(w.range, ipv6))
+            floor.lay(Vpn.routes(w.range, ipv6, w.nets))
             val p = ProcessBuilder(File(parts, Os.XRAY).path, "run", "-c", "stdin:").directory(folder).redirectErrorStream(true).start()
             xray = p
             val up = LinkedBlockingQueue<Boolean>()
@@ -297,15 +298,17 @@ class Helper(private val proxy: Int, private val parts: File, private val say: (
             val range = Vpn.Range.entries.firstOrNull { it.name == words.getOrNull(1) } ?: return null
             var card: String? = null
             val apps = ArrayList<Pair<Int, String>>()
+            val nets = ArrayList<String>()
             for (w in words.drop(2)) {
                 val m = app.matchEntire(w)
                 if (m != null && m.groupValues[1].toInt() > 0) {
                     // Nothing that could end a string in the script.
                     val program = Vpn.decode(m.groupValues[2])
                     if (program.none { it == '"' || it == '\\' || it.isISOControl() }) apps += m.groupValues[1].toInt() to program
-                } else if (w.startsWith("card=")) card = Vpn.decode(w.removePrefix("card=")).takeIf { c -> c.isNotEmpty() && c.none { it.isISOControl() } }
+                } else if (w.startsWith("net=")) w.removePrefix("net=").takeIf { SiteText.range(it) != null && '/' in it }?.let { nets += it }
+                else if (w.startsWith("card=")) card = Vpn.decode(w.removePrefix("card=")).takeIf { c -> c.isNotEmpty() && c.none { it.isISOControl() } }
             }
-            return Wanted(names, range, apps, card)
+            return Wanted(names, range, apps, card, nets)
         }
 
         /** Windows takes chrome.exe and Chrome.exe for the same. As Lua does it: letters outside ASCII stay. */
@@ -350,7 +353,7 @@ class Helper(private val proxy: Int, private val parts: File, private val say: (
                         put("desc", "Tunely")
                         put("mtu", 4064)
                         putJsonArray("gateway") { add("$ADDRESS/29") }
-                        putJsonArray("autoSystemRoutingTable") { Vpn.routes(w.range, ipv6).forEach { add(it) } }
+                        putJsonArray("autoSystemRoutingTable") { Vpn.routes(w.range, ipv6, w.nets).forEach { add(it) } }
                         // What leaves from here goes to 127.0.0.1, or says itself over which card.
                         put("autoOutboundsInterface", "")
                         if (Os.windows && w.range != Vpn.Range.NOTHING) {

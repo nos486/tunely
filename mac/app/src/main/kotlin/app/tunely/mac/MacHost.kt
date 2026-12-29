@@ -286,7 +286,7 @@ class MacHost(
         val base = turn * APPS_EACH
         numbered = numbered.filterKeys { it <= base || it > base + APPS_EACH } + t.apps.withIndex().associate { (i, app) -> base + i + 1 to app }
         made = t
-        vpn.up(t.names, t.range, t.beside, programs(t.apps, base), t.card)
+        vpn.up(t.names, t.range, t.beside, programs(t.apps, base), t.card, t.nets)
         // With nothing to do there is nothing to count, and that costs no battery.
         if (t.range == Vpn.Range.NOTHING) meter.stop() else meter.start()
     }
@@ -358,7 +358,7 @@ class MacHost(
      * What vpn.sh makes. The traffic of each of the [apps] comes with a number for it as the login.
      * With [card], only theirs comes here, and all other goes straight out over that network card.
      */
-    private data class Tunnel(val names: Boolean, val range: Vpn.Range, val beside: List<String>, val apps: List<String>, val card: String?)
+    private data class Tunnel(val names: Boolean, val range: Vpn.Range, val beside: List<String>, val apps: List<String>, val card: String?, val nets: List<String> = emptyList())
 
     /** The apps by their logins, those of the tunnel that is there and of the one before. */
     @Volatile private var numbered: Map<Int, String> = emptyMap()
@@ -371,7 +371,7 @@ class MacHost(
         // Without a connection, names are looked up as if Tunely weren't there. But who sees what an app that may
         // only use the VPN looks up isn't known: all names come from one part of macOS.
         val names = if (p != null) answersNames(p) else v.appRoutes.vpnOnly.isNotEmpty()
-        return Tunnel(names, range(p), beside, apps(v), if (p != null || names || seesAll(v)) null else outside.card())
+        return Tunnel(names, range(p), beside, apps(v), if (p != null || names || seesAll(v)) null else outside.card(), if (p != null) v.vpnNetsNow.flatMap { it.second }.distinct() else emptyList())
     }
 
     /** The apps that have to be told apart. Xray finds the program of each connection for this, so it is none unless somebody needs it. */

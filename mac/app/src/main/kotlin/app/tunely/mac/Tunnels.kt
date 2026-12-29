@@ -71,7 +71,7 @@ class Tunnels(private val host: MacHost, private val scope: CoroutineScope = Cor
         }
         // Other apps have to be told apart now, or all of them. Often nothing changes for the tunnel.
         scope.launch(one) {
-            Store.vault.map { listOf(it.watched, it.looksAtAll, it.appRoutes.filters.keys, it.appRoutes.filterNeeds, it.ruleConnections, MacHost.needsWall(it), MacHost.seesAll(it)) }.distinctUntilChanged().drop(1).collect {
+            Store.vault.map { listOf(it.watched, it.looksAtAll, it.appRoutes.filters.keys, it.appRoutes.filterNeeds, it.ruleConnections, MacHost.needsWall(it), MacHost.seesAll(it), it.vpnNetsNow) }.distinctUntilChanged().drop(1).collect {
                 host.refreshVpn()
                 sync()
             }

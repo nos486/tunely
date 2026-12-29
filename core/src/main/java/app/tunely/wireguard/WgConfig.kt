@@ -21,6 +21,8 @@ class WgConfig(
     /** Three bytes that some servers, such as Cloudflare WARP, want in every packet. */
     val reserved: ByteArray,
     val disguise: Disguise,
+    /** The networks that the file names: this phone's, and those behind the server. */
+    val nets: List<String> = emptyList(),
 ) {
     /**
      * AmneziaWG: makes WireGuard hard to recognise, with random packets before the first real one,
@@ -97,6 +99,7 @@ class WgConfig(
                 disguise = Disguise(
                     number("jc", 0..128, 0), number("jmin", 0..1280, 0), number("jmax", 0..1280, 0), number("s1", 0..1280, 0), number("s2", 0..1280, 0), types,
                 ).also { if (it.junkMax < it.junkMin) throw VpnConfigException("Jmax in this file is less than Jmin") },
+                nets = (list(own["address"]) + list(peer["allowedips"])).filter { ':' !in it },
             )
         }
 

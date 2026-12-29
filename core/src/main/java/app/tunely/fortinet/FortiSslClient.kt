@@ -247,7 +247,7 @@ class FortiSslClient(
                 failure?.let { throw it }
                 ppp.address?.let {
                     if (sessionKey != null && s.settings.canReturn) sessions[sessionKey] = s
-                    return it.copy(dns = s.settings.dns.ifEmpty { it.dns })
+                    return it.copy(dns = s.settings.dns.ifEmpty { it.dns }, nets = it.nets + s.settings.only)
                 }
                 if (closed) throw IOException("Closed")
                 val left = until - now()

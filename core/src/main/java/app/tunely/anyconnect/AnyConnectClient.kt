@@ -1,5 +1,6 @@
 package app.tunely.anyconnect
 
+import app.tunely.data.VpnNets
 import app.tunely.tunnel.Dialer
 import app.tunely.tunnel.PacketClient
 import app.tunely.tunnel.PacketPipe
@@ -282,7 +283,9 @@ class AnyConnectClient(
         saidAt = now
         socket!!.soTimeout = 0
         log("Signed in")
-        return TunnelAddress(ip, a.all("X-CSTP-DNS").filter { ':' !in it }.distinct(), a.first("X-CSTP-MTU")?.toIntOrNull() ?: MTU)
+        val nets = a.all("X-CSTP-Split-Include").filter { ':' !in it && '/' in it }.map { VpnNets.network(it.substringBefore('/').trim(), it.substringAfter('/').trim()) } +
+            listOfNotNull(a.first("X-CSTP-Netmask")?.takeIf { ':' !in it }?.let { VpnNets.network(ip, it.trim()) })
+        return TunnelAddress(ip, a.all("X-CSTP-DNS").filter { ':' !in it }.distinct(), a.first("X-CSTP-MTU")?.toIntOrNull() ?: MTU, nets)
     }
 
     private fun write(type: Int, buf: ByteArray, at: Int, length: Int) {

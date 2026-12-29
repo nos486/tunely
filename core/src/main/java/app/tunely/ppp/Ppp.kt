@@ -51,6 +51,8 @@ class Ppp(
 
     private val magic = RANDOM.nextInt()
     private var ip = ByteArray(4)
+    /** The server's own address in the tunnel, if it told. */
+    private var peer: ByteArray? = null
     private var dns1: ByteArray? = ByteArray(4)
     private var dns2: ByteArray? = ByteArray(4)
     private var askMru = true
@@ -291,6 +293,7 @@ class Ppp(
                 val options = options(data) ?: return
                 val refused = options.filter { it.type != 3 || it.value.size != 4 }
                 if (refused.isNotEmpty()) return control(IPCP, REJECT, id, refused.joined())
+                peer = options.firstOrNull()?.value ?: peer
                 ipcp.agreedToPeer = true
                 control(IPCP, ACK, id, data)
                 addressAgreed()
@@ -330,7 +333,7 @@ class Ppp(
     private fun addressAgreed() {
         if (!ipcp.open || address != null) return
         val dns = listOfNotNull(dns1, dns2).filter { d -> d.any { it.toInt() != 0 } }.map(::text).distinct()
-        address = TunnelAddress(text(ip), dns, peerMru.coerceIn(576, mru))
+        address = TunnelAddress(text(ip), dns, peerMru.coerceIn(576, mru), listOfNotNull(peer?.let { "${text(it)}/24" }))
     }
 
     private fun text(ip: ByteArray): String = InetAddress.getByAddress(ip).hostAddress!!
