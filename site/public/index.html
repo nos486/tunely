@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tunely: firewall, VPN, DNS and ad blocker in one app</title>
+<meta name="description" content="A firewall for Android, Windows, macOS and Linux, with VPN, DNS and an ad blocker built in. Decide which apps go online, which way they go, and see every request they make.">
+<meta name="theme-color" content="#0B1016">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Tunely. Your apps. Your way out.">
+<meta property="og:description" content="Firewall, VPN, DNS and ad blocker in one app, for Android, Windows, macOS and Linux.">
+<meta property="og:image" content="https://raw.githubusercontent.com/nos486/tunely/main/site/public/media/share.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<link rel="preload" href="media/red-hat-display.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#download">Skip to download</a>
+
+<header id="bar">
+  <a class="brand" href="#top"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21V12a9 9 0 0 1 18 0v9M8 21v-8a4 4 0 0 1 8 0v8"/></svg>Tunely</a>
+  <nav aria-label="Main">
+    <a class="wide" href="#features">Features</a>
+    <a class="wide" href="#computer">Screenshots</a>
+    <a href="https://github.com/nos486/tunely">GitHub</a>
+    <a class="btn small" href="#download">Download</a>
+  </nav>
+</header>
+
+<main id="top">
+
+<section class="open" aria-label="Tunely">
+  <div class="pin">
+    <canvas id="back" aria-hidden="true"></canvas>
+    <div class="scene" id="hero-scene" aria-hidden="true"></div>
+    <div class="hero">
+      <h1>Your apps.<br>Your way out.</h1>
+      <p>A firewall for your phone and computer, with VPN, DNS and an ad blocker built in. Decide which apps go online, and which way they go.</p>
+      <div class="acts">
+        <a class="btn" id="get" href="#download"><i data-i="download"></i><span>Download</span></a>
+        <button class="btn line" id="watch" type="button"><i data-i="play"></i><span>Watch the film</span></button>
+      </div>
+      <p class="for">Android, Windows, macOS and Linux</p>
+    </div>
+    <canvas id="front" aria-hidden="true"></canvas>
+    <div class="proto">
+      <h2>Ten protocols. One app.</h2>
+      <ul id="protos"><li>V2Ray<li>WireGuard<li>OpenVPN<li>SSH<li>SOCKS5<li>FortiGate<li>AnyConnect<li>IKEv2<li>L2TP<li>SSTP</ul>
+    </div>
+  </div>
+</section>
+
+<section class="story" id="features" aria-label="Features">
+  <div class="pin">
+    <canvas id="fx" aria-hidden="true"></canvas>
+    <div class="scene" id="story-scene" aria-hidden="true"></div>
+    <div class="steps">
+      <article><h2>Firewall on. VPN on.</h2><p>One tap each, and you are out in another country. The firewall works without a VPN too.</p></article>
+      <article><h2>Watch every app find its way.</h2><p>The live graph on Home shows where each app comes out, how fast, and what is blocked.</p></article>
+      <article><h2>Switch it all with one tap.</h2><p>In Iran, Iranian apps go direct. Abroad, they go through Iran. A profile moves them all at once.</p></article>
+      <article><h2>Test every server at once.</h2><p>See how fast each one answers, the IP address it gives you, and the country it comes out in.</p></article>
+      <article><h2>See every request. Block any of them.</h2><p>Live, for each app. One tap turns a request into a filter that blocks it, allows it or sends it another way.</p></article>
+      <article><h2>Make a rule in seconds.</h2><p>Which app, which server, which network. Keep one to Wi-Fi, another to the VPN, and a third offline.</p></article>
+      <article><h2>Ads and trackers stop here.</h2><p>In all your apps, with or without a VPN. Your DNS can be encrypted, over DoH or DoT.</p></article>
+      <article><h2>Share the VPN with devices nearby.</h2><p>A TV, a console or a laptop goes online through your phone, over its hotspot.</p></article>
+    </div>
+    <div class="dots" role="group" aria-label="Go to a feature"></div>
+  </div>
+</section>
+
+<section class="chain">
+  <div class="pin">
+    <div class="txt"><h2>A tunnel inside a tunnel.</h2><p>Stack your VPNs in any order. Each server opens only its own layer, and sites see the last one.</p></div>
+    <canvas id="stack" role="img" aria-label="Traffic from your phone goes through three tunnels, one inside another: an office server over SSH, then Amsterdam, then Frankfurt. Sites see an address in Germany."></canvas>
+  </div>
+</section>
+
+<section class="computer" id="computer">
+  <div class="head">
+    <h2>Simple, or every detail.</h2>
+    <p>Simple is one button: ads blocked, DNS encrypted, Iranian sites direct. Advanced has everything else. It is the same Tunely on your phone and your computer.</p>
+  </div>
+  <div class="tabs" role="tablist" aria-label="Screenshots"></div>
+  <div class="desk" id="desk" role="tabpanel">
+    <div class="win"><img id="mac" src="media/mac-home.webp" width="2000" height="1250" alt="Tunely on a computer: Home" loading="lazy"></div>
+    <div class="hand"><img id="droid" src="media/android-home.webp" width="640" height="1376" alt="Tunely on Android: Home" loading="lazy"></div>
+  </div>
+</section>
+
+<section class="more">
+  <h2>And it stays up.</h2>
+  <dl>
+    <div><dt><i data-i="refresh-cw"></i>Reconnects by itself</dt><dd>As soon as the network changes. While the firewall is on, nothing slips past the VPN in between.</dd></div>
+    <div><dt><i data-i="arrow-left-right"></i>Reverse tunnels</dt><dd>A port on your server leads to your device. It stays up without the VPN, and comes back after a restart.</dd></div>
+    <div><dt><i data-i="split"></i>A VPN for each network</dt><dd>On Android, one for home Wi-Fi, another for mobile data. Tunely switches when you move.</dd></div>
+    <div><dt><i data-i="layers"></i>Groups of apps</dt><dd>Send a whole group one way. On Android, Iranian apps are found and grouped for you.</dd></div>
+    <div><dt><i data-i="globe"></i>Sites, services and countries</dt><dd>Send one site through one server, a service through a second, and a whole country direct.</dd></div>
+    <div><dt><i data-i="chart-column"></i>Reports</dt><dd>What each app uses now, today and over the last 30 days, with your speed always in sight.</dd></div>
+    <div><dt><i data-i="scan-line"></i>Quick to add</dt><dd>Paste a link, open an OpenVPN or WireGuard file, or scan a QR code on Android.</dd></div>
+    <div><dt><i data-i="key-round"></i>Keys stay with you</dt><dd>Passwords and keys are encrypted on your device.</dd></div>
+  </dl>
+</section>
+
+<section class="get" id="download">
+  <canvas id="arches" aria-hidden="true"></canvas>
+  <div class="in">
+    <svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><path pathLength="1" d="M3 21V12a9 9 0 0 1 18 0v9"/><path pathLength="1" d="M8 21v-8a4 4 0 0 1 8 0v8"/></svg>
+    <h2>Get Tunely</h2>
+    <p class="sub">Always the newest version for each system. It tells you when a new one is out, and updates itself.</p>
+    <div class="os">
+      <div data-os="android"><h3>Android</h3><p>Android 11 or newer</p>
+        <a class="btn" href="https://github.com/nos486/tunely/releases/download/debug/tunely-debug.apk"><i data-i="download"></i>Download .apk</a>
+        <p class="how">Open the file on your phone, and allow installing from unknown sources when it asks.</p></div>
+      <div data-os="windows"><h3>Windows</h3><p>Windows 10 or newer, 64-bit</p>
+        <a class="btn" href="https://github.com/nos486/tunely/releases/download/debug/tunely-windows-x64.msi"><i data-i="download"></i>Download .msi</a>
+        <p class="how">The installer isn’t signed, so Windows may warn you. Choose More info, then Run anyway.</p></div>
+      <div data-os="mac"><h3>macOS</h3><p>macOS 13 or newer, Apple silicon</p>
+        <a class="btn" href="https://github.com/nos486/tunely/releases/download/debug/tunely-mac.dmg"><i data-i="download"></i>Download .dmg</a>
+        <p class="how">Drag Tunely to Applications, then run this once in Terminal: <code>xattr -cr /Applications/Tunely.app</code></p></div>
+      <div data-os="linux"><h3>Linux</h3><p>Ubuntu 22.04, Debian 12 or newer, 64-bit</p>
+        <span class="two"><a class="btn" href="https://github.com/nos486/tunely/releases/download/debug/tunely-linux-x64.deb"><i data-i="download"></i>.deb</a><a class="btn" href="https://github.com/nos486/tunely/releases/download/debug/tunely-linux-x64.tar.gz"><i data-i="download"></i>.tar.gz</a></span>
+        <p class="how">Install the .deb with <code>sudo apt install ./tunely-linux-x64.deb</code>, or unpack the other and open <code>tunely/bin/tunely</code></p></div>
+    </div>
+    <a class="hub" href="https://github.com/nos486/tunely">github.com/nos486/tunely</a>
+  </div>
+</section>
+</main>
+
+<footer>
+  <a class="brand" href="#top"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21V12a9 9 0 0 1 18 0v9M8 21v-8a4 4 0 0 1 8 0v8"/></svg>Tunely</a>
+  <nav aria-label="More">
+    <a href="https://github.com/nos486/tunely">Source on GitHub</a>
+    <a href="https://github.com/nos486/tunely/blob/main/docs/guide.md">Guide</a>
+    <a href="https://github.com/nos486/tunely/blob/main/CHANGELOG.md">What’s new</a>
+    <a href="https://github.com/nos486/tunely/releases">All releases</a>
+    <a href="https://github.com/nos486/tunely/issues">Report a problem</a>
+  </nav>
+  <p>Servers, addresses and traffic in the pictures are examples.</p>
+</footer>
+
+<dialog id="film" aria-label="The Tunely film">
+  <button type="button" id="shut" aria-label="Close"><i data-i="x"></i></button>
+  <video controls playsinline preload="none" src="media/film.mp4"></video>
+</dialog>
+
+<script src="icons.js"></script>
+<script src="main.js"></script>
+</body>
+</html>
