@@ -10,13 +10,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import kotlinx.coroutines.withContext
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import app.tunely.data.Filter
 import app.tunely.data.NetPin
 import app.tunely.data.Rule
+import app.tunely.data.RuleSection
+import app.tunely.data.section
+import androidx.compose.runtime.saveable.rememberSaveable
 import app.tunely.data.firewallRules
 import app.tunely.data.hasSwitch
 import app.tunely.data.nearSummary
@@ -130,6 +132,8 @@ fun RulesList(padding: PaddingValues, onAdd: () -> Unit, onOpen: (String) -> Uni
     /** The rule of a tunnel that is being changed. */
     var ofTunnel by remember { mutableStateOf<Rule?>(null) }
     LaunchedEffect(vault.listedSites) { GeoRules.sync(onlyMissing = true) }
+    /** The names of the parts of the list that are shut. */
+    var folded by rememberSaveable { mutableStateOf(emptyList<String>()) }
 
     fun open(rule: Rule) {
         when (rule.kind) {
@@ -144,9 +148,17 @@ fun RulesList(padding: PaddingValues, onAdd: () -> Unit, onOpen: (String) -> Uni
     }
 
     LazyColumn(contentPadding = padding, verticalArrangement = Arrangement.spacedBy(Ds.gapS)) {
-        item { Muted("Who, where to, and the way out. Upper rules win, and Tunely keeps a narrower rule above a wider one. Tap a rule to change it.", Modifier.padding(horizontal = 2.dp)) }
-        itemsIndexed(rules, key = { _, r -> r.key }) { i, rule ->
-            RuleRow(i + 1, rule, vault, rule.site?.let { status[it] }) { open(rule) }
+        item { Muted("Who, where to, and the way out. Upper rules win. The parts come in the order that the firewall checks them, and in a part the narrower rule is first. Tap a rule to change it, or a part to fold it.", Modifier.padding(horizontal = 2.dp)) }
+        RuleSection.entries.forEach { s ->
+            val part = rules.withIndex().filter { it.value.section == s }
+            if (part.isEmpty()) return@forEach
+            val shut = s.name in folded
+            item(key = "part:${s.name}") { SectionHead(s, part.size, shut) { folded = if (shut) folded - s.name else folded + s.name } }
+            if (!shut) items(part, key = { it.value.key }) { (i, rule) ->
+                // Of the user's lists the upper one decides where two are alike, so those can be moved.
+                val lists = if (s == RuleSection.LISTS && part.size > 1) part.map { it.value.own!!.id } else emptyList()
+                RuleRow(i + 1, rule, vault, rule.site?.let { status[it] }, canUp = lists.firstOrNull() != rule.own?.id && lists.isNotEmpty(), canDown = lists.lastOrNull() != rule.own?.id && lists.isNotEmpty()) { open(rule) }
+            }
         }
         item(key = "rest") { Box(Modifier.padding(top = 4.dp)) { EverythingElse(vault.currentRoutes) } }
         item {
@@ -175,7 +187,23 @@ fun RulesList(padding: PaddingValues, onAdd: () -> Unit, onOpen: (String) -> Uni
 
 /** One rule: its place in the list, who it is about, where to, and the way out. */
 @Composable
-private fun RuleRow(place: Int, rule: Rule, vault: Vault, st: GeoStatus?, onClick: () -> Unit) {
+/** The name of a part of the list, how many rules it has, and what they have in common. A tap folds it. */
+@Composable
+private fun SectionHead(s: RuleSection, count: Int, shut: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClickLabel = if (shut) "Show these rules" else "Hide these rules", role = Role.Button, onClick = onClick).padding(start = 4.dp, end = 4.dp, top = 10.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("${s.title} · $count", fontWeight = FontWeight.SemiBold, fontSize = Ds.textMeta)
+            if (!shut) Text(s.about, fontSize = Ds.textMeta, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Icon(if (shut) TnIcons.ChevronDown else TnIcons.ChevronUp, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun RuleRow(place: Int, rule: Rule, vault: Vault, st: GeoStatus?, canUp: Boolean = false, canDown: Boolean = false, onClick: () -> Unit) {
     val who = when {
         rule.tunnel != null -> vault.titleOf(rule.tunnel!!)
         rule.group != null -> rule.group!!.name
@@ -214,6 +242,10 @@ private fun RuleRow(place: Int, rule: Rule, vault: Vault, st: GeoStatus?, onClic
                 NetTag(rule.net)
             }
             if (rule.hasSwitch) Toggle(rule.on, { Store.setRuleOn(rule, it) }, Modifier.semantics { contentDescription = "Use the rule for ${where ?: who}" })
+            if (canUp || canDown) Column {
+                if (canUp) IconAction(TnIcons.ChevronUp, "Move ${where ?: who} up", { Store.moveOwnRule(rule.own!!.id, -1) }, size = Ds.controlSmall) else Box(Modifier.size(Ds.controlSmall))
+                if (canDown) IconAction(TnIcons.ChevronDown, "Move ${where ?: who} down", { Store.moveOwnRule(rule.own!!.id, 1) }, size = Ds.controlSmall) else Box(Modifier.size(Ds.controlSmall))
+            }
         }
     }
 }

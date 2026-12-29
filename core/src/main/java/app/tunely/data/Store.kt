@@ -532,6 +532,9 @@ object Store {
     @Synchronized
     fun setRuleOn(rule: Rule, on: Boolean) = save(_vault.value.withRuleOn(rule, on))
 
+    /** Moves a list of the user's one place up or down; see [withOwnRuleMoved]. */
+    fun moveOwnRule(id: String, by: Int) = save(_vault.value.withOwnRuleMoved(id, by))
+
     /** One rule for [apps]: where all that they send goes, and what they are kept to. See [withAppRule]. */
     fun putAppRule(apps: Collection<String>, way: String?, net: NetPin = NetPin.ANY, exit: Exit? = null, vpnOnly: Boolean = false) =
         save(_vault.value.withAppRule(apps, way, net, exit, vpnOnly))
