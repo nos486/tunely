@@ -14,6 +14,7 @@ import android.content.IntentFilter
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.drawable.GradientDrawable
 import android.net.ConnectivityManager
@@ -391,6 +392,26 @@ class ScreensTest {
         compose.onNode(hasContentDescription("Add") and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
         settle()
         shoot("connections-add")
+    }
+
+    /** What scrolls under the parts at the top of the Firewall tab stays hidden there. */
+    @Test fun nothingShowsThroughTheTopOfTheFirewall() {
+        fill()
+        connect()
+        open()
+        firewall("Overview")
+        shoot("firewall-top")
+        val end = compose.onAllNodes(hasText("Overview") and hasClickAction()).onFirst().fetchSemanticsNode().boundsInWindow.bottom.toInt()
+        fun picture(name: String) = BitmapFactory.decodeFile(File(out, "$name.png").path)
+        fun Bitmap.rows(from: Int, to: Int) = IntArray(width * (to - from)).also { getPixels(it, 0, width, 0, from, width, to - from) }
+        val before = picture("firewall-top")
+        for (i in 1..4) {
+            compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)).onFirst().performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 50f) }
+            shoot("firewall-scrolled-$i")
+            val after = picture("firewall-scrolled-$i")
+            assertFalse("The page did not scroll", before.rows(end, before.height).contentEquals(after.rows(end, after.height)))
+            assertTrue("Something shows through at the top", before.rows(0, end).contentEquals(after.rows(0, end)))
+        }
     }
 
     @Test fun drawsPagesOverTheTabs() {
