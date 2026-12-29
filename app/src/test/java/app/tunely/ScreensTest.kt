@@ -50,6 +50,9 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import app.tunely.data.AdList
+import app.tunely.data.AppGroup
+import app.tunely.data.firewallRules
+import app.tunely.service.IranDirect
 import app.tunely.data.AppRoutes
 import app.tunely.data.ChainEntry
 import app.tunely.data.Filter
@@ -597,52 +600,30 @@ class ScreensTest {
         shoot("detail-wifi")
     }
 
-    @Test fun iranianAppsAreSentDirectInOneTap() {
+    @Test fun iranianAppsGoDirectByARuleThatCanBeDeleted() {
         fill()
         listOf(Triple("ir.divar", "Divar", 0xFFA62626), Triple("cab.snapp.passenger", "Snapp", 0xFF21AA58), Triple("com.digikala", "Digikala", 0xFFEF4056)).forEach { (pkg, name, color) -> install(pkg, name, color) }
         Store.setApp("com.digikala", wireGuard.id)
         connect()
         open()
         tab("Apps")
-        await("2 Iranian apps use the VPN")
-        compose.onAllNodesWithText("2 Iranian apps use the VPN").onFirst().assertIsDisplayed()
+        // The page looks for the phone's apps, and their group goes direct without a question.
+        repeat(50) {
+            if (Store.vault.value.appRoutes.groups[AppGroup.IRANIAN] == null) {
+                Thread.sleep(60)
+                settle()
+            }
+        }
         shoot("apps-iranian")
-        tap("Choose")
-        shoot("direct-iranian")
-        tap("Tick all")
-        compose.onAllNodes(hasText("3 chosen", substring = true)).onFirst().assertExists()
-        // Back is as good as "Done".
-        tap("Back")
-        assertEquals(AppRoutes.DIRECT, Store.vault.value.appRoutes.apps["ir.divar"])
-        Store.setApp("ir.divar", null)
-        Store.setApp("cab.snapp.passenger", null)
+        compose.onAllNodesWithText("Send all direct").assertCountEquals(0)
+        // An app's own choice still wins over that of its group.
+        assertEquals(listOf(AppRoutes.DIRECT, AppRoutes.DIRECT, wireGuard.id), listOf("ir.divar", "cab.snapp.passenger", "com.digikala").map { Store.vault.value.wayOfApp(it) })
+        // Deleted, the rule stays away, also when the phone's apps are looked through again.
+        Store.removeRule(Store.vault.value.firewallRules().single { it.group?.id == AppGroup.IRANIAN })
+        IranDirect.sync(ApplicationProvider.getApplicationContext())
         settle()
-        // The user has decided about them, so they are not suggested again.
-        compose.onAllNodesWithText("Send all direct").assertCountEquals(0)
-    }
-
-    @Test fun iranianAppsAreSuggestedUntilTheUserDecides() {
-        fill()
-        listOf(Triple("ir.divar", "Divar", 0xFFA62626), Triple("cab.snapp.passenger", "Snapp", 0xFF21AA58), Triple("com.digikala", "Digikala", 0xFFEF4056)).forEach { (pkg, name, color) -> install(pkg, name, color) }
-        Store.setApp("com.digikala", wireGuard.id)
-        connect()
-        open()
-        tab("Apps")
-        await("2 Iranian apps use the VPN")
-        // Only looked at.
-        tap("Choose")
-        tap("Back")
-        assertNull(Store.vault.value.appRoutes.apps["ir.divar"])
-        // The page looks for the phone's apps again.
-        await("Send all direct")
-        tap("Send all direct")
-        val apps = Store.vault.value.appRoutes.apps
-        assertEquals(listOf(AppRoutes.DIRECT, AppRoutes.DIRECT, wireGuard.id), listOf(apps["ir.divar"], apps["cab.snapp.passenger"], apps["com.digikala"]))
-        compose.onAllNodesWithText("Send all direct").assertCountEquals(0)
-        // Put back into the VPN by hand, it is not suggested again.
-        Store.setApp("ir.divar", null)
-        settle()
-        compose.onAllNodesWithText("Send all direct").assertCountEquals(0)
+        assertNull(Store.vault.value.appRoutes.groups[AppGroup.IRANIAN])
+        assertEquals(SiteRules.VPN, Store.vault.value.wayOfApp("ir.divar"))
     }
 
     @Test fun profilesAreMadeAndSwitched() {
@@ -742,7 +723,8 @@ class ScreensTest {
         tab("Home")
         shoot("home-abroad")
         Store.useRoutes(Store.vault.value.routeProfiles.first { it.name == "Default" }.id)
-        assertEquals(SiteRules.VPN, Store.vault.value.wayOfApp("ir.divar"))
+        // There the group of Iranian apps has the rule that it came with.
+        assertEquals(AppRoutes.DIRECT, Store.vault.value.wayOfApp("ir.divar"))
     }
 
     @Test fun theAppsOfTheVpnAreChosenLikeThoseOfAnyOtherWay() {

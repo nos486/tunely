@@ -557,6 +557,9 @@ object Store {
     @Synchronized
     fun setRuleOn(rule: Rule, on: Boolean) = save(_vault.value.withRuleOn(rule, on))
 
+    /** Deletes [rule]; see [withoutRule]. */
+    fun removeRule(rule: Rule) = save(_vault.value.withoutRule(rule))
+
     /** Moves a list of the user's one place up or down; see [withOwnRuleMoved]. */
     fun moveOwnRule(id: String, by: Int) = save(_vault.value.withOwnRuleMoved(id, by))
 
@@ -665,7 +668,7 @@ object Store {
     /** See [Vault.withFound]. */
     @Synchronized
     fun setFound(apps: Set<String>) {
-        val next = _vault.value.withFound(apps)
+        val next = _vault.value.withFound(apps).withIranianDefault()
         if (next != _vault.value) save(next)
     }
 

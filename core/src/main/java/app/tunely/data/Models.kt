@@ -382,6 +382,8 @@ data class Vault(
     val paused: Set<String> = emptySet(),
     /** Iranian apps the user was asked about ("send them direct?"), whatever the answer, so as not to ask again. */
     val directAsked: Set<String> = emptySet(),
+    /** The group of Iranian apps was sent direct once, as every new user's is; see [withIranianDefault]. The user may have undone it since. */
+    val iranianRuled: Boolean = false,
     /**
      * The routing profiles, once there is more than one or the first got a name. What the one in use
      * ([routeProfile]) says is in [appRoutes], [siteRules], [ownRules] and [restDirect]; its place in here
