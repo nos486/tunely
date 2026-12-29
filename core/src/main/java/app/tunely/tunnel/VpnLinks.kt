@@ -3,11 +3,16 @@ package app.tunely.tunnel
 import app.tunely.Host
 import app.tunely.anyconnect.AnyConnectClient
 import app.tunely.anyconnect.AnyConnectServer
+import app.tunely.data.FortiMode
 import app.tunely.data.Kind
 import app.tunely.data.LogBus
 import app.tunely.data.Net
 import app.tunely.data.Profile
+import app.tunely.fortinet.FortiSslClient
+import app.tunely.fortinet.fortiRealm
 import app.tunely.ikev2.Ike2Client
+import app.tunely.ipsec.Ike1Client
+import app.tunely.ipsec.RemoteAccess
 import app.tunely.l2tp.L2tpClient
 import app.tunely.openvpn.OvpnClient
 import app.tunely.openvpn.OvpnConfig
@@ -45,6 +50,7 @@ fun vpnLink(profile: Profile, socksPort: Int, viaSocksPort: Int = 0, viaSsh: Boo
             }
         }
         val log: (String) -> Unit = { LogBus.i(profile, it) }
+        val asker: ((String, String) -> String?)? = if (ask) { title, hint -> Host.current.ask(profile, title, hint) } else null
         when (profile.kind) {
             Kind.OPENVPN -> OvpnClient(
                 OvpnConfig.parse(profile.vpnConfig), profile.username, profile.password, profile.passphrase, dialer, udpWorks = !viaSsh, log,
@@ -57,15 +63,36 @@ fun vpnLink(profile: Profile, socksPort: Int, viaSocksPort: Int = 0, viaSsh: Boo
                 pin = profile.serverPin,
                 dialer = dialer,
                 sessionKey = with(profile) { listOf(id, host, port, serverPath, group, username, password.hashCode()).joinToString("\n") },
-                ask = if (ask) { title, hint -> Host.current.ask(profile, title, hint) } else null,
+                ask = asker,
                 log = log,
             )
             Kind.L2TP -> L2tpClient(profile.host, profile.username, profile.password, profile.psk, dialer, udpWorks = !viaSsh, log)
             Kind.SSTP -> SstpClient(profile.host, profile.port, profile.username, profile.password, profile.serverPin, dialer, log)
             Kind.WIREGUARD -> WgClient(WgConfig.parse(profile.vpnConfig), dialer, udpWorks = !viaSsh, log)
             Kind.IKEV2 -> Ike2Client(
-                profile.host, profile.username, profile.password, profile.psk, profile.serverId, profile.serverPin, dialer, udpWorks = !viaSsh, log,
+                profile.host, profile.username, profile.password, profile.psk, profile.serverId, profile.serverPin, dialer, udpWorks = !viaSsh, log, ask = asker,
             )
+            Kind.FORTINET -> when (profile.forti) {
+                FortiMode.SSL -> FortiSslClient(
+                    host = profile.host,
+                    port = profile.port,
+                    username = profile.username,
+                    password = profile.password,
+                    realm = fortiRealm(profile.group, profile.serverPath),
+                    pin = profile.serverPin,
+                    dialer = dialer,
+                    sessionKey = with(profile) { listOf(id, host, port, serverPath, group, username, password.hashCode()).joinToString("\n") },
+                    ask = asker,
+                    log = log,
+                )
+                FortiMode.IKEV2 -> Ike2Client(
+                    profile.host, profile.username, profile.password, profile.psk, "", profile.serverPin, dialer, udpWorks = !viaSsh, log,
+                    passwordToo = true, localId = profile.localId, ask = asker,
+                )
+                FortiMode.IKEV1 -> Ike1Client(
+                    profile.host, profile.psk, RemoteAccess(profile.username, profile.password, !profile.mainMode, profile.localId, asker), dialer, udpWorks = !viaSsh, log,
+                )
+            }
             else -> throw IllegalArgumentException("${profile.kind} has a link of its own")
         }
     }

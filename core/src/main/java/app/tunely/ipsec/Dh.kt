@@ -78,6 +78,7 @@ abstract class Dh private constructor(val group: Int) {
             16 -> Modp(16, DHStandardGroups.rfc3526_4096.p)
             19 -> Ecp(19, "secp256r1", 32)
             20 -> Ecp(20, "secp384r1", 48)
+            21 -> Ecp(21, "secp521r1", 66)
             else -> null
         }
     }

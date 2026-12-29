@@ -35,7 +35,7 @@ internal object Proposals {
     private const val GROUP = 4
     private const val LONG_NUMBERS = 5
 
-    val GROUPS = listOf(14, 19, 20, 15, 16, 5, 2)
+    val GROUPS = listOf(14, 19, 20, 21, 15, 16, 5, 2)
     private val AEAD = listOf(Transform(ENCRYPTION, 20, 256), Transform(ENCRYPTION, 20, 128), Transform(ENCRYPTION, 20, 192))
     private val BLOCK = listOf(Transform(ENCRYPTION, 12, 256), Transform(ENCRYPTION, 12, 128), Transform(ENCRYPTION, 12, 192), Transform(ENCRYPTION, 3))
     private val CHECKS = listOf(12, 14, 13, 2).map { Transform(INTEGRITY, it) }

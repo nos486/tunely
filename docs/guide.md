@@ -50,6 +50,8 @@ What to do about them:
 | **OpenVPN** | An `.ovpn` file, chosen or pasted, with a username and password if it needs them | UDP or TCP | Yes |
 | **WireGuard, AmneziaWG** | A `.conf` file, chosen or pasted, or a `wireguard://` link | UDP | Yes |
 | **Cisco AnyConnect, ocserv** | An address, a username and a password | TLS | Yes |
+| **FortiGate, SSL VPN** | An address, a username and a password, as in FortiClient | TLS | Yes |
+| **FortiGate, IPsec** | An address, the pre-shared key, a username and a password, as in FortiClient | UDP | Yes |
 | **IKEv2** | An address, with a username and password or a pre-shared key | UDP | Yes |
 | **L2TP, L2TP/IPsec** | An address, a username and a password, and the pre-shared key if there is one | UDP | Yes |
 | **SSTP** | An address, a username and a password | TLS | Yes |
@@ -64,9 +66,15 @@ PPTP isn't possible: it needs GRE packets, which Android lets no app send. A ser
 - **OpenVPN.** Certificates inside the file or chosen with it, PKCS#12 and encrypted keys; tls-auth, tls-crypt and tls-crypt-v2; AES-GCM, ChaCha20-Poly1305, AES-CBC and Blowfish; several servers tried in turn. Not supported: `tap`, static keys, `fragment` and one-time codes.
 - **WireGuard.** One server per file, IPv4 inside the tunnel, and `reserved` as Cloudflare WARP uses it. AmneziaWG's first version (`Jc`, `Jmin`, `Jmax`, `S1`, `S2`, `H1` to `H4`).
 - **AnyConnect and ocserv.** Groups, one-time codes in a dialog, and ocserv's camouflage secret in the address (`https://host/?secret`). A reconnect doesn't ask again while the session lasts. Not supported: DTLS, client certificates, single sign-on in a browser and Cisco's Host Scan.
-- **IKEv2.** EAP-MSCHAPv2, or a pre-shared key for both sides. AES-GCM, AES-CBC and 3DES. Not supported: client certificates and EAP-TLS.
+- **FortiGate.** The server that FortiClient connects to. FortiClient shows the kind in the settings of the connection: **SSL-VPN**, or **IPsec VPN** with its IKE version.
+  - **SSL VPN:** realms, in the address (`https://host:10443/realm`), and one-time codes from FortiToken, SMS or email in a dialog. Type `push` there to approve the sign-in in the FortiToken app. A reconnect doesn't ask again if the server allows that. FortiOS 7.6.3 and newer no longer have this kind; use IPsec with them.
+  - **IPsec, IKEv2:** a pre-shared key for the server and EAP-MSCHAPv2 for you. **IKEv1:** aggressive or main mode with a pre-shared key, XAuth and mode config, with or without PFS.
+  - With a code from FortiToken over IPsec, some servers want it right after the password. Leave the password empty in Tunely, and type both together when it asks.
+  - If the server only carries some networks, the log of the connection lists them. Send only those through it with [rules](#routing), and the rest another way.
+  - Not supported: single sign-on in a browser (SAML), client certificates, EAP-TTLS, network IDs, IPsec over TCP, DTLS, and servers that insist on FortiClient's own checks of the device.
+- **IKEv2.** EAP-MSCHAPv2, one-time codes in a dialog, or a pre-shared key for both sides. AES-GCM, AES-CBC and 3DES. Not supported: client certificates and EAP-TLS.
 - **L2TP.** PAP, CHAP and MS-CHAPv2. IPsec with IKEv1, AES or 3DES.
-- **IPsec, for IKEv2 and L2TP.** An app can't send plain ESP, so the server must allow NAT traversal (UDP port 4500), as nearly all do.
+- **IPsec, for FortiGate, IKEv2 and L2TP.** An app can't send plain ESP, so the server must allow NAT traversal (UDP port 4500), as nearly all do.
 - **SSTP.** Microsoft's VPN over HTTPS, with crypto binding.
 
 A server whose certificate isn't signed by a known authority works once you accept that certificate. If it changes later, the connection stops.
@@ -109,7 +117,7 @@ A connection can go through others. For example: SSH, then V2Ray A through the S
 - Stopping a connection stops the ones on top of it.
 - After a reboot the chain comes back up to the first connection without "Start on boot".
 - The start/stop button on the home screen stops everything, or starts the last session again exactly as it was: same connections in the same order.
-- A connection that runs over UDP (WireGuard, IKEv2, L2TP, OpenVPN with `proto udp`, V2Ray with mKCP) can't go through SSH. Put V2Ray or another VPN below it instead.
+- A connection that runs over UDP (WireGuard, IKEv2, L2TP, FortiGate's IPsec, OpenVPN with `proto udp`, V2Ray with mKCP) can't go through SSH. Put V2Ray or another VPN below it instead.
 
 ## Routing
 

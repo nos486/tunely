@@ -9,7 +9,9 @@ import app.tunely.ipsec.ikeHeader
 import app.tunely.ipsec.int4
 import app.tunely.ipsec.join
 import app.tunely.ipsec.mac
+import app.tunely.ipsec.network
 import app.tunely.ipsec.split
+import app.tunely.ipsec.tellNetworks
 import app.tunely.tunnel.BadPacketException
 import app.tunely.tunnel.Bytes
 import app.tunely.tunnel.Datagrams
@@ -37,13 +39,13 @@ import kotlin.concurrent.thread
 
 /**
  * A client for IKEv2/IPsec (RFC 7296). Signs in with a username and password (EAP) to a server that
- * shows a certificate, or with a pre-shared key. Everything goes inside UDP, port 500 and then 4500,
+ * shows a certificate, with a pre-shared key, or with both a key and a password. Everything goes inside UDP, port 500 and then 4500,
  * as an app can't send ESP itself.
  */
 class Ike2Client(
     private val host: String,
     private val username: String,
-    private val password: String,
+    private var password: String,
     /** The pre-shared key, or empty to sign in with the password. */
     private val psk: String,
     /** The name the server goes by, or empty to take the one it gives. */
@@ -54,6 +56,12 @@ class Ike2Client(
     /** False when the connection below carries TCP only. */
     private val udpWorks: Boolean = true,
     private val log: (String) -> Unit = {},
+    /** With a [psk], that only proves the server, and we still sign in with the password. FortiGate does it so. */
+    private val passwordToo: Boolean = false,
+    /** The name the server is to know us by, or empty for the username. */
+    private val localId: String = "",
+    /** Asks the user, such as for a one-time code, and waits. Null if there is nobody to ask, or they cancelled. */
+    private val ask: ((title: String, hint: String) -> String?)? = null,
 ) : PacketClient {
     @Volatile private var closed = false
     @Volatile private var port500: Datagrams? = null
@@ -84,10 +92,24 @@ class Ike2Client(
     @Volatile private var spokeAt = 0L
     private var renewAt = Long.MAX_VALUE
     private var renewing = false
+    private var connectUntil = 0L
+
+    private val askUser: ((String, String) -> String?)? = ask?.let { asker ->
+        { title, hint ->
+            val began = now()
+            log("The server asks for \"$title\"")
+            // The time that the user takes is not the server's.
+            asker(title, hint).also { connectUntil += now() - began }
+        }
+    }
 
     override fun connect(): TunnelAddress {
         if (!udpWorks) throw VpnConfigException("IKEv2 uses UDP, which can't go through SSH. Put a V2Ray connection below it instead")
         if (username.isEmpty() && psk.isEmpty()) throw VpnConfigException("This server needs a username and password")
+        if (passwordToo && username.isNotEmpty() && password.isEmpty()) {
+            val asker = askUser ?: throw VpnConfigException("This server needs a username and password")
+            password = asker("Password", "") ?: throw VpnConfigException("The sign-in was cancelled")
+        }
         port500 = dialer.udp(host, 500, TIMEOUT_MS)
         port4500 = dialer.udp(host, 4500, TIMEOUT_MS)
         if (closed) closeSockets()
@@ -95,10 +117,10 @@ class Ike2Client(
         var address: TunnelAddress? = null
         hello(14, ByteArray(0)) { address = it }
         val buf = ByteArray(1 shl 16)
-        val until = now() + CONNECT_MS
+        connectUntil = now() + CONNECT_MS
         while (true) {
             address?.let { return it }
-            if (now() > until) throw IOException("The server took too long to answer")
+            if (now() > connectUntil) throw IOException("The server took too long to answer")
             step(buf, 250)
         }
     }
@@ -332,21 +354,24 @@ class Ike2Client(
             '@' in text -> byteArrayOf(3, 0, 0, 0) + text.toByteArray()
             else -> byteArrayOf(2, 0, 0, 0) + text.toByteArray()
         }
-        val ourName = name(username.ifEmpty { "android" })
+        val ourName = name(localId.ifEmpty { username.ifEmpty { "android" } })
+        // The key proves the server, and the password proves us.
+        val both = passwordToo && psk.isNotEmpty() && username.isNotEmpty()
         fun ourProof(secret: ByteArray) = mac(prf, mac(prf, secret, KEY_PAD), firstQuestion, theirNonce, mac(prf, s.ourProof, ourName))
 
         val spi = newSpi()
         val payloads = mutableListOf(Payload(ID_OURS, ourName), notify(INITIAL_CONTACT))
         if (serverId.isNotEmpty()) payloads += Payload(ID_THEIRS, name(serverId))
-        if (psk.isNotEmpty()) payloads += Payload(AUTH, byteArrayOf(2, 0, 0, 0) + ourProof(psk.toByteArray()))
+        if (both) Unit
+        else if (psk.isNotEmpty()) payloads += Payload(AUTH, byteArrayOf(2, 0, 0, 0) + ourProof(psk.toByteArray()))
         // "Any authority": servers may show their certificate only when asked.
         else payloads += Payload(CERT_REQUEST, byteArrayOf(4))
-        payloads += Payload(CONFIG, byteArrayOf(1, 0, 0, 0, 0, 1, 0, 0, 0, 3, 0, 0))
+        payloads += Payload(CONFIG, byteArrayOf(1, 0, 0, 0, 0, 1, 0, 0, 0, 3, 0, 0) + if (passwordToo) byteArrayOf(0, SUBNET.toByte(), 0, 0) else ByteArray(0))
         payloads += Payload(SA, Proposals.esp(int4(spi)))
         payloads += Payload(TS_OURS, EVERYTHING)
         payloads += Payload(TS_THEIRS, EVERYTHING)
 
-        val eap = Eap(username, password)
+        val eap = Eap(username, password, askUser)
         var theirName: ByteArray? = null
         var trusted = false
 
@@ -363,6 +388,7 @@ class Ike2Client(
             val config = answer.need(CONFIG)
             var ip: String? = null
             val dns = mutableListOf<String>()
+            val only = mutableListOf<String>()
             var i = 4
             while (i + 4 <= config.size) {
                 val n = config.getShort(i + 2)
@@ -371,11 +397,13 @@ class Ike2Client(
                 if (n >= 4) when (config.getShort(i) and 0x7FFF) {
                     1 -> ip = InetAddress.getByAddress(value.copyOf(4)).hostAddress
                     3 -> dns += InetAddress.getByAddress(value.copyOf(4)).hostAddress!!
+                    SUBNET -> if (n >= 8) only += network(value)
                 }
                 i += 4 + n
             }
             use(answer.need(SA), spi, ourNonce + theirNonce, ByteArray(0), true)
             log("IKEv2: signed in, tunnel with ${toServer!!.suite}")
+            tellNetworks(only, log)
             done(TunnelAddress(ip ?: throw IOException("The server gave this phone no address"), dns.distinct(), MTU))
         }
 
@@ -384,7 +412,7 @@ class Ike2Client(
                 null -> Unit
                 24 -> throw VpnConfigException(
                     when {
-                        psk.isNotEmpty() -> "The server refused the pre-shared key or the name"
+                        psk.isNotEmpty() && !(both && trusted) -> "The server refused the pre-shared key or the name"
                         trusted -> "Login failed: check the username and password"
                         else -> "The server refused the sign-in before the password. Check the server ID"
                     },
@@ -400,16 +428,20 @@ class Ike2Client(
                 val proof = auth.copyOfRange(4, auth.size)
                 if (auth.getByte(0) == 2) {
                     // The pre-shared key's, or after the sign-in, what only a server that knows the password has.
-                    val secret = if (psk.isNotEmpty()) psk.toByteArray() else eap.secret?.takeIf { trusted } ?: throw IOException("The server never proved who it is")
+                    // Some ways to sign in make no such secret, and then it is what this connection's keys give.
+                    val byKey = psk.isNotEmpty() && !trusted
+                    if (!byKey && !trusted) throw IOException("The server never proved who it is")
+                    val secret = if (byKey) psk.toByteArray() else eap.secret ?: s.theirProof
                     if (!MessageDigest.isEqual(mac(prf, mac(prf, secret, KEY_PAD), signed), proof)) {
-                        throw VpnConfigException(if (psk.isNotEmpty()) "The server doesn't know the pre-shared key" else "The server could not prove who it is")
+                        throw VpnConfigException(if (byKey) "The server doesn't know the pre-shared key" else "The server could not prove who it is")
                     }
                     trusted = true
-                    return finish(answer)
+                    if (!both || !byKey) return finish(answer)
+                } else if (psk.isNotEmpty()) throw VpnConfigException("This server shows a certificate instead of using the pre-shared key. Leave the key empty and sign in with the password")
+                else {
+                    check(answer, id, auth.getByte(0), proof, signed)
+                    trusted = true
                 }
-                if (psk.isNotEmpty()) throw VpnConfigException("This server shows a certificate instead of using the pre-shared key. Leave the key empty and sign in with the password")
-                check(answer, id, auth.getByte(0), proof, signed)
-                trusted = true
             }
             val question = answer.firstOrNull { it.type == EAP }?.body ?: throw IOException("The server doesn't offer a sign-in with a password")
             // The password's proof goes only to a server that has shown who it is.
@@ -671,6 +703,8 @@ class Ike2Client(
         const val TS_OURS = 44
         const val TS_THEIRS = 45
         const val CONFIG = 47
+        /** In [CONFIG]: a network that the server carries, when it doesn't carry all. */
+        const val SUBNET = 13
         const val EAP = 48
 
         const val NO_PROPOSAL = 14

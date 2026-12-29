@@ -135,7 +135,7 @@ object IpChecks {
         return when (p.kind) {
             Kind.XRAY -> checkXray(p)
             Kind.SSH -> checkSsh(p)
-            Kind.OPENVPN, Kind.ANYCONNECT, Kind.L2TP, Kind.SSTP, Kind.WIREGUARD, Kind.IKEV2 -> checkVpn(p)
+            Kind.OPENVPN, Kind.ANYCONNECT, Kind.L2TP, Kind.SSTP, Kind.WIREGUARD, Kind.IKEV2, Kind.FORTINET -> checkVpn(p)
             Kind.KEYHAN -> throw IOException("Connect it first")
         }
     }

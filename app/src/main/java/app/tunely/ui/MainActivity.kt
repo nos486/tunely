@@ -314,7 +314,7 @@ private fun Page(s: Screen, stack: MutableList<Screen>, go: (Screen) -> Unit, ba
                 Kind.XRAY -> XrayEditorScreen(id = s.id, newSocks = s.socks, onBack = back, onDeleted = onDeleted, onDetails = onDetails, onOpenDns = onOpenDns, onApps = onApps)
                 Kind.OPENVPN -> OpenVpnEditorScreen(id = s.id, onBack = back, onDeleted = onDeleted, onDetails = onDetails, onOpenDns = onOpenDns, onApps = onApps)
                 Kind.WIREGUARD -> WireGuardEditorScreen(id = s.id, onBack = back, onDeleted = onDeleted, onDetails = onDetails, onOpenDns = onOpenDns, onApps = onApps)
-                Kind.ANYCONNECT, Kind.L2TP, Kind.SSTP, Kind.IKEV2 -> VpnServerEditorScreen(id = s.id, newKind = s.kind, onBack = back, onDeleted = onDeleted, onDetails = onDetails, onOpenDns = onOpenDns, onApps = onApps)
+                Kind.ANYCONNECT, Kind.L2TP, Kind.SSTP, Kind.IKEV2, Kind.FORTINET -> VpnServerEditorScreen(id = s.id, newKind = s.kind, onBack = back, onDeleted = onDeleted, onDetails = onDetails, onOpenDns = onOpenDns, onApps = onApps)
                 else -> EditorScreen(id = s.id, onBack = back, onDeleted = onDeleted, onDetails = onDetails, onOpenDns = onOpenDns, onApps = onApps)
             }
         }

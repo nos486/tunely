@@ -190,7 +190,7 @@ class TunnelRunner(
             val session: Link = when (profile.kind) {
                 Kind.XRAY -> XrayLink(profile, proxyPort, viaPort, serverIp) { ms -> TunnelHub.update(key) { it.copy(latencyMs = ms) } }
                 Kind.KEYHAN -> Host.current.keyhan(profile, proxyPort) { dns -> TunnelHub.update(key) { it.copy(dns = dns) } }
-                Kind.OPENVPN, Kind.ANYCONNECT, Kind.L2TP, Kind.SSTP, Kind.WIREGUARD, Kind.IKEV2 -> vpnLink(profile, proxyPort, viaPort, viaSsh, ask = true)
+                Kind.OPENVPN, Kind.ANYCONNECT, Kind.L2TP, Kind.SSTP, Kind.WIREGUARD, Kind.IKEV2, Kind.FORTINET -> vpnLink(profile, proxyPort, viaPort, viaSsh, ask = true)
                 Kind.SSH -> TunnelSession(profile, chain, viaPort, tunnel?.let { ProxyUse.tunnelMeter(it.id) }) { n -> TunnelHub.update(key) { it.copy(hopsOk = n) } }
             }
             current = session

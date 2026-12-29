@@ -10,9 +10,13 @@ fun newId(): String = UUID.randomUUID().toString().replace("-", "").take(10)
 @Serializable
 enum class AuthType { PASSWORD, KEY }
 
-/** What a saved connection is: an SSH server, a V2Ray/Xray config or a SOCKS5 proxy from a share link, a Keyhan VPN licence, an OpenVPN or WireGuard file, or a server for Cisco AnyConnect (ocserv too), L2TP, SSTP or IKEv2. */
+/** What a saved connection is: an SSH server, a V2Ray/Xray config or a SOCKS5 proxy from a share link, a Keyhan VPN licence, an OpenVPN or WireGuard file, or a server for Cisco AnyConnect (ocserv too), L2TP, SSTP, IKEv2 or a FortiGate. */
 @Serializable
-enum class Kind { SSH, XRAY, KEYHAN, OPENVPN, ANYCONNECT, L2TP, SSTP, WIREGUARD, IKEV2 }
+enum class Kind { SSH, XRAY, KEYHAN, OPENVPN, ANYCONNECT, L2TP, SSTP, WIREGUARD, IKEV2, FORTINET }
+
+/** The kinds of VPN that a FortiGate has, and FortiClient connects to. */
+@Serializable
+enum class FortiMode { SSL, IKEV2, IKEV1 }
 
 /**
  * REMOTE       -R  a port on the server reaches a host:port seen from the phone
@@ -146,16 +150,22 @@ data class Profile(
      * WIREGUARD: the .conf file. host and port are copied from it.
      */
     val vpnConfig: String = "",
-    /** ANYCONNECT: what follows the host in the server's address, such as "/?secret". */
+    /** ANYCONNECT, FORTINET: what follows the host in the server's address, such as "/?secret". */
     val serverPath: String = "",
-    /** ANYCONNECT: the group to sign in to, or empty for the one the server suggests. */
+    /** ANYCONNECT: the group to sign in to, or empty for the one the server suggests. FORTINET: the realm of its SSL VPN, or empty. */
     val group: String = "",
-    /** ANYCONNECT, SSTP, IKEV2: SHA-256 of a certificate the user accepted, though no known authority vouches for it. */
+    /** ANYCONNECT, SSTP, IKEV2, FORTINET: SHA-256 of a certificate the user accepted, though no known authority vouches for it. */
     val serverPin: String = "",
-    /** L2TP: the IPsec pre-shared key, or empty for L2TP without encryption. IKEV2: the key, or empty to sign in with the password. */
+    /** L2TP: the IPsec pre-shared key, or empty for L2TP without encryption. IKEV2: the key, or empty to sign in with the password. FORTINET: the key of its IPsec, which proves the server next to the user's password. */
     val psk: String = "",
     /** IKEV2: the name the server goes by (its ID), or empty to accept the one it gives. */
     val serverId: String = "",
+    /** FORTINET: which of its VPNs. */
+    val forti: FortiMode = FortiMode.SSL,
+    /** FORTINET with IPsec: the name the server is to know this device by, or empty. */
+    val localId: String = "",
+    /** FORTINET with IKEv1: main mode instead of aggressive mode. */
+    val mainMode: Boolean = false,
     /** The network this connects over. Only counts where it connects directly: on top of another connection, that one's does. */
     val net: NetPin = NetPin.ANY,
 ) {
@@ -170,7 +180,10 @@ data class Profile(
     val isOpenVpn: Boolean get() = kind == Kind.OPENVPN
 
     /** Whether this is one of the protocols made by [app.tunely.tunnel.vpnLink]. */
-    val isPacketVpn: Boolean get() = kind in listOf(Kind.OPENVPN, Kind.ANYCONNECT, Kind.L2TP, Kind.SSTP, Kind.WIREGUARD, Kind.IKEV2)
+    val isPacketVpn: Boolean get() = kind in listOf(Kind.OPENVPN, Kind.ANYCONNECT, Kind.L2TP, Kind.SSTP, Kind.WIREGUARD, Kind.IKEV2, Kind.FORTINET)
+
+    /** Whether the protocol has ports of its own that nobody changes. */
+    val fixedPorts: Boolean get() = kind == Kind.L2TP || kind == Kind.IKEV2 || kind == Kind.FORTINET && forti != FortiMode.SSL
 
     val address: String
         get() = when (kind) {
@@ -183,6 +196,7 @@ data class Profile(
             Kind.SSTP -> "SSTP · $host:$port"
             Kind.WIREGUARD -> "WireGuard · $host:$port"
             Kind.IKEV2 -> "IKEv2 · $host"
+            Kind.FORTINET -> if (forti == FortiMode.SSL) "FortiGate SSL VPN · $host:$port" else "FortiGate IPsec · $host"
         }
     val displayName: String get() = name.ifBlank { if (isKeyhan) "Keyhan VPN" else host }
 
@@ -190,6 +204,7 @@ data class Profile(
     val exitKey: String
         get() = when (kind) {
             Kind.SSH, Kind.OPENVPN, Kind.L2TP, Kind.SSTP, Kind.WIREGUARD, Kind.IKEV2 -> "$host:$port"
+            Kind.FORTINET -> "$forti $host:$port$serverPath $group"
             Kind.ANYCONNECT -> "$host:$port$serverPath $group"
             Kind.XRAY -> xrayLink.substringBefore('#')
             Kind.KEYHAN -> keyhan?.params.orEmpty()

@@ -485,6 +485,7 @@ private fun AddSheet(keyhan: Boolean, simple: Boolean, onDismiss: () -> Unit, on
             Triple(Kind.OPENVPN, "OpenVPN", "Choose or paste an .ovpn file"),
             Triple(Kind.WIREGUARD, "WireGuard or AmneziaWG", "A .conf file or a wireguard:// link"),
             Triple(Kind.ANYCONNECT, "Cisco AnyConnect or ocserv", "With a username and password"),
+            Triple(Kind.FORTINET, "FortiGate", "What FortiClient connects to: SSL VPN or IPsec"),
             Triple(Kind.IKEV2, "IKEv2", "With a password or a pre-shared key"),
             Triple(Kind.L2TP, "L2TP or L2TP/IPsec", "With a password, and usually a pre-shared key"),
             Triple(Kind.SSTP, "SSTP", "Microsoft's VPN over HTTPS"),

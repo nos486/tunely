@@ -71,3 +71,13 @@ internal fun mac(algorithm: String, key: ByteArray, vararg parts: ByteArray): By
 internal fun int4(v: Int): ByteArray = ByteArray(4).also { it.putInt(0, v) }
 
 internal fun ByteArray.hex(): String = joinToString("") { "%02x".format(it) }
+
+/** "10.0.0.0/8", from an address and a mask of four bytes each. */
+internal fun network(b: ByteArray): String = "${java.net.InetAddress.getByAddress(b.copyOf(4)).hostAddress}/${b.getInt(4).countOneBits()}"
+
+/** Says in the log which networks the server carries, if not all. */
+internal fun tellNetworks(only: List<String>, log: (String) -> Unit) {
+    val some = only.distinct().filter { it != "0.0.0.0/0" }
+    if (some.isEmpty() || some.size < only.distinct().size) return
+    log("The server only carries traffic to ${some.take(20).joinToString(", ")}${if (some.size > 20) " and ${some.size - 20} more" else ""}. Use rules to send only that through it")
+}

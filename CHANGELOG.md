@@ -6,6 +6,17 @@ Each change adds its lines under "## Next". To release, rename "## Next" to the 
 Without a section for its version, a release stops before it builds anything.
 -->
 
+## Next
+
+### New
+- **FortiGate**, on every system: connect to the VPN that you use FortiClient for. Add a connection, choose **FortiGate**, and pick the kind that FortiClient shows.
+  - **SSL VPN:** with a username and password, a realm if there is one, and a one-time code or an approval in FortiToken.
+  - **IPsec with IKEv2 or IKEv1:** with the pre-shared key, a username and password, and a local ID if there is one.
+  - Not supported yet: signing in on a web page (SAML), and certificates of your own.
+
+### Better
+- **IKEv2: servers that ask for a one-time code** can be used. Tunely asks you for it while connecting.
+
 ## 0.44.1
 
 ### Better

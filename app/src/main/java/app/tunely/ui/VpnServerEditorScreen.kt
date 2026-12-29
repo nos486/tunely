@@ -32,6 +32,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.tunely.anyconnect.AnyConnectServer
+import app.tunely.data.FortiMode
 import app.tunely.data.Kind
 import app.tunely.data.Profile
 import app.tunely.data.Store
@@ -52,7 +53,7 @@ fun VpnServerEditorScreen(id: String?, newKind: Kind, onBack: () -> Unit, onDele
     val isNew = id == null || Store.profile(id) == null
 
     var p by remember(id) { mutableStateOf(Store.profile(id) ?: Profile(kind = newKind)) }
-    var address by remember(id) { mutableStateOf(if (isNew) "" else AnyConnectServer(p.host, if (p.kind.fixedPorts) 443 else p.port, p.serverPath.ifEmpty { "/" }).toString()) }
+    var address by remember(id) { mutableStateOf(if (isNew) "" else AnyConnectServer(p.host, if (p.fixedPorts) 443 else p.port, p.serverPath.ifEmpty { "/" }).toString()) }
     var error by remember { mutableStateOf<String?>(null) }
     var testing by remember { mutableStateOf(false) }
     var testResult by remember { mutableStateOf<VpnTestResult?>(null) }
@@ -73,24 +74,26 @@ fun VpnServerEditorScreen(id: String?, newKind: Kind, onBack: () -> Unit, onDele
             return null
         }
         error = when {
-            kind != Kind.ANYCONNECT && server.path != "/" -> "The server's address is only a name or an IP address"
-            kind.fixedPorts && server.port != 443 -> "${p.kindLabel()} always uses the same ports, so leave the port out"
-            p.username.isBlank() && (kind != Kind.IKEV2 || p.psk.isEmpty()) -> "Enter your username"
+            kind != Kind.ANYCONNECT && !(kind == Kind.FORTINET && !p.fixedPorts) && server.path != "/" -> "The server's address is only a name or an IP address"
+            p.fixedPorts && server.port != 443 -> "${if (kind == Kind.FORTINET) "IPsec" else p.kindLabel()} always uses the same ports, so leave the port out"
+            kind == Kind.FORTINET && p.forti != FortiMode.SSL && p.psk.isEmpty() -> "Enter the pre-shared key"
+            p.username.isBlank() && (kind !in listOf(Kind.IKEV2, Kind.FORTINET) || p.psk.isEmpty() || !p.fixedPorts) -> "Enter your username"
             proxyPort != 0 && proxyPort !in 1024..65535 -> "Proxy port must be between 1024 and 65535 (Advanced settings)"
             else -> null
         }
         if (error != null) return null
-        val moved = p.serverPin.isNotEmpty() && (server.host != p.host || !kind.fixedPorts && server.port != p.port)
+        val moved = p.serverPin.isNotEmpty() && (server.host != p.host || !p.fixedPorts && server.port != p.port)
         return p.copy(
             name = p.name.trim().ifBlank { server.host }.take(60),
             host = server.host,
-            port = if (kind == Kind.L2TP) 1701 else if (kind == Kind.IKEV2) 500 else server.port,
+            port = if (kind == Kind.L2TP) 1701 else if (p.fixedPorts) 500 else server.port,
             serverPath = server.path.takeIf { it != "/" }.orEmpty(),
             // A certificate was accepted for one server only.
             serverPin = if (moved) "" else p.serverPin,
             username = p.username.trim(),
             group = p.group.trim(),
             serverId = p.serverId.trim(),
+            localId = p.localId.trim(),
             proxyPort = proxyPort,
         )
     }
@@ -136,6 +139,13 @@ fun VpnServerEditorScreen(id: String?, newKind: Kind, onBack: () -> Unit, onDele
             error?.let { Note(it, Tone.Bad) }
 
             SectionCard("Server") {
+                if (kind == Kind.FORTINET) {
+                    Segmented(listOf("SSL VPN", "IPsec IKEv2", "IPsec IKEv1"), p.forti.ordinal, { p = p.copy(forti = FortiMode.entries[it]) })
+                    Text(
+                        "FortiClient shows which one it is in the settings of the connection: SSL-VPN, or IPsec VPN with its IKE version.",
+                        fontSize = Ds.textMeta, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 Field(
                     address, { address = it }, label = { Text("Server address") }, singleLine = true,
                     placeholder = { Text("vpn.example.com") },
@@ -143,10 +153,11 @@ fun VpnServerEditorScreen(id: String?, newKind: Kind, onBack: () -> Unit, onDele
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Text(
-                    when (kind) {
-                        Kind.ANYCONNECT -> "As your provider gave it, with a port or a secret if it has one: vpn.example.com:4443 or https://vpn.example.com/?secret"
-                        Kind.SSTP -> "With a port if it isn't 443: vpn.example.com:4443"
-                        else -> "A name or an IP address. ${p.kindLabel()} uses UDP, so it can't go through an SSH connection"
+                    when {
+                        kind == Kind.ANYCONNECT -> "As your provider gave it, with a port or a secret if it has one: vpn.example.com:4443 or https://vpn.example.com/?secret"
+                        kind == Kind.FORTINET && !p.fixedPorts -> "With its port if it isn't 443, and its realm if it has one: vpn.example.com:10443/staff"
+                        kind == Kind.SSTP -> "With a port if it isn't 443: vpn.example.com:4443"
+                        else -> "A name or an IP address. ${if (kind == Kind.FORTINET) "IPsec" else p.kindLabel()} uses UDP, so it can't go through an SSH connection"
                     },
                     fontSize = Ds.textMeta, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -199,6 +210,27 @@ fun VpnServerEditorScreen(id: String?, newKind: Kind, onBack: () -> Unit, onDele
                         fontSize = Ds.textMeta, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                if (kind == Kind.FORTINET && p.fixedPorts) {
+                    Field(
+                        p.psk, { p = p.copy(psk = it) }, label = { Text("Pre-shared key") }, singleLine = true,
+                        visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Field(
+                        p.localId, { p = p.copy(localId = it) }, label = { Text("Local ID (optional)") }, singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Text(
+                        "Fill it in if FortiClient has one, under Phase 1. The username may be empty only if the server wants no more than the key.",
+                        fontSize = Ds.textMeta, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (p.forti == FortiMode.IKEV1) SwitchRow("Aggressive mode", "Turn it off if FortiClient says Main under Mode", !p.mainMode) { p = p.copy(mainMode = !it) }
+                }
+                if (kind == Kind.FORTINET) Text(
+                    "If the server also wants a one-time code, Tunely asks for it when connecting. With no password saved, it asks for that too.",
+                    fontSize = Ds.textMeta, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 if (kind == Kind.ANYCONNECT) Field(
                     p.group, { p = p.copy(group = it) }, label = { Text("Group (optional)") }, singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
@@ -295,9 +327,6 @@ fun VpnServerEditorScreen(id: String?, newKind: Kind, onBack: () -> Unit, onDele
         )
     }
 }
-
-/** Whether the protocol has ports of its own that nobody changes. */
-private val Kind.fixedPorts: Boolean get() = this == Kind.L2TP || this == Kind.IKEV2
 
 /** "E3:0E:4C:…", the way other programs show a fingerprint. */
 private fun readable(fingerprint: String): String = fingerprint.uppercase().chunked(2).joinToString(":")
