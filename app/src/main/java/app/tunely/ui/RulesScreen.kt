@@ -20,6 +20,7 @@ import app.tunely.data.Rule
 import app.tunely.data.RuleSection
 import app.tunely.data.section
 import app.tunely.data.deletable
+import app.tunely.data.movable
 import androidx.compose.runtime.saveable.rememberSaveable
 import app.tunely.data.firewallRules
 import app.tunely.data.hasSwitch
@@ -138,6 +139,10 @@ fun RulesList(padding: PaddingValues, onAdd: () -> Unit, onOpen: (String) -> Uni
     var deleting by remember { mutableStateOf<Rule?>(null) }
     /** The names of the parts of the list that are shut. */
     var folded by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    /** The user is putting the rules in an order of their own, or has done so. Then those rules stand in one list. */
+    var ordering by rememberSaveable { mutableStateOf(false) }
+    val own = ordering || vault.ruleOrder.isNotEmpty()
+    val free = rules.withIndex().filter { it.value.movable }
 
     fun open(rule: Rule) {
         when (rule.kind) {
@@ -152,16 +157,43 @@ fun RulesList(padding: PaddingValues, onAdd: () -> Unit, onOpen: (String) -> Uni
     }
 
     LazyColumn(contentPadding = padding, verticalArrangement = Arrangement.spacedBy(Ds.gapS)) {
-        item { Muted("Who, where to, and the way out. Upper rules win. The parts come in the order that the firewall checks them, and in a part the narrower rule is first. Tap a rule to change it, or a part to fold it.", Modifier.padding(horizontal = 2.dp)) }
+        item { Muted("Who, where to, and the way out. Upper rules win. " + (if (own) "" else "The parts come in the order that the firewall checks them, and in a part the narrower rule is first. ") + "Tap a rule to change it, or a part to fold it.", Modifier.padding(horizontal = 2.dp)) }
         RuleSection.entries.forEach { s ->
             val part = rules.withIndex().filter { it.value.section == s }
-            if (part.isEmpty()) return@forEach
+            if (part.isEmpty() || own && s.ordinal >= RuleSection.DIRECT.ordinal) return@forEach
+            if (free.size > 1 && s == free.first().value.section) item(key = "order") {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Ds.gapM)) {
+                    Muted("The rules below can stand in an order of your own.", Modifier.weight(1f).padding(horizontal = 2.dp))
+                    TonalButton(onClick = { ordering = true }) { Text("Change the order") }
+                }
+            }
             val shut = s.name in folded
             item(key = "part:${s.name}") { SectionHead(s, part.size, shut) { folded = if (shut) folded - s.name else folded + s.name } }
             if (!shut) items(part, key = { it.value.key }) { (i, rule) ->
                 // Of the user's lists the upper one decides where two are alike, so those can be moved.
                 val lists = if (s == RuleSection.LISTS && part.size > 1) part.map { it.value.own!!.id } else emptyList()
                 RuleRow(i + 1, rule, vault, rule.site?.let { status[it] }, canUp = lists.firstOrNull() != rule.own?.id && lists.isNotEmpty(), canDown = lists.lastOrNull() != rule.own?.id && lists.isNotEmpty(), onDelete = if (rule.deletable) ({ deleting = rule }) else null) { open(rule) }
+            }
+        }
+        if (own && free.isNotEmpty()) {
+            item(key = "own-head") {
+                Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Ds.gapM)) {
+                    Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
+                        Text("Your order · ${free.size}", fontWeight = FontWeight.Medium, fontSize = Ds.textName)
+                        Muted("The first rule that is about something decides. Drag a rule by its handle.")
+                    }
+                    TonalButton(onClick = {
+                        ordering = false
+                        Store.orderRules(emptyList())
+                    }) { Text("Usual order") }
+                }
+            }
+            item(key = "own-rules") {
+                Reorderable(free, { it.value.key }, { ruleName(it.value, vault) }, { new -> Store.orderRules(new.map { it.value.key }) }) { at, (_, rule), handle ->
+                    Box(Modifier.padding(bottom = Ds.gapS)) {
+                        RuleRow(rules.size - free.size + at + 1, rule, vault, rule.site?.let { status[it] }, onDelete = if (rule.deletable) ({ deleting = rule }) else null, handle = handle) { open(rule) }
+                    }
+                }
             }
         }
         item(key = "rest") { Box(Modifier.padding(top = 4.dp)) { EverythingElse(vault.currentRoutes) } }
@@ -230,13 +262,8 @@ private fun SectionHead(s: RuleSection, count: Int, shut: Boolean, onClick: () -
 
 /** One rule: its place in the list, who it is about, where to, and the way out. */
 @Composable
-private fun RuleRow(place: Int, rule: Rule, vault: Vault, st: GeoStatus?, canUp: Boolean = false, canDown: Boolean = false, onDelete: (() -> Unit)? = null, onClick: () -> Unit) {
-    val who = when {
-        rule.tunnel != null -> vault.titleOf(rule.tunnel!!)
-        rule.group != null -> rule.group!!.name
-        rule.everyone -> "Everyone"
-        else -> rule.apps.take(2).map { appName(it) }.joinToString(", ") + if (rule.apps.size > 2) " and ${rule.apps.size - 2} more" else ""
-    }
+private fun RuleRow(place: Int, rule: Rule, vault: Vault, st: GeoStatus?, canUp: Boolean = false, canDown: Boolean = false, onDelete: (() -> Unit)? = null, handle: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
+    val who = ruleWho(rule, vault)
     val icons = rule.group?.apps?.toList() ?: rule.apps
     val where = rule.filter?.label ?: rule.own?.displayName ?: rule.site?.let(::ruleTitle) ?: rule.near?.title
     val more = when {
@@ -270,6 +297,7 @@ private fun RuleRow(place: Int, rule: Rule, vault: Vault, st: GeoStatus?, canUp:
             }
             if (rule.hasSwitch) Toggle(rule.on, { Store.setRuleOn(rule, it) }, Modifier.semantics { contentDescription = "Use the rule for ${where ?: who}" })
             if (onDelete != null) IconAction(TnIcons.Trash, "Delete the rule for ${where ?: who}", onDelete, size = Ds.controlSmall)
+            handle?.invoke()
             if (canUp || canDown) Column {
                 if (canUp) IconAction(TnIcons.ChevronUp, "Move ${where ?: who} up", { Store.moveOwnRule(rule.own!!.id, -1) }, size = Ds.controlSmall) else Box(Modifier.size(Ds.controlSmall))
                 if (canDown) IconAction(TnIcons.ChevronDown, "Move ${where ?: who} down", { Store.moveOwnRule(rule.own!!.id, 1) }, size = Ds.controlSmall) else Box(Modifier.size(Ds.controlSmall))
@@ -277,6 +305,19 @@ private fun RuleRow(place: Int, rule: Rule, vault: Vault, st: GeoStatus?, canUp:
         }
     }
 }
+
+/** Whose traffic [rule] is about. */
+@Composable
+private fun ruleWho(rule: Rule, vault: Vault): String = when {
+    rule.tunnel != null -> vault.titleOf(rule.tunnel!!)
+    rule.group != null -> rule.group!!.name
+    rule.everyone -> "Everyone"
+    else -> rule.apps.take(2).map { appName(it) }.joinToString(", ") + if (rule.apps.size > 2) " and ${rule.apps.size - 2} more" else ""
+}
+
+/** What to call [rule] where it is moved. */
+private fun ruleName(rule: Rule, vault: Vault): String =
+    rule.own?.displayName ?: rule.site?.let(::ruleTitle) ?: rule.near?.title ?: rule.group?.name ?: "the rule for ${rule.apps.size} apps"
 
 /** The rules that send sites to [target]: a connection's id, or what [AppRoutes] and [SiteRules] have for it. [onApps] opens the apps that go there. */
 @Composable

@@ -16,6 +16,8 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import app.tunely.Host
 import app.tunely.data.AdSettings
+import app.tunely.data.movable
+import app.tunely.data.firewallRules
 import app.tunely.data.AppGroup
 import app.tunely.data.AppMode
 import app.tunely.data.AppRoutes
@@ -268,6 +270,10 @@ class ScreensTest {
             Store.setTheme(mode)
             for (part in FirewallPart.entries) draw(File(out, "firewall-${part.name.lowercase()}-$mode.png"), 900) { App(host, tunnels, first = Page.FIREWALL, part = part) }
         }
+        // The rules in an order of the user's own: the lists above the apps that go direct.
+        Store.orderRules(Store.vault.value.firewallRules().filter { it.movable }.map { it.key }.sortedBy { !it.startsWith("own:") })
+        draw(File(out, "rules-order.png"), 900) { App(host, tunnels, first = Page.FIREWALL, part = FirewallPart.RULES) }
+        Store.orderRules(emptyList())
         for (part in listOf(FirewallPart.RULES, FirewallPart.LIVE)) draw(File(out, "${part.name.lowercase()}-readme.png")) { App(host, tunnels, first = Page.FIREWALL, part = part) }
         draw(File(out, "home-rules.png"), 1000, 1240) { App(host, tunnels) }
         // More than one network, and apps that are kept to one of them.

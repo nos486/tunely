@@ -8,7 +8,10 @@ import app.tunely.data.NetPin
 import app.tunely.data.OwnRule
 import app.tunely.data.Profile
 import app.tunely.data.Rule
+import app.tunely.data.RuleRanks
 import app.tunely.data.RuleSection
+import app.tunely.data.movable
+import app.tunely.data.withRuleOrder
 import app.tunely.data.section
 import app.tunely.data.withOwnRuleMoved
 import app.tunely.data.SiteRules
@@ -20,6 +23,7 @@ import app.tunely.data.withRuleOn
 import app.tunely.data.withoutRule
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -47,7 +51,7 @@ class FirewallRulesTest {
         assertEquals(
             listOf(
                 "weather,game>block", "slack>Port 25>block", "*>example.com:22>vpn", "bank>direct", "*>Office>b", "*>VPN>vpn", "*>LOCAL>direct",
-                "chat>vpn only", "chrome>vpn WIFI", "tube>b", "*>s-youtube>b", "*>tld-ir>direct", "*>de>a", "*>ir>direct",
+                "*>s-youtube>b", "*>tld-ir>direct", "*>de>a", "*>ir>direct", "chat>vpn only", "chrome>vpn WIFI", "tube>b",
             ),
             rules.map(::words),
         )
@@ -147,5 +151,37 @@ class FirewallRulesTest {
         // Nowhere to go.
         assertEquals(v, v.withOwnRuleMoved("a", -1))
         assertEquals("own:b", v.withOwnRuleMoved("b", -1).firewallRules().first { it.own != null }.key)
+    }
+
+    @Test
+    fun theRulesStandInTheOrderThatTheUserGaveThem() {
+        val usual = full.firewallRules()
+        val free = usual.filter { it.movable }.map { it.key }
+        assertEquals(usual.drop(3).map { it.key }, free)
+        // The usual order is not kept: nothing changes for the firewall.
+        assertTrue(full.withRuleOrder(free).ruleOrder.isEmpty())
+        assertNull(RuleRanks.of(full))
+
+        // The list for the office above the app that goes direct.
+        val moved = full.withRuleOrder(listOf("own:o") + (free - "own:o"))
+        val rules = moved.firewallRules()
+        assertEquals(usual.take(3), rules.take(3))
+        assertEquals(listOf("*>Office>b", "bank>direct", "*>VPN>vpn"), rules.drop(3).take(3).map(::words))
+        val ranks = RuleRanks.of(moved)!!
+        assertTrue(ranks.ofList("o") < ranks.ofApp("bank"))
+        assertTrue(ranks.ofApp("bank") < ranks.vpnNets && ranks.vpnNets < ranks.local && ranks.local < ranks.ofSite("de"))
+        assertTrue(ranks.ofSite("de") < ranks.ofApp("tube"))
+        assertEquals(RuleRanks.LAST, ranks.ofApp("unknown"))
+        // The app has to pass through Tunely now, so that what it sends to the office can go there.
+        assertEquals(setOf("bank"), ranks.held)
+        assertTrue("bank" in moved.looked)
+        assertFalse("bank" in full.looked)
+
+        // A rule that is made later stands behind the one that it usually follows, and a deleted one leaves no gap.
+        val more = moved.copy(ownRules = moved.ownRules + OwnRule(id = "n", name = "New", sites = listOf("new.example"), target = "a"))
+        assertEquals(listOf("*>Office>b", "*>New>a", "bank>direct"), more.firewallRules().drop(3).take(3).map(::words))
+        assertEquals(listOf("bank>direct", "*>VPN>vpn"), moved.withoutRule(rules[3]).firewallRules().drop(3).take(2).map(::words))
+        // Back to the usual order.
+        assertEquals(usual, moved.withRuleOrder(emptyList()).copy(ruleOrder = emptyList()).firewallRules())
     }
 }

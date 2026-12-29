@@ -4,6 +4,7 @@ import app.tunely.Background
 import app.tunely.Host
 import app.tunely.XrayCore
 import app.tunely.data.AppRoutes
+import app.tunely.data.RuleRanks
 import app.tunely.data.DnsRoute
 import app.tunely.data.DnsSettings
 import app.tunely.data.LogBus
@@ -414,7 +415,8 @@ class MacHost(
         val exit = if (v.on) r.routed[app]?.let(exits::port) else null
         val own = r.apps[app].takeIf { v.on || it != AppRoutes.BLOCK }
         val target = own ?: if (v.on && r.othersBlocked) AppRoutes.BLOCK else if (r.onlyListed) AppRoutes.DIRECT else null
-        if (socksPort > 0 || target == AppRoutes.BLOCK) return DnsFront.Route(DnsFront.BY_TARGET, app = target, pkg = pkg, only = only, exit = exit)
+        val rank = app?.takeIf { v.on && own != null }?.let { RuleRanks.of(v)?.ofApp(it) } ?: RuleRanks.LAST
+        if (socksPort > 0 || target == AppRoutes.BLOCK) return DnsFront.Route(DnsFront.BY_TARGET, app = target, pkg = pkg, only = only, exit = exit, rank = rank)
         if (only) {
             val id = own?.takeIf { it != SiteRules.VPN } ?: v.plan.lastOrNull()?.id
             return DnsFront.Route(id?.let { OnNet.portOf(it, NetPin.ANY) } ?: 0, app = own ?: SiteRules.VPN, pkg = pkg, only = true)

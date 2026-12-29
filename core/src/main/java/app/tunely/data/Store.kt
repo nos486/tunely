@@ -557,6 +557,9 @@ object Store {
     @Synchronized
     fun setRuleOn(rule: Rule, on: Boolean) = save(_vault.value.withRuleOn(rule, on))
 
+    /** Puts the rules that can be moved in the order of [keys]; see [withRuleOrder]. */
+    fun orderRules(keys: List<String>) = save(_vault.value.withRuleOrder(keys))
+
     /** Deletes [rule]; see [withoutRule]. */
     fun removeRule(rule: Rule) = save(_vault.value.withoutRule(rule))
 

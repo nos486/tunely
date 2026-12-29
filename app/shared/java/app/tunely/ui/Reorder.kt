@@ -10,7 +10,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -32,7 +31,7 @@ import androidx.compose.ui.zIndex
 fun <T> List<T>.moved(from: Int, to: Int): List<T> = toMutableList().apply { add(to, removeAt(from)) }
 
 /**
- * Rows of the same height that can be put in another order. [row] gets the handle to drag it by.
+ * Rows that can be put in another order; they need not be of the same height. [row] gets the handle to drag it by.
  * [onOrder] is told once the row is let go.
  */
 @Composable
@@ -40,7 +39,7 @@ fun <T> Reorderable(items: List<T>, id: (T) -> String, name: (T) -> String, onOr
     var list by remember(items) { mutableStateOf(items) }
     var held by remember(items) { mutableStateOf<String?>(null) }
     var shift by remember(items) { mutableFloatStateOf(0f) }
-    var height by remember { mutableIntStateOf(0) }
+    val heights = remember { HashMap<String, Int>() }
     val done by rememberUpdatedState(onOrder)
     Column {
         list.forEachIndexed { index, item ->
@@ -51,7 +50,7 @@ fun <T> Reorderable(items: List<T>, id: (T) -> String, name: (T) -> String, onOr
                     Modifier.zIndex(if (on) 1f else 0f).graphicsLayer {
                         translationY = if (on) shift else 0f
                         alpha = if (on) 0.85f else 1f
-                    }.onSizeChanged { height = it.height },
+                    }.onSizeChanged { heights[key] = it.height },
                 ) {
                     row(index, item) {
                         Box(
@@ -81,12 +80,15 @@ fun <T> Reorderable(items: List<T>, id: (T) -> String, name: (T) -> String, onOr
                                         change.consume()
                                         shift += by.y
                                         val at = list.indexOfFirst { id(it) == key }
-                                        if (height > 0 && shift > height / 2 && at < list.lastIndex) {
+                                        // It changes places with a neighbour once it is half over it, and is then that one's height further.
+                                        val below = list.getOrNull(at + 1)?.let { heights[id(it)] } ?: 0
+                                        val above = list.getOrNull(at - 1)?.let { heights[id(it)] } ?: 0
+                                        if (below > 0 && shift > below / 2) {
                                             list = list.moved(at, at + 1)
-                                            shift -= height
-                                        } else if (height > 0 && shift < -height / 2 && at > 0) {
+                                            shift -= below
+                                        } else if (above > 0 && shift < -above / 2) {
                                             list = list.moved(at, at - 1)
-                                            shift += height
+                                            shift += above
                                         }
                                     }
                                 },

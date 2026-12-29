@@ -60,8 +60,8 @@ data class Rule(
 }
 
 /**
- * The parts of the list, in the order that they come in it. Which part wins over which is how the firewall works,
- * so a rule can't be moved from one to another.
+ * The parts of the list, in the order that they usually come in it. The first three always stand first. The rules of the
+ * others can be put in an order of the user's own ([Vault.ruleOrder]), and then the list has no parts for them.
  */
 enum class RuleSection(val title: String, val about: String) {
     BLOCKED("Blocked apps", "No internet, for anything that they send"),
@@ -70,8 +70,8 @@ enum class RuleSection(val title: String, val about: String) {
     DIRECT("Direct apps", "Around the VPN, for all but the sites and ports above"),
     LISTS("Your lists", "Addresses and sites that you typed in. The narrower one wins, and of two alike the upper one"),
     NEAR("Private networks", "Addresses that are not on the internet"),
-    APPS("Apps with a way of their own", "A connection, the VPN, or one network only"),
     SITES("Services and countries", "For what no rule above is about"),
+    APPS("Apps with a way of their own", "A connection, the VPN, or one network only, for what no rule above is about"),
 }
 
 /** The part of the list that the rule stands in. */
@@ -111,12 +111,36 @@ fun Vault.withOwnRuleMoved(id: String, by: Int): Vault {
  *  4. apps that go direct, which do so for everything else
  *  5. the user's own lists of sites and addresses
  *  6. the private networks behind a VPN, then all other private addresses
- *  7. apps with another way: a connection, the VPN, or only a limit to one network
- *  8. services, then all of .ir, then countries
+ *  7. services, then all of .ir, then countries
+ *  8. apps with another way: a connection, the VPN, or only a limit to one network
+ *
+ * From step 4 on that is only the usual order: with [Vault.ruleOrder] those rules stand as the user put them, and the
+ * first of them that is about something decides.
  *
  * Apps that have the same way and the same limits are one rule. What is switched off stays in its place.
  */
 fun Vault.firewallRules(): List<Rule> {
+    val usual = usualRules()
+    if (ruleOrder.isEmpty()) return usual
+    val at = ruleOrder.withIndex().associate { it.value to it.index }
+    val (free, fixed) = usual.partition { it.movable }
+    // A rule that was made after the order stands behind the one that it usually follows.
+    var last = -1
+    val placed = free.map { r -> at[r.key]?.let { last = it; Triple(it, 0, r) } ?: Triple(last, 1, r) }
+    return fixed + placed.withIndex().sortedWith(compareBy({ it.value.first }, { it.value.second }, { it.index })).map { it.value.third }
+}
+
+/** Whether the rule can be put above or below others. Blocked apps, tunnels, and rules for single sites and ports always come first. */
+val Rule.movable: Boolean get() = section.ordinal >= RuleSection.DIRECT.ordinal
+
+/** With the rules that can be moved in the order of [keys]. In the usual order nothing is kept. */
+fun Vault.withRuleOrder(keys: List<String>): Vault {
+    val usual = usualRules().filter { it.movable }.map { it.key }
+    val known = keys.distinct().filter { it in usual }
+    return copy(ruleOrder = if (known == usual) emptyList() else known)
+}
+
+private fun Vault.usualRules(): List<Rule> {
     val routes = appRoutes
     val known = (routes.apps.keys + routes.pinned.keys + routes.vpnOnly).filterNot { it in AppRoutes.ALWAYS_OUTSIDE || routes.isByGroup(it) && it !in routes.pinned && it !in routes.vpnOnly }
     val byWay = known.groupBy { app ->
@@ -151,7 +175,7 @@ fun Vault.firewallRules(): List<Rule> {
     )
 
     return apps.filter { stage(it) == 0 } + tunnelRules() + own.sortedWith(NARROWER) + every.sortedWith(NARROWER) +
-        apps.filter { stage(it) == 1 } + lists + near + apps.filter { stage(it) == 2 } + sites
+        apps.filter { stage(it) == 1 } + lists + near + sites + apps.filter { stage(it) == 2 }
 }
 
 private fun Vault.tunnelRules(): List<Rule> = tunnels.filter { it.givesInternet }.flatMap { t ->
@@ -247,3 +271,52 @@ val Rule.deletable: Boolean get() = kind != Rule.Made.NEAR && (kind != Rule.Made
 
 /** Whether [rule] can be switched off and on again without losing it. */
 val Rule.hasSwitch: Boolean get() = kind == Rule.Made.FILTER || kind == Rule.Made.LIST || kind == Rule.Made.NEAR || exception != null
+
+/**
+ * Where the rules stand in the user's own order ([Vault.ruleOrder]), for the firewall: of the rules about an app and
+ * about a place, the upper one decides. A smaller number is further up.
+ */
+class RuleRanks(vault: Vault) {
+    private val rules = vault.firewallRules()
+    private val byKey = rules.withIndex().associate { it.value.key to it.index }
+    private val byApp = HashMap<String, Int>()
+
+    init {
+        rules.forEachIndexed { i, r -> if (r.kind == Rule.Made.APPS) r.apps.forEach { byApp.putIfAbsent(it, i) } }
+        // An app's own rule comes before that of its group.
+        rules.forEachIndexed { i, r -> if (r.kind == Rule.Made.GROUP) r.group!!.apps.forEach { byApp.putIfAbsent(it, i) } }
+    }
+
+    /** The rule that says where [app] goes. [LAST] if it does what all other apps do. */
+    fun ofApp(app: String): Int = byApp[app] ?: LAST
+    fun ofList(id: String): Int = byKey["own:$id"] ?: LAST
+    fun ofSite(key: String): Int = byKey["site:$key"] ?: LAST
+    val vpnNets: Int = byKey["near:vpn"] ?: LAST
+    val local: Int = byKey["near:local"] ?: LAST
+
+    /**
+     * Apps that go direct, but below a rule that sends some places through a connection or blocks them. Their traffic
+     * has to pass through Tunely one by one, where a system would otherwise leave them out of the VPN.
+     */
+    val held: Set<String> = run {
+        val first = rules.indexOfFirst {
+            it.on && it.way != AppRoutes.DIRECT && (it.kind == Rule.Made.LIST || it.kind == Rule.Made.SITES || it.near == Rule.Near.VPN)
+        }
+        if (first < 0) emptySet()
+        else rules.drop(first + 1).filter { it.way == AppRoutes.DIRECT && (it.kind == Rule.Made.APPS || it.kind == Rule.Made.GROUP) }
+            .flatMap { r -> r.group?.apps?.filter { byApp[it] == byKey[r.key] } ?: r.apps }.toSet()
+    }
+
+    companion object {
+        const val LAST = Int.MAX_VALUE
+
+        @Volatile private var made: Pair<Vault, RuleRanks>? = null
+
+        /** For [vault], or null while its rules are in the usual order, which the firewall knows by itself. */
+        fun of(vault: Vault): RuleRanks? {
+            if (vault.ruleOrder.isEmpty()) return null
+            made?.let { if (it.first === vault) return it.second }
+            return RuleRanks(vault).also { made = vault to it }
+        }
+    }
+}

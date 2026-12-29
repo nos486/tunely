@@ -165,6 +165,26 @@ object GeoRules {
         return runCatching { InetAddress.getByName(host).address }.getOrNull()?.let { targetOf(it, learned) }
     }
 
+    /**
+     * Of the rules about [host], the one that [rank] puts first: its key and where it sends things. For rules in an
+     * order that the user made; [learned] as in [targetOf]. [decided] is told if it is what decides.
+     */
+    fun firstOf(host: String, learned: Boolean = true, rank: (String) -> Int): Pair<String, String>? {
+        val entries = entries()
+        if (entries.isEmpty()) return null
+        val found = if (':' !in host && parseIpv4(host) == null) host.lowercase().trimEnd('.').let { n -> entries.filter { it.list.matchesDomain(n) } }
+        else {
+            val address = runCatching { InetAddress.getByName(host).address }.getOrNull() ?: return null
+            val known = if (learned) this.learned[ByteBuffer.wrap(address)]?.takeIf { it.second > System.currentTimeMillis() }?.first else null
+            val ip = if (address.size == 4) ByteBuffer.wrap(address).int.toLong() and 0xFFFFFFFFL else null
+            entries.filter { it.key == known || ip != null && it.list.matchesIp(ip) }
+        }
+        return found.minByOrNull { rank(it.key) }?.let { it.key to it.target }
+    }
+
+    /** Notes that the rule [key] decided about something now. */
+    fun decided(key: String) = Pulse.hit(Shortcuts.rule(key))
+
     /** The one of [keys] that the site [name] belongs to, or else the address [ip], as rules would be tried. */
     fun siteOf(name: String?, ip: String?, keys: Collection<String>): String? {
         val all = lists
