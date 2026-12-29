@@ -185,8 +185,6 @@ fun RulesList(padding: PaddingValues, onAdd: () -> Unit, onOpen: (String) -> Uni
     ofTunnel?.let { r -> if (r.exception == null) ExitSheet(r.tunnel!!, vault) { ofTunnel = null } else TunnelRuleSheet(r.tunnel!!, r.exception) { ofTunnel = null } }
 }
 
-/** One rule: its place in the list, who it is about, where to, and the way out. */
-@Composable
 /** The name of a part of the list, how many rules it has, and what they have in common. A tap folds it. */
 @Composable
 private fun SectionHead(s: RuleSection, count: Int, shut: Boolean, onClick: () -> Unit) {
@@ -202,6 +200,7 @@ private fun SectionHead(s: RuleSection, count: Int, shut: Boolean, onClick: () -
     }
 }
 
+/** One rule: its place in the list, who it is about, where to, and the way out. */
 @Composable
 private fun RuleRow(place: Int, rule: Rule, vault: Vault, st: GeoStatus?, canUp: Boolean = false, canDown: Boolean = false, onClick: () -> Unit) {
     val who = when {
