@@ -79,6 +79,10 @@ fun LaneCard(lane: Lane, look: LaneLook, st: TunnelStatus?, exit: ExitIp?, place
             Icon(TnIcons.Route, "Sites", Modifier.size(13.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             Muted(lane.sites.joinToString(", "), lines = 1)
         }
+        if (lane.nets.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Icon(TnIcons.Servers, "Networks", Modifier.size(13.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(lane.netsText, fontFamily = Mono, fontSize = Ds.textMono, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
         GateRows(lane, place, { onGate(it.rules.first()) }) { gate ->
             val open = gateOpen(gate)
             val rate = gateRate(gate)

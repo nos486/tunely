@@ -398,13 +398,13 @@ private fun GraphCard(order: List<ChainEntry>, host: MacHost, actions: Actions, 
     val used = remember(history, today) { history.apps(RECENT_DAYS, today).map { it.first }.filterNot(::isNoApp) }
     val wall by host.wall.collectAsState()
     // The rules of the firewall hold already, so the graph shows what is, not what would be.
-    val holds = wall.up && !otherVpn && !on && vault.appRoutes.vpnOnly.isNotEmpty()
+    val holds = wall.up && !otherVpn && !on && (vault.appRoutes.vpnOnly.isNotEmpty() || whole && vault.sideConnections.isNotEmpty())
     val users by ProxyUse.users.collectAsState()
     val lanes = remember(vault, used, last, order, whole, holds) {
         if (holds) lanesOfWall(vault, used, last)
         else if (whole) lanesOf(vault, used, last, chain = order, gates = true)
         // The proxy settings don't tell which app asks, so rules for apps are of no use.
-        else lanesOf(vault.copy(appRoutes = AppRoutes()), emptyList(), chain = order).map {
+        else lanesOf(vault.copy(appRoutes = AppRoutes(), netsOnly = emptySet(), vpnNetsOn = false), emptyList(), chain = order).map {
             when {
                 it.kind == LaneKind.VPN && !vault.restDirect -> it.copy(who = "Browsers and the like")
                 it.kind == LaneKind.DIRECT -> it.copy(who = "Programs without proxy support")
@@ -422,7 +422,7 @@ private fun GraphCard(order: List<ChainEntry>, host: MacHost, actions: Actions, 
     }
     fun open(lane: Lane) {
         when {
-            lane.kind == LaneKind.PROXY -> actions.open(Over.Details(lane.profile!!.id))
+            lane.kind == LaneKind.PROXY || lane.netsOnly -> actions.open(Over.Details(lane.profile!!.id))
             !whole -> if (lane.profile != null) actions.open(Over.Details(lane.profile.id)) else actions.firewall(FirewallPart.RULES)
             // What the card shows is what opens: the rules when it has only sites.
             lane.apps.isEmpty() && lane.sites.isNotEmpty() -> actions.firewall(FirewallPart.RULES)
@@ -438,6 +438,7 @@ private fun GraphCard(order: List<ChainEntry>, host: MacHost, actions: Actions, 
             Heading("Where traffic goes")
             Note(
                 when {
+                    holds && vault.appRoutes.vpnOnly.isEmpty() -> "The VPN is off. Only the networks shown here go through a connection"
                     holds -> "The VPN is off, but \"VPN only\" apps still use it"
                     on && !vault.on -> "Now programs go direct. With the firewall on, they go through the VPN."
                     on -> "Click a way to change who takes it"
@@ -544,6 +545,10 @@ private fun LaneCard(lane: Lane, look: LaneLook, st: TunnelStatus?, exit: ExitIp
         if (lane.sites.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Icon(TnIcons.Route, "Sites", Modifier.size(13.dp), tint = muted)
             Note(lane.sites.joinToString(", "), lines = 1)
+        }
+        if (lane.nets.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Icon(TnIcons.Servers, "Networks", Modifier.size(13.dp), tint = muted)
+            Text(lane.netsText, fontFamily = Mono, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         GateRows(lane, place, onGate) { gate ->
             val open = gateOpen(gate)

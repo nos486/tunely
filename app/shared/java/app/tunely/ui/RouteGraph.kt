@@ -301,6 +301,9 @@ val Gate.title: String get() = exit?.let { it.name.ifEmpty { it.card } } ?: rule
 /** More about the network of a computer: "eth0, gateway 192.168.1.1". Empty for all others. */
 val Gate.detail: String get() = exit?.let { e -> listOfNotNull(e.card.takeIf { e.name.isNotEmpty() && it != e.name }, e.gateway.takeIf { it.isNotEmpty() }?.let { "gateway $it" }).joinToString(", ") }.orEmpty()
 
+/** The networks of a way in one line: "192.168.1.0/24, 10.0.0.0/8 and 2 more". */
+val Lane.netsText: String get() = nets.take(3).joinToString(", ") + if (nets.size > 3) " and ${nets.size - 3} more" else ""
+
 /** The rows of a card that the lines of its gates lead to. [content] shows some apps and what they are kept to. A tap opens the list, as the station does. */
 @Composable
 fun GateRows(lane: Lane, place: LanePlace, onGate: (Gate) -> Unit, content: @Composable RowScope.(Gate) -> Unit) = lane.gates.forEach { gate ->
@@ -341,7 +344,7 @@ private fun lookOf(lane: Lane, statuses: Map<String, TunnelStatus>, on: Boolean,
         LaneKind.DIRECT -> LaneLook(Palette.good(dark), flows = lane.who != NOTHING, closed = false, TnIcons.Globe, rate)
         LaneKind.BLOCKED -> LaneLook(Palette.bad(dark), flows = false, closed = true, TnIcons.Close)
         LaneKind.PROXY -> LaneLook(accent, flows = up, closed = false, null, rate)
-        else -> LaneLook(accent, flows = (on || !lane.open) && up && lane.who != NOTHING, closed = false, null, rate)
+        else -> LaneLook(accent, flows = (on || !lane.open || lane.side) && up && lane.who != NOTHING, closed = false, null, rate)
     }
 }
 
@@ -352,7 +355,6 @@ private fun gateLookOf(lane: Lane, gate: Gate, statuses: Map<String, TunnelStatu
     return LaneLook(if (direct) Palette.good(dark) else accent, flows = open && up, closed = false, null, rate)
 }
 
-private const val NOTHING = "Nothing now"
 private const val DOTS = 3
 
 private fun DrawScope.link(from: Offset, to: Offset, straight: Float, look: LaneLook, run: State<Float>) {

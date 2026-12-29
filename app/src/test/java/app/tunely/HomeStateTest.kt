@@ -154,6 +154,25 @@ class HomeStateTest {
         assertEquals(listOf(false, false, true, true), lanes.map { it.open })
     }
 
+    @Test fun theNetworksBehindAConnectionHaveALane() {
+        val net = listOf("192.168.1.0/24")
+        val only = "Only these networks, no apps"
+        val side = vault.copy(netsOnly = setOf(own.id), vpnNets = mapOf(own.id to net))
+        // Next to a VPN, and without one.
+        val beside = lanesOf(side, listOf("chat"), gates = true)
+        assertEquals(listOf(LaneKind.VPN, LaneKind.OWN, LaneKind.DIRECT), beside.map { it.kind })
+        assertEquals(Triple(only, net, true), beside[1].let { Triple(it.who, it.nets, it.netsOnly) })
+        val off = side.copy(chain = emptyList(), lastChain = chain)
+        assertEquals(listOf("Off", only, "All other apps"), lanesOfWall(off, listOf("chat")).map { it.who })
+        // The one that "Connect" would start: now it is there only for its networks.
+        val same = lanesOfWall(off.copy(lastChain = listOf(ChainEntry(own.id, vpn = true))), listOf("chat"))
+        assertEquals(listOf(LaneKind.OWN to only, LaneKind.DIRECT to "All other apps"), same.map { it.kind to it.who })
+        assertEquals("Its networks are not known yet", lanesOfWall(off.copy(vpnNets = emptyMap()), emptyList())[1].who)
+        // The VPN itself, when everything without a rule goes direct.
+        val main = lanesOf(vault.copy(restDirect = true, siteRules = emptyMap(), vpnNets = mapOf(last.id to net)), emptyList())
+        assertEquals(LaneKind.VPN to only, main[0].kind to main[0].who)
+    }
+
     @Test fun whenOthersGoDirectOnlyChosenAppsAreInside() {
         val routes = AppRoutes(mapOf("work" to own.id), othersDirect = true)
         val lanes = lanesOf(vault.copy(appRoutes = routes), listOf("chat"), split = true)

@@ -36,14 +36,23 @@ data class Lane(
     val sites: List<String> = emptyList(),
     /** The apps that come here by a line of their own. They are not in [apps]. */
     val gates: List<Gate> = emptyList(),
+    /** The private networks behind the connection, as 10.0.0.0/8, whose addresses go through it whoever asks for them. */
+    val nets: List<String> = emptyList(),
+    /** The connection is on only for its [nets], also while the VPN is off. */
+    val side: Boolean = false,
 ) {
     val key: String get() = profile?.id ?: kind.name
 
     /** Something comes here by the ordinary line too, or nothing at all does. */
-    val open: Boolean get() = gates.isEmpty() || apps.isNotEmpty() || sites.isNotEmpty() || who == ALL_OTHERS
+    val open: Boolean get() = gates.isEmpty() || apps.isNotEmpty() || sites.isNotEmpty() || nets.isNotEmpty() || who == ALL_OTHERS
+
+    /** No app and no site goes here, only what is in the networks behind it. */
+    val netsOnly: Boolean get() = kind == LaneKind.OWN && (side || nets.isNotEmpty()) && apps.isEmpty() && gates.isEmpty() && sites.isEmpty()
 }
 
 private const val ALL_OTHERS = "All other apps"
+internal const val NOTHING = "Nothing now"
+private const val OFF = "Off"
 
 private fun count(n: Int) = if (n == 1) "1 app" else "$n apps"
 
@@ -71,6 +80,26 @@ private fun Lane.gated(routes: AppRoutes): Lane {
     )
 }
 
+/** With the networks behind the connections, each on the way of its own. One that nothing else uses gets a way for them. */
+private fun List<Lane>.withNets(vault: Vault): List<Lane> {
+    val nets = vault.vpnNetsNow.toMap()
+    val side = vault.sideConnections.toSet()
+    if (nets.isEmpty() && side.isEmpty()) return this
+    fun who(id: String) = if (id in nets) "Only these networks, no apps" else "Its networks are not known yet"
+    val known = map { lane ->
+        val id = lane.profile?.id
+        if (id == null || id !in nets && id !in side) return@map lane
+        val idle = lane.apps.isEmpty() && lane.gates.isEmpty() && lane.sites.isEmpty() && (lane.who == NOTHING || lane.who == OFF || lane.kind == LaneKind.PROXY && id in side)
+        lane.copy(nets = nets[id].orEmpty(), side = id in side, who = if (idle) who(id) else lane.who, kind = if (idle && id in side) LaneKind.OWN else lane.kind)
+    }
+    val here = known.mapNotNull { it.profile?.id }.toSet()
+    val more = (nets.keys + side).filter { it !in here }.mapNotNull { id -> vault.shownProfiles.firstOrNull { it.id == id } }.map { p ->
+        Lane(LaneKind.OWN, p, vault.pathOf(p.id).dropLast(1).mapNotNull { id -> vault.profiles.firstOrNull { it.id == id }?.displayName }, who(p.id), nets = nets[p.id].orEmpty(), side = p.id in side)
+    }
+    val at = known.indexOfFirst { it.kind == LaneKind.DIRECT }
+    return known.take(at) + more + known.drop(at)
+}
+
 /** The latest first, by when each was used, or for those around the VPN when it was on the screen if that is known. */
 private fun List<Lane>.sorted(last: Map<String, Long>, opened: Map<String, Long>) = map { lane ->
     val times = if (lane.kind == LaneKind.DIRECT && opened.isNotEmpty()) opened else last
@@ -95,17 +124,17 @@ fun lanesOfWall(vault: Vault, used: List<String>, last: Map<String, Long> = empt
     if (top != null) lanes += ways[SiteRules.VPN].orEmpty().let { apps ->
         Lane(
             if (top.vpn) LaneKind.VPN else LaneKind.PROXY, byId[top.id], plan.dropLast(1).map { byId.getValue(it.id).displayName },
-            who = if (apps.isNotEmpty()) count(apps.size) else if (top.vpn) "Off" else "Only apps you point at it", apps = apps,
+            who = if (apps.isNotEmpty()) count(apps.size) else if (top.vpn) OFF else "Only apps you point at it", apps = apps,
         )
     }
     ways.filterKeys { it in byId && it != top?.id }.forEach { (id, apps) ->
         lanes += Lane(LaneKind.OWN, byId[id], vault.pathOf(id).dropLast(1).mapNotNull { byId[it]?.displayName }, count(apps.size), apps)
     }
     val direct = ways[AppRoutes.DIRECT].orEmpty()
-    lanes += Lane(LaneKind.DIRECT, null, who = if (routes.othersBlocked) (if (direct.isEmpty()) "Nothing now" else count(direct.size)) else ALL_OTHERS, apps = direct)
+    lanes += Lane(LaneKind.DIRECT, null, who = if (routes.othersBlocked) (if (direct.isEmpty()) NOTHING else count(direct.size)) else ALL_OTHERS, apps = direct)
     val blocked = ways[AppRoutes.BLOCK].orEmpty()
     if (routes.othersBlocked || blocked.isNotEmpty()) lanes += Lane(LaneKind.BLOCKED, null, who = if (routes.othersBlocked) ALL_OTHERS else count(blocked.size), apps = blocked)
-    return lanes.sorted(last, opened).map { it.gated(routes) }
+    return lanes.sorted(last, opened).map { it.gated(routes) }.withNets(vault)
 }
 
 /**
@@ -139,8 +168,8 @@ fun lanesOf(vault: Vault, used: List<String>, last: Map<String, Long> = emptyMap
             who = when {
                 !vpn -> "Only apps you point at it"
                 // Rules for sites are of no use to an app that is blocked.
-                othersBlocked -> if (own.isEmpty()) "Nothing now" else count(own.size)
-                vault.appRoutes.onlyListed || vault.restDirect -> if (own.isEmpty()) (if (sites.isEmpty()) "Nothing now" else "Only these sites") else count(own.size)
+                othersBlocked -> if (own.isEmpty()) NOTHING else count(own.size)
+                vault.appRoutes.onlyListed || vault.restDirect -> if (own.isEmpty()) (if (sites.isEmpty()) NOTHING else "Only these sites") else count(own.size)
                 given.isEmpty() -> "All apps"
                 else -> ALL_OTHERS
             },
@@ -160,7 +189,7 @@ fun lanesOf(vault: Vault, used: List<String>, last: Map<String, Long> = emptyMap
         who = when {
             !vpn -> "All apps"
             !othersBlocked && (vault.appRoutes.onlyListed || vault.restDirect) -> ALL_OTHERS
-            direct.isEmpty() && sitesOf(AppRoutes.DIRECT).isEmpty() -> "Nothing now"
+            direct.isEmpty() && sitesOf(AppRoutes.DIRECT).isEmpty() -> NOTHING
             direct.isEmpty() -> "Only these sites"
             else -> count(direct.size)
         },
@@ -175,5 +204,5 @@ fun lanesOf(vault: Vault, used: List<String>, last: Map<String, Long> = emptyMap
         apps = blocked + if (othersBlocked) used.filter { it !in given && vault.wayOfApp(it) == AppRoutes.BLOCK } else emptyList(),
         sites = closed,
     )
-    return lanes.sorted(last, opened).map { if (gates) it.gated(vault.appRoutes) else it }
+    return lanes.sorted(last, opened).map { if (gates) it.gated(vault.appRoutes) else it }.withNets(vault)
 }
