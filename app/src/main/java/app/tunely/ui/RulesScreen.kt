@@ -292,7 +292,7 @@ private fun RuleRow(place: Int, rule: Rule, vault: Vault, st: GeoStatus?, canUp:
                 if (st?.error != null && !st.updating) Text("Download failed: ${st.error}", fontSize = Ds.textMeta, color = StatusColors.Bad)
             }
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                if (rule.on) Tag(wayName(rule, vault), targetTone(rule.way), modifier = Modifier.widthIn(max = 124.dp)) else Tag("Off")
+                if (rule.on) Tag(wayName(rule, vault), targetTone(rule.way), modifier = Modifier.widthIn(max = if (handle != null && rule.hasSwitch) 84.dp else 124.dp)) else Tag("Off")
                 NetTag(rule.net)
             }
             if (rule.hasSwitch) Toggle(rule.on, { Store.setRuleOn(rule, it) }, Modifier.semantics { contentDescription = "Use the rule for ${where ?: who}" })
