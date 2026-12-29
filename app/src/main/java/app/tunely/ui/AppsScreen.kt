@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -223,6 +224,8 @@ fun PickAppsScreen(
     val everyone = vpn && make == null && vault.allUseVpn
     /** What is ticked, or null as long as nothing was changed. */
     var ticks by remember(target) { mutableStateOf<Set<String>?>(null) }
+    /** The user is asked whether the rule for these apps is to go. */
+    var deleting by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     val apps by produceState<List<AppInfo>?>(null) {
         // The ones already chosen come first, and stay there while ticks change.
@@ -285,10 +288,26 @@ fun PickAppsScreen(
         }
     }
 
+    if (deleting) AlertDialog(
+        onDismissRequest = { deleting = false },
+        properties = SafeDialog,
+        title = { Text("Delete this rule?") },
+        text = { Text(if (before.size == 1) "Its app then does what its group does, or all other apps." else "Its ${before.size} apps then do what their group does, or all other apps.") },
+        confirmButton = {
+            GhostButton(onClick = {
+                deleting = false
+                ticks = emptySet()
+                onBack()
+            }) { Text("Delete", color = StatusColors.Bad) }
+        },
+        dismissButton = { GhostButton(onClick = { deleting = false }) { Text("Cancel") } },
+    )
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             BackTopBar(if (direct) DIRECT_TITLE else if (block) BLOCK_TITLE else if (only) VPN_ONLY_TITLE else if (net != null) net.title else if (vpn) (if (routes.othersBlocked) "Apps with internet" else "Apps that use the VPN") else "Apps for ${profile?.displayName}", onBack) {
+                // The rule goes when none of its apps is left: the page saves what is ticked as it closes.
+                if (make == null && !vpn && apps != null && before.isNotEmpty()) IconAction(TnIcons.Trash, "Delete this rule", { deleting = true }, tint = StatusColors.Bad)
                 if (make == null) PrimaryButton(onClick = onBack) { Text("Done") }
                 else PrimaryButton(onClick = {
                     switchProfile { Store.addRoutes(make.copy(appRoutes = routes.assign(target, apps.orEmpty().map { it.pkg }.filter { it in chosen }))) }
