@@ -194,7 +194,7 @@ class HomeStateTest {
             appRoutes = AppRoutes(mapOf("bank" to AppRoutes.DIRECT), filters = mapOf("mail" to listOf(Filter("a.example", target = own.id)), AppRoutes.EVERY to listOf(Filter("bad.example"), Filter("off.example", on = false)))),
             ownRules = listOf(OwnRule(name = "Office", sites = listOf("10.0.0.0/8"), target = own.id), OwnRule(name = "Unused", sites = listOf("b.example"), on = false)),
             siteRules = mapOf("s-tiktok" to AppRoutes.BLOCK, "ir" to AppRoutes.DIRECT),
-            tunnels = listOf(PortTunnel(server = server.id, forward = Forward(type = ForwardType.REMOTE_SOCKS), on = true, exit = AppRoutes.DIRECT)),
+            tunnels = listOf(PortTunnel(server = server.id, forward = Forward(type = ForwardType.REMOTE_SOCKS), on = true, way = AppRoutes.DIRECT)),
         )
         val lanes = lanesOf(full, listOf("chat"), gates = true)
         val rules = said(lanes)
