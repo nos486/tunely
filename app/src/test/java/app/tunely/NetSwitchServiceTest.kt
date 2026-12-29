@@ -7,14 +7,13 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import androidx.test.core.app.ApplicationProvider
 import app.tunely.data.ChainEntry
-import app.tunely.data.Kind
 import app.tunely.data.NetPin
 import app.tunely.data.NetRule
-import app.tunely.data.Profile
 import app.tunely.data.Store
 import app.tunely.data.Vault
 import app.tunely.service.TunnelService
 import app.tunely.service.WifiName
+import app.tunely.tunnel.wireGuardProfile
 import app.tunely.vpn.PinnedNetworks
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
@@ -26,6 +25,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowNetworkCapabilities
+import java.util.Base64
 
 /** The service connects what the user chose for the network that the phone comes to. */
 @RunWith(RobolectricTestRunner::class)
@@ -46,8 +46,9 @@ class NetSwitchServiceTest {
         }
         PinnedNetworks.init(ctx)
         Store.init()
-        val a = Profile(kind = Kind.WIREGUARD, name = "A", host = "127.0.0.1", port = 9)
-        val b = Profile(kind = Kind.WIREGUARD, name = "B", host = "127.0.0.1", port = 9)
+        // Nobody answers there, so they go on trying. Without a file that can be used they would give up, and leave the chain at some moment of this test.
+        val key = Base64.getEncoder().encodeToString(ByteArray(32) { 7 })
+        val (a, b) = listOf("A", "B").map { wireGuardProfile("[Interface]\nPrivateKey = $key\nAddress = 10.0.0.2/32\n[Peer]\nPublicKey = $key\nEndpoint = 127.0.0.1:9\n", it) }
         val vault = Store.javaClass.getDeclaredField("_vault").apply { isAccessible = true }.get(Store) as MutableStateFlow<Vault>
         // The firewall is off: whether Android allows the VPN is not what this is about.
         vault.value = Vault(profiles = listOf(a, b), power = false, netRules = listOf(NetRule(net = NetPin.WIFI, use = a.id), NetRule(net = NetPin.MOBILE, use = b.id), NetRule(net = NetPin.LAN, use = NetRule.OFF)))
