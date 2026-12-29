@@ -103,7 +103,7 @@ function rings(t) { for (let j = 0; j < 3; j++) { const p = pr(t, 1.5 + j * .13,
 const ADS = [['50% OFF', '#B45309'], ['You won!', '#C02667'], ['Tracker', '#8E4EC6'], ['AD', '#C2500A'], ['Click here', '#C02667']];
 function ads(t) {
   const up = eo(pr(t, .3, .3)), pad = small ? 11 : 20, rx = PW / 2 + pad, ry = PW * 1.045 + pad, z = small ? 16 : 24; if (!up) return;
-  g.globalAlpha = up; box(X - rx, Y - ry, 2 * rx, 2 * ry, PW * .137 + pad, null, C.cy); g.globalAlpha = 1;
+  g.globalAlpha = up; box(X - rx, Y - ry, 2 * rx, 2 * ry, PW * .105 + pad, null, C.cy); g.globalAlpha = 1;
   for (let i = 0; i < 8; i++) {
     const hit = .65 + i * .27, side = i % 2 ? 1 : -1, [s, c] = ADS[i % 5], p = pr(t, hit - .5, .5), b = pr(t, hit, .5); if (p <= 0 || b >= 1) continue;
     const wall = X + side * rx, w = s.length * z * .56 + z * 1.3, x = wall + side * w / 2, y = Y + ry * lerp(small ? -.8 : -.7, small ? .1 : .6, rnd(i * 5 + 2)), q = p * p;

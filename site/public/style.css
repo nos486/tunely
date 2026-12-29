@@ -38,7 +38,7 @@ nav svg{width:1.3em;height:1.3em}
 .btn{display:inline-flex;align-items:center;min-height:56px;padding:0 1.9em;margin-top:2em;border-radius:99px;background:var(--cy);color:#06222A;font-weight:800;font-size:1.1rem;text-decoration:none}
 .btn:hover{background:#A5F3FC}
 .stage{position:relative;isolation:isolate;height:100%;pointer-events:none}
-.phone{--w:min(300px,38vh,27vw);position:absolute;left:50%;top:53%;width:var(--w);height:calc(var(--w)*2.09);margin:calc(var(--w)*-1.045) 0 0 calc(var(--w)/-2);border-radius:calc(var(--w)*.137);background:#05080B;box-shadow:inset 0 0 0 1.5px #3E4F5C,calc(var(--w)*.03) 0 0 -1px #1C2730;transform:perspective(1400px) rotateY(-16deg) rotate(1deg)}
+.phone{--w:min(300px,38vh,27vw);position:absolute;left:50%;top:53%;width:var(--w);height:calc(var(--w)*2.09);margin:calc(var(--w)*-1.045) 0 0 calc(var(--w)/-2);border-radius:calc(var(--w)*.105);background:#05080B;box-shadow:inset 0 0 0 1.5px #3E4F5C,calc(var(--w)*.03) 0 0 -1px #1C2730;transform:perspective(1400px) rotateY(-16deg) rotate(1deg)}
 .glass{position:absolute;inset:calc(var(--w)*.026);border-radius:calc(var(--w)*.112);overflow:hidden;background:#0B1016}
 .glass>*{position:absolute;left:0;bottom:0;width:100%;height:auto;visibility:hidden}
 .glass>.on{visibility:visible}
