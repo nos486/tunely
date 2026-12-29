@@ -6,6 +6,15 @@ Each change adds its lines under "## Next". To release, rename "## Next" to the 
 Without a section for its version, a release stops before it builds anything.
 -->
 
+## Next
+
+### New
+- **Iranian apps go direct from the start (Android).** Their group has a rule of its own in the firewall, **Iranian apps → Direct**, without asking and without a "Tick all" button. Change it or delete it like any other rule: it does not come back.
+- **Every rule of the firewall can be deleted where it stands**, with the bin at its end, also the one for a group of apps.
+
+### Fixed
+- Android: in the list of rules, the number beside the icons of a rule for many apps no longer breaks into lines of its own.
+
 ## 0.46.0
 
 ### New

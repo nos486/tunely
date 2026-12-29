@@ -311,13 +311,6 @@ fun PickAppsScreen(
                 val sites = if (net != null || make != null) emptyList() else vault.ownRulesTo(target).map { it.displayName } + vault.rulesTo(target).map { SiteRules.name(it).substringBefore(':') }
                 if (onSites != null && sites.isNotEmpty()) LinkRow("Sites that go this way too", sites.joinToString(", "), onSites)
                 SearchField(query, "Search apps") { query = it }
-                if (toTick.isNotEmpty()) Panel {
-                    ListRow(
-                        if (toTick.size == 1) "1 Iranian app" else "${toTick.size} Iranian apps",
-                        "Many don't work through a VPN abroad",
-                        trailing = { TonalButton(onClick = { ticks = chosen + toTick }) { Text("Tick all") } },
-                    )
-                }
                 if (block || only || net != null) FirewallHint(vault)
                 if (vpn && routes.othersBlocked) Note("All others are blocked. If an app's notifications stay away, tick Google Play services too: it brings them.", Tone.Neutral)
                 val count = apps.orEmpty().count { it.pkg in chosen }

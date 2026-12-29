@@ -9,6 +9,7 @@ import app.tunely.data.Filter
 import app.tunely.data.Rule
 import app.tunely.data.RuleSection
 import app.tunely.data.section
+import app.tunely.data.deletable
 import androidx.compose.foundation.clickable
 import androidx.compose.material3.Icon
 import androidx.compose.ui.unit.sp
@@ -288,9 +289,9 @@ internal fun RulesPart(actions: Actions) {
                                 }
                                 Rule.Made.GROUP -> IconAction(TnIcons.Edit, "Edit ${rule.group!!.name}") { actions.group = rule.group }
                                 Rule.Made.APPS -> IconAction(TnIcons.Edit, "Choose the apps") { actions.picking = pickerOf(rule) }
-                                Rule.Made.SITES -> IconAction(TnIcons.Trash, "Remove") { actions.save { Store.setRule(rule.site!!, null) } }
-                                Rule.Made.NEAR -> {}
+                                else -> {}
                             }
+                            if (rule.deletable) IconAction(TnIcons.Trash, "Delete this rule") { actions.save { Store.removeRule(rule) } }
                             if (rule.hasSwitch) Switch(rule.on) { on -> actions.save { Store.setRuleOn(rule, on) } }
                         }
                     }

@@ -149,6 +149,16 @@ fun Vault.withFound(apps: Set<String>): Vault {
     else copy(groups = groups.map { if (it === old) it.copy(found = apps) else it })).grouped()
 }
 
+/**
+ * Once, when the phone has Iranian apps: their group goes direct in the profile that is in use, unless it has a way
+ * there already. It is a rule like any other, so the user can change it or delete it, and it doesn't come back.
+ */
+fun Vault.withIranianDefault(): Vault {
+    if (iranianRuled || mode != AppMode.ADVANCED || groups.none { it.ready && it.apps.isNotEmpty() }) return this
+    val next = if (AppGroup.IRANIAN in appRoutes.groups) this else withRoutesChanged(routeProfile) { it.withGroup(AppGroup.IRANIAN, AppRoutes.DIRECT) }
+    return next.copy(iranianRuled = true)
+}
+
 /** In the profile [id], the apps of [group] have no choice of their own any more, but for those that may only use the VPN. */
 fun Vault.withApartFollowing(id: String, group: AppGroup): Vault = withRoutesChanged(id) { p ->
     val apps = p.apart(group) - p.appRoutes.vpnOnly

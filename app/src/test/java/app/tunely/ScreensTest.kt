@@ -606,8 +606,7 @@ class ScreensTest {
         shoot("apps-iranian")
         tap("Choose")
         shoot("direct-iranian")
-        tap("Tick all")
-        compose.onAllNodes(hasText("3 chosen", substring = true)).onFirst().assertExists()
+        tap("Divar")
         // Back is as good as "Done".
         tap("Back")
         assertEquals(AppRoutes.DIRECT, Store.vault.value.appRoutes.apps["ir.divar"])
