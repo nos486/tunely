@@ -10,7 +10,7 @@ Without a section for its version, a release stops before it builds anything.
 
 ### New
 - **Iranian apps go direct from the start (Android).** Their group has a rule of its own in the firewall, **Iranian apps → Direct**, without asking and without a "Tick all" button. Change it or delete it like any other rule: it does not come back.
-- **Every rule of the firewall can be deleted where it stands**, with the bin at its end, also the one for a group of apps.
+- **Every rule of the firewall can be deleted**, also the one for a group of apps. On Android the bin is at the top of the rule's own page, after a tap on the rule, so that no finger hits it in the list; on a computer it is at the end of the rule's line.
 - **Put the rules of the firewall in an order of your own**, on every system. **Change the order** in the list of rules, then drag a rule by the handle at its end: the first rule that is about something decides, and the firewall really works that way. A list of addresses above an app that goes direct takes those addresses from it; an app above a list keeps its own way for them. **Usual order** brings the parts back. Blocked apps, tunnels, and rules for single sites and ports always come first.
 - In the usual order, **Services and countries** now stand above **Apps with a way of their own**, as the firewall has always tried them.
 
