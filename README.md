@@ -12,6 +12,10 @@ Decide which apps go online, which way they go, and see every request they make.
 
 [Download](#download) · [Screenshots](#screenshots) · [Features](#features) · [Get started](#get-started) · [Guide](docs/guide.md) · [Changelog](CHANGELOG.md)
 
+<a href="docs/video/tunely-intro.mp4"><img src="docs/video/tunely-intro.webp" width="260" alt="Moments from the video: the firewall and the VPN turn on, the graph of the ways that traffic takes, a speed test, the ad blocker, and the proxy."></a>
+
+[Watch the one-minute video](docs/video/tunely-intro.mp4), with sound
+
 </div>
 
 ## Download
