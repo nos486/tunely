@@ -26,6 +26,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
@@ -43,7 +44,9 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import app.tunely.data.AdList
@@ -1442,6 +1445,52 @@ class ScreensTest {
         tap("Take Paris out")
         assertEquals(listOf(ssh.id), Store.vault.value.plan.map { it.id })
         assertEquals(true, Store.vault.value.plan.last().vpn)
+    }
+
+    /** Drags the row of [name] by its handle, [rows] down or, below zero, up. */
+    private fun drag(name: String, rows: Int) {
+        val handle = compose.onNode(hasContentDescription("Move $name"))
+        handle.performTouchInput { down(center) }
+        // In steps, as a finger does, with a frame after each.
+        repeat(12) {
+            handle.performTouchInput { moveBy(Offset(0f, rows * 60.dp.toPx() / 12)) }
+            compose.mainClock.advanceTimeByFrame()
+            compose.waitForIdle()
+        }
+        handle.performTouchInput { up() }
+        settle()
+    }
+
+    @Test fun dragsVpnsIntoAnotherOrder() {
+        fill()
+        Store.setPlan(listOf(ChainEntry(ssh.id), ChainEntry(wireGuard.id), ChainEntry(v2ray.id, vpn = true)))
+        open()
+        tab("VPN")
+        // Not connected: it counts at once.
+        drag("Frankfurt", -2)
+        val first = listOf(ChainEntry(v2ray.id), ChainEntry(ssh.id), ChainEntry(wireGuard.id, vpn = true))
+        assertEquals(first, Store.vault.value.plan)
+        drag("Office server", -1)
+        assertEquals(listOf(ssh.id, v2ray.id, wireGuard.id), Store.vault.value.plan.map { it.id })
+
+        // Connected: what runs stays as it is until they may connect again.
+        ShadowVpnService.setPrepareResult(null)
+        connect()
+        settle()
+        val ran = Store.chain
+        drag("Office server", 1)
+        assertEquals(ran, Store.chain)
+        compose.onNode(hasText("Not in use yet: they have to connect again")).assertExists()
+        shoot("vpn-reordered")
+        tap("Undo")
+        compose.onAllNodes(hasText("Apply and reconnect")).assertCountEquals(0)
+        drag("Office server", 1)
+        generateSequence { shadowOf(ctx as Application).nextStartedService }.count()
+        tap("Apply and reconnect")
+        assertEquals(first, Store.chain)
+        assertEquals(first, Store.vault.value.plan)
+        val started = generateSequence { shadowOf(ctx as Application).nextStartedService }.map { it.action }.toList()
+        assertTrue("$started", TunnelService.ACTION_RESTART in started)
     }
 
     /** An app that can be a VPN, as Android lists it. */
