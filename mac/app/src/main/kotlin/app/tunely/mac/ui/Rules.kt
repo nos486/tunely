@@ -10,6 +10,7 @@ import app.tunely.data.Rule
 import app.tunely.data.RuleSection
 import app.tunely.data.section
 import app.tunely.data.deletable
+import app.tunely.data.movable
 import androidx.compose.foundation.clickable
 import androidx.compose.material3.Icon
 import androidx.compose.ui.unit.sp
@@ -26,6 +27,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -61,6 +63,7 @@ import app.tunely.geo.GeoRules
 import app.tunely.geo.GeoStatus
 import app.tunely.mac.Os
 import app.tunely.mac.Tunnels
+import app.tunely.ui.Reorderable
 import app.tunely.ui.TnIcons
 import app.tunely.ui.exitName
 import app.tunely.ui.titleOf
@@ -210,27 +213,21 @@ internal fun RulesPart(actions: Actions) {
     /** The parts of the list that are shut. */
     var folded by remember { mutableStateOf(emptySet<RuleSection>()) }
     val lists = rules.mapNotNull { it.own?.id }
+    /** The user is putting the rules in an order of their own, or has done so. Then those rules stand in one list. */
+    var ordering by remember { mutableStateOf(false) }
+    val own = ordering || vault.ruleOrder.isNotEmpty()
+    val free = rules.filter { it.movable }
 
     Scrolling {
-        Note("Who, where to, and the way out. Upper rules win. The parts come in the order that the firewall checks them, and in a part the narrower rule is first. Click a part to fold it.")
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f)) { Note("Who, where to, and the way out. Upper rules win. " + (if (own) "" else "The parts come in the order that the firewall checks them, and in a part the narrower rule is first. ") + "Click a part to fold it.") }
+            if (!own && free.size > 1) Action("Change the order") { ordering = true }
+        }
         Panel(padding = PaddingValues(0.dp)) {
             Column {
                 RuleLine(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), "", { Note("From") }, { Note("To") }) { Note("Goes out by") }
-                rules.forEachIndexed { i, rule ->
-                    val s = rule.section
-                    val shut = s in folded
-                    if (i == 0 || rules[i - 1].section != s) {
-                        Line()
-                        Row(
-                            Modifier.fillMaxWidth().clickable(role = Role.Button) { folded = if (shut) folded - s else folded + s }.background(inset).padding(horizontal = 16.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Icon(if (shut) TnIcons.ChevronDown else TnIcons.ChevronUp, if (shut) "Show these rules" else "Hide these rules", Modifier.size(14.dp), tint = muted)
-                            Text("${s.title} · ${rules.count { it.section == s }}", fontWeight = FontWeight.SemiBold, fontSize = 12.sp, maxLines = 1)
-                            Box(Modifier.weight(1f)) { Note(s.about, lines = 1) }
-                        }
-                    }
-                    if (shut) return@forEachIndexed
+                @Composable
+                fun line(i: Int, rule: Rule, handle: (@Composable () -> Unit)?) {
                     Line()
                     val st = rule.site?.let { status[it] }
                     val where = rule.filter?.label ?: rule.own?.displayName ?: rule.site?.let(::title) ?: rule.near?.title
@@ -281,7 +278,7 @@ internal fun RulesPart(actions: Actions) {
                                 Rule.Made.FILTER -> IconAction(TnIcons.Edit, "Edit") { filter = (rule.apps.firstOrNull() ?: AppRoutes.EVERY) to rule.filter!! }
                                 Rule.Made.LIST -> {
                                     // Of two lists that are alike the upper one decides, so these can be moved.
-                                    if (lists.size > 1) {
+                                    if (lists.size > 1 && !own) {
                                         IconAction(TnIcons.ChevronUp, "Move up", enabled = lists.first() != rule.own!!.id) { actions.save { Store.moveOwnRule(rule.own!!.id, -1) } }
                                         IconAction(TnIcons.ChevronDown, "Move down", enabled = lists.last() != rule.own!!.id) { actions.save { Store.moveOwnRule(rule.own!!.id, 1) } }
                                     }
@@ -293,7 +290,40 @@ internal fun RulesPart(actions: Actions) {
                             }
                             if (rule.deletable) IconAction(TnIcons.Trash, "Delete this rule") { actions.save { Store.removeRule(rule) } }
                             if (rule.hasSwitch) Switch(rule.on) { on -> actions.save { Store.setRuleOn(rule, on) } }
+                            handle?.invoke()
                         }
+                    }
+                }
+                rules.forEachIndexed { i, rule ->
+                    if (own && rule.movable) return@forEachIndexed
+                    val s = rule.section
+                    val shut = s in folded
+                    if (i == 0 || rules[i - 1].section != s) {
+                        Line()
+                        Row(
+                            Modifier.fillMaxWidth().clickable(role = Role.Button) { folded = if (shut) folded - s else folded + s }.background(inset).padding(horizontal = 16.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(if (shut) TnIcons.ChevronDown else TnIcons.ChevronUp, if (shut) "Show these rules" else "Hide these rules", Modifier.size(14.dp), tint = muted)
+                            Text("${s.title} · ${rules.count { it.section == s }}", fontWeight = FontWeight.SemiBold, fontSize = 12.sp, maxLines = 1)
+                            Box(Modifier.weight(1f)) { Note(s.about, lines = 1) }
+                        }
+                    }
+                    if (shut) return@forEachIndexed
+                    line(i, rule, null)
+                }
+                if (own && free.isNotEmpty()) {
+                    Line()
+                    Row(Modifier.fillMaxWidth().background(inset).padding(horizontal = 16.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Your order · ${free.size}", fontWeight = FontWeight.SemiBold, fontSize = 12.sp, maxLines = 1)
+                        Box(Modifier.weight(1f)) { Note("The first rule that is about something decides. Drag a rule by its handle", lines = 1) }
+                        Action("Usual order") {
+                            ordering = false
+                            actions.save { Store.orderRules(emptyList()) }
+                        }
+                    }
+                    Reorderable(free, { it.key }, { it.own?.displayName ?: it.site?.let(::title) ?: it.near?.title ?: it.group?.name ?: "the rule for ${it.apps.size} apps" }, { new -> actions.save { Store.orderRules(new.map { it.key }) } }, 30.dp) { at, rule, handle ->
+                        Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) { line(rules.size - free.size + at, rule, handle) }
                     }
                 }
                 Line()

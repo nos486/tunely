@@ -6,6 +6,7 @@ import app.tunely.data.AppRoutes
 import app.tunely.data.ChainEntry
 import app.tunely.data.LogBus
 import app.tunely.data.NetPin
+import app.tunely.data.RuleRanks
 import app.tunely.data.SiteRules
 import app.tunely.data.Store
 import app.tunely.data.Vault
@@ -65,7 +66,8 @@ class AppRouter(ctx: Context) {
         val flow = Flows.take(clientPort)?.let { AppFlow.parse(it) } ?: return DnsFront.Route(unknown(default), pkg = nameOf(-1))
         val uid = runCatching { cm.getConnectionOwnerUid(flow.protocol, flow.app, flow.target) }.getOrDefault(-1)
         val choice = uids().targets[uid]
-        return wayOf(choice, uid, default).copy(pkg = choice?.pkg ?: nameOf(uid))
+        val rank = choice?.let { RuleRanks.of(Store.vault.value)?.ofApp(it.pkg) } ?: RuleRanks.LAST
+        return wayOf(choice, uid, default).copy(pkg = choice?.pkg ?: nameOf(uid), rank = rank)
     }
 
     /** Whose traffic it is, when that of all apps is looked at. */

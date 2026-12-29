@@ -384,6 +384,8 @@ data class Vault(
     val directAsked: Set<String> = emptySet(),
     /** The group of Iranian apps was sent direct once, as every new user's is; see [withIranianDefault]. The user may have undone it since. */
     val iranianRuled: Boolean = false,
+    /** The keys of the rules that can be moved ([Rule.movable]), in the user's own order. Empty: the usual order; see [firewallRules]. */
+    val ruleOrder: List<String> = emptyList(),
     /**
      * The routing profiles, once there is more than one or the first got a name. What the one in use
      * ([routeProfile]) says is in [appRoutes], [siteRules], [ownRules] and [restDirect]; its place in here
@@ -539,7 +541,7 @@ data class Vault(
     /** The apps whose traffic has to pass through Tunely one by one: to show it, or to keep it from some places. */
     val looked: Set<String>
         get() = watched + filtering.keys.filter { it != AppRoutes.EVERY && (appRoutes.apps[it] ?: appRoutes.others) != AppRoutes.BLOCK } +
-            (if (watchAll && watchDirect) appRoutes.appsOf(AppRoutes.DIRECT) else emptyList()) - AppRoutes.ALWAYS_OUTSIDE
+            (if (watchAll && watchDirect) appRoutes.appsOf(AppRoutes.DIRECT) else emptyList()) + (RuleRanks.of(this)?.held ?: emptySet()) - AppRoutes.ALWAYS_OUTSIDE
 
     /** The same for all apps that don't go direct. */
     val looksAtAll: Boolean get() = watchAll || AppRoutes.EVERY in filtering

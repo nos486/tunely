@@ -8,6 +8,10 @@ import app.tunely.data.KeyhanLogin
 import app.tunely.data.Kind
 import app.tunely.data.OwnRule
 import app.tunely.data.Profile
+import app.tunely.data.RuleRanks
+import app.tunely.data.firewallRules
+import app.tunely.data.movable
+import app.tunely.data.withRuleOrder
 import app.tunely.data.ProxyEntry
 import app.tunely.data.SiteRules
 import app.tunely.data.SiteText
@@ -148,6 +152,46 @@ class OwnRulesTest {
             assertEquals("main", ask(front, "both.example"))
         } finally {
             front.close()
+        }
+    }
+
+    @Test
+    fun inTheUsersOwnOrderTheUpperRuleDecides() {
+        val here = server("here", socks = false)
+        val main = server("main")
+        val office = server("office")
+        TunnelHub.update("a") { TunnelStatus(phase = Phase.CONNECTED, proxyPort = office.localPort) }
+        val wide = OwnRule(id = "w", sites = listOf("10.20.0.0/16"), target = "a")
+        val narrow = OwnRule(id = "n", sites = listOf("10.20.9.0/24", "9.0.0.0/8"), target = SiteRules.VPN)
+        val local = OwnRule(id = "l", sites = listOf("127.0.0.1"), target = "a")
+        val usual = Vault(profiles = listOf(Profile(id = "a")), ownRules = listOf(wide, narrow, local), siteRules = mapOf("us" to "a"), appRoutes = AppRoutes(mapOf("bank" to AppRoutes.DIRECT)))
+        setVault(usual)
+        GeoRules.put("us", listOf("8.0.0.0/8", "9.0.0.0/8"), emptyList(), 1)
+        val keys = usual.firewallRules().filter { it.movable }.map { it.key }
+        val bank = usual.firewallRules().single { it.apps == listOf("bank") }.key
+        val front = DnsFront(main.localPort).start()
+        // As a system hands over what an app sends that goes direct.
+        val ofBank = DnsFront(main.localPort, route = { DnsFront.Route(main.localPort, app = AppRoutes.DIRECT, rank = RuleRanks.of(Store.vault.value)?.ofApp("bank") ?: RuleRanks.LAST) }).start()
+        try {
+            // The usual order: the narrower list, a list before a country, and an app that goes direct does so for everything.
+            assertEquals("main", ask(front, "10.20.9.1"))
+            assertEquals("main", ask(front, "9.9.9.9"))
+            assertEquals("here", ask(ofBank, "127.0.0.1", here.localPort))
+
+            // The lists above the app, as they stand: the wide one is the upper one now.
+            setVault(usual.withRuleOrder(keys - bank + bank))
+            assertEquals("office", ask(front, "10.20.9.1"))
+            assertEquals("main", ask(front, "9.9.9.9"))
+            assertEquals("office", ask(ofBank, "127.0.0.1", here.localPort))
+
+            // The country first of all.
+            setVault(usual.withRuleOrder(listOf("site:us") + keys))
+            assertEquals("office", ask(front, "9.9.9.9"))
+            assertEquals("office", ask(front, "10.20.9.1"))
+            assertEquals("here", ask(ofBank, "127.0.0.1", here.localPort))
+        } finally {
+            front.close()
+            ofBank.close()
         }
     }
 

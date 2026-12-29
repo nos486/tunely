@@ -52,6 +52,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.tunely.data.AdList
 import app.tunely.data.AppGroup
 import app.tunely.data.firewallRules
+import app.tunely.data.movable
 import app.tunely.service.IranDirect
 import app.tunely.data.AppRoutes
 import app.tunely.data.ChainEntry
@@ -370,6 +371,17 @@ class ScreensTest {
             for (part in listOf("Rules", "Live", "Overview")) {
                 firewall(part)
                 shoot("firewall-${part.lowercase()}-$look")
+            }
+            if (look == "light") {
+                // The rules in an order of the user's own: the lists above the apps that go direct.
+                firewall("Rules")
+                val keys = Store.vault.value.firewallRules().filter { it.movable }.map { it.key }
+                Store.orderRules(keys.sortedBy { !it.startsWith("own:") })
+                settle()
+                assertTrue(Store.vault.value.ruleOrder.isNotEmpty())
+                shoot("firewall-order")
+                tap("Usual order")
+                assertTrue(Store.vault.value.ruleOrder.isEmpty())
             }
             tab("Home")
             tap("Settings")
