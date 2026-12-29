@@ -54,7 +54,7 @@ class XrayProcess(private val program: File, private val onMessage: (String) -> 
         live += p
         p.onExit().thenRun { live -= p }
         val said = ArrayDeque<String>()
-        thread(isDaemon = true, name = "xray-output") {
+        val reader = thread(isDaemon = true, name = "xray-output") {
             runCatching {
                 p.inputStream.bufferedReader().forEachLine { line ->
                     synchronized(said) {
@@ -73,7 +73,7 @@ class XrayProcess(private val program: File, private val onMessage: (String) -> 
             while (true) {
                 if (stopped) throw IOException("Cancelled")
                 if (!p.isAlive) {
-                    Thread.sleep(100) // for its last words
+                    reader.join(2_000) // for its last words, which say what is wrong
                     val why = synchronized(said) { said.lastOrNull { it.isNotBlank() }.orEmpty() }
                     if ("address already in use" in why || "Only one usage of each socket address" in why) throw IOException("Port $socksPort on this ${Os.DEVICE} is in use")
                     throw XrayConfigException("Xray rejected this config: ${why.takeLast(300)}")
