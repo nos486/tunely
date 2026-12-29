@@ -122,7 +122,7 @@ While something uses the proxy, the graph on **Home** has a station for it, with
 A connection can go through others. For example: SSH, then V2Ray A through the SSH server, then V2Ray B through V2Ray A. The last one is where the traffic comes out.
 
 ### How the chain behaves
-- **VPN → VPN through VPN** shows the chain. Drag its connections into another order, and add or take one out.
+- **VPN → VPN through VPN** shows the chain. Drag its connections into another order by the handle at the end of their rows, and add or take one out. The top one connects first, and each other one goes through the one above it. While the VPN is on, press **Apply and reconnect** to use the new order.
 - Stopping a connection stops the ones on top of it.
 - After a reboot the chain comes back up to the first connection without "Start on boot".
 - The start/stop button on the home screen stops everything, or starts the last session again exactly as it was: same connections in the same order.
