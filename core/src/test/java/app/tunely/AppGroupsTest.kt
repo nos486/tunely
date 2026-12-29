@@ -21,6 +21,9 @@ import app.tunely.data.wayWithoutOwn
 import app.tunely.data.withApartFollowing
 import app.tunely.data.withApps
 import app.tunely.data.withFound
+import app.tunely.data.withoutRule
+import app.tunely.data.firewallRules
+import app.tunely.data.withIranianDefault
 import app.tunely.data.withGroup
 import app.tunely.data.withGroupFirst
 import app.tunely.data.withMode
@@ -175,5 +178,20 @@ class AppGroupsTest {
             if (i % 100 == 0) assertEquals("bank.ir", StandIns.nameOf(text(a)))
             assertEquals("s$i.ir", StandIns.nameOf(text(ip)))
         }
+    }
+
+    @Test fun iranianAppsGoDirectOnceAndTheRuleCanBeDeleted() {
+        val found = Vault().withFound(setOf("ir.bank", "ir.taxi")).withIranianDefault()
+        assertEquals(AppRoutes.DIRECT, found.appRoutes.groups[AppGroup.IRANIAN])
+        assertEquals(AppRoutes.DIRECT, found.wayOfApp("ir.bank"))
+        val rule = found.firewallRules().single { it.group != null }
+        val gone = found.withoutRule(rule)
+        assertNull(gone.appRoutes.groups[AppGroup.IRANIAN])
+        // It doesn't come back with the next look at the phone's apps.
+        assertNull(gone.withFound(setOf("ir.bank", "ir.taxi", "ir.new")).withIranianDefault().appRoutes.groups[AppGroup.IRANIAN])
+        // Nothing to say without such apps, and the first one that is installed later still gets the rule.
+        val none = Vault().withFound(emptySet()).withIranianDefault()
+        assertNull(none.appRoutes.groups[AppGroup.IRANIAN])
+        assertEquals(AppRoutes.DIRECT, none.withFound(setOf("ir.bank")).withIranianDefault().appRoutes.groups[AppGroup.IRANIAN])
     }
 }

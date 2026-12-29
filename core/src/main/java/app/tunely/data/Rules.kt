@@ -242,5 +242,8 @@ fun Vault.withRuleOn(rule: Rule, on: Boolean): Vault = when (rule.kind) {
     else -> this
 }
 
+/** Whether the rule can be deleted. The two for private addresses and where a tunnel's traffic goes are always there. */
+val Rule.deletable: Boolean get() = kind != Rule.Made.NEAR && (kind != Rule.Made.TUNNEL || exception != null)
+
 /** Whether [rule] can be switched off and on again without losing it. */
 val Rule.hasSwitch: Boolean get() = kind == Rule.Made.FILTER || kind == Rule.Made.LIST || kind == Rule.Made.NEAR || exception != null
