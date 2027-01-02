@@ -8,8 +8,10 @@ import app.tunely.data.SiteRules
 import app.tunely.data.Store
 import app.tunely.geo.GeoRules
 import app.tunely.vpn.DnsResolver
+import app.tunely.vpn.ProxyDoor
 import app.tunely.vpn.Socks5Client
 import java.io.IOException
+import java.net.InetAddress
 import java.net.Socket
 import java.util.concurrent.ConcurrentHashMap
 
@@ -46,13 +48,18 @@ object TunnelWays {
     private fun portOf(way: String): Int =
         if (way == SiteRules.VPN) TunnelHub.vpnPort() else TunnelHub.get(way)?.takeIf { it.phase == Phase.CONNECTED }?.proxyPort ?: 0
 
-    /** A connection to [host] for the tunnel [id], as its settings are now. Give it back with [closed]. */
-    fun connect(id: String?, host: String, port: Int): Socket {
+    /**
+     * A connection to [host] for the tunnel [id], as its settings are now. Give it back with [closed]. With
+     * [outsideOnly], not to this device itself and not to what is on its networks: that is nobody else's business.
+     */
+    fun connect(id: String?, host: String, port: Int, outsideOnly: Boolean = false): Socket {
         val t = Store.vault.value.tunnels.firstOrNull { it.id == id } ?: throw IOException("The tunnel was deleted")
+        if (outsideOnly && Outside.refuses(host)) throw IOException("It is not on the internet")
         val way = wayOf(t, host, port)
         val s = when (way) {
             AppRoutes.BLOCK -> throw IOException("A rule of this tunnel blocks it")
-            AppRoutes.DIRECT -> Net.connect(host, port, DIRECT_MS)
+            // By the address that was looked at: a second look-up could give another one.
+            AppRoutes.DIRECT -> if (outsideOnly) Net.connect(Outside.resolve(host), port, DIRECT_MS) else Net.connect(host, port, DIRECT_MS)
             else -> {
                 val up = portOf(way)
                 if (up == 0) throw IOException(if (way == SiteRules.VPN) "The VPN is off" else "${Store.profile(way)?.displayName ?: "Its connection"} is not connected")
@@ -82,4 +89,28 @@ object TunnelWays {
 
     private const val DIRECT_MS = 10_000
     private const val PROXY_MS = 20_000
+}
+
+/** What is on the internet, and not on a device's own networks. */
+internal object Outside {
+    /** What [host] says already without a look-up. */
+    fun refuses(host: String): Boolean {
+        val h = host.trimEnd('.').lowercase()
+        if (ProxyDoor.isHere(h)) return true
+        return Socks5Client.isIpLiteral(h) && isLocal(InetAddress.getByName(h))
+    }
+
+    fun resolve(host: String): String {
+        val a = Net.resolve(host)
+        if (isLocal(a)) throw IOException("It is not on the internet")
+        return a.hostAddress ?: throw IOException("No address")
+    }
+
+    fun isLocal(a: InetAddress): Boolean {
+        if (a.isAnyLocalAddress || a.isLoopbackAddress || a.isLinkLocalAddress || a.isSiteLocalAddress || a.isMulticastAddress) return true
+        val b = a.address.map { it.toInt() and 0xFF }
+        return if (b.size == 4) b[0] == 0 || b[0] >= 240 || b[0] == 100 && b[1] in 64..127 || b[0] == 198 && b[1] in 18..19
+        // Private ones, and IPv4 addresses inside of IPv6 ones.
+        else b[0] and 0xFE == 0xFC || b[0] == 0 && b[1] == 0x64 && b[2] == 0xFF && b[3] == 0x9B || b.take(12).all { it == 0 }
+    }
 }

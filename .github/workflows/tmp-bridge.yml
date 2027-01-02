@@ -1,0 +1,21 @@
+name: Bridge, temporary
+on:
+  push:
+    branches: [claude/project-thread-xeylw8]
+concurrency:
+  group: tmp-bridge-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+      - run: TUNELY_SSHD=1 ./gradlew :core:test --tests '*Bridge*' --tests '*TunnelWays*' --tests '*ShareLinks*' --tests '*LogicTest*' --tests '*PortTunnels*'
+      - if: failure()
+        run: python3 -c "import glob,re;[print(p,re.sub(r'<system-(out|err)>.*?</system-\1>','',open(p).read(),flags=re.S)[:6000]) for p in glob.glob('core/build/test-results/test/*.xml') if '<failure' in open(p).read()]"

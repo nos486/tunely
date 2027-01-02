@@ -19,27 +19,38 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.security.MessageDigest
 import java.util.concurrent.CountDownLatch
 import kotlin.concurrent.thread
 
-/** Minimal SOCKS5 server side: no auth, CONNECT only. */
+/** Minimal SOCKS5 server side, CONNECT only. */
 object Socks5 {
     data class Request(val host: String, val port: Int)
 
-    /** Reads the greeting and CONNECT request. Returns null (after replying) if unsupported. */
-    fun handshake(input: InputStream, out: OutputStream): Request? {
+    /** Reads the greeting and CONNECT request. Returns null (after replying) if unsupported. With [secret], only who knows that password gets in. */
+    fun handshake(input: InputStream, out: OutputStream, secret: String? = null): Request? {
         val din = DataInputStream(input)
         if (din.readUnsignedByte() != 5) return null
         val n = din.readUnsignedByte()
         val methods = ByteArray(n)
         din.readFully(methods)
-        if (!methods.contains(0.toByte())) {
+        val method: Byte = if (secret == null) 0 else 2
+        if (!methods.contains(method)) {
             out.write(byteArrayOf(5, 0xFF.toByte()))
             out.flush()
             return null
         }
-        out.write(byteArrayOf(5, 0))
+        out.write(byteArrayOf(5, method))
         out.flush()
+        if (secret != null) {
+            if (din.readUnsignedByte() != 1) return null
+            din.readFully(ByteArray(din.readUnsignedByte()))
+            val given = ByteArray(din.readUnsignedByte()).also { din.readFully(it) }
+            val right = MessageDigest.isEqual(given, secret.toByteArray())
+            out.write(byteArrayOf(1, if (right) 0 else 1))
+            out.flush()
+            if (!right) return null
+        }
 
         if (din.readUnsignedByte() != 5) return null
         val cmd = din.readUnsignedByte()
@@ -92,6 +103,8 @@ class LocalSocksServer(
     private val profile: Profile?,
     /** Counts what passes, if given. */
     private val counter: TrafficCounter? = null,
+    /** For a [Profile.door]: the other phone did not answer, though the server did. */
+    private val onSilent: () -> Unit = {},
     private val sessionFor: () -> Session?,
 ) {
     private var server: ServerSocket? = null
@@ -127,6 +140,17 @@ class LocalSocksServer(
             if (session == null || !session.isConnected) {
                 Socks5.reply(out, 1)
                 client.close()
+                return
+            }
+            val door = profile?.door
+            if (door != null) {
+                BridgeDial.open(session, door, req.host, req.port, counter?.sentFrom(input) ?: input, counter?.receivedBy(out) ?: out) { code ->
+                    synchronized(out) { Socks5.reply(out, code) }
+                }?.let { problem ->
+                    client.close()
+                    if (problem is BridgeOffline) onSilent()
+                    warn("SOCKS: $target not reached: ${problem.message}")
+                }
                 return
             }
             val ch = session.openChannel("direct-tcpip") as ChannelDirectTCPIP
@@ -217,6 +241,8 @@ class ReverseSocksDaemon : ForwardedTCPIPDaemon {
     private var profileId: String? = null
     private var tunnelId: String? = null
     private var counter: TrafficCounter? = null
+    /** Of a bridge: what the other phone has to know. */
+    private var secret: String? = null
 
     override fun setChannel(channel: ChannelForwardedTCPIP?, `in`: InputStream?, out: OutputStream?) {
         this.channel = channel
@@ -228,6 +254,7 @@ class ReverseSocksDaemon : ForwardedTCPIPDaemon {
         profileId = arg?.firstOrNull() as? String
         tunnelId = arg?.getOrNull(1) as? String
         counter = arg?.getOrNull(2) as? TrafficCounter
+        secret = arg?.getOrNull(3) as? String
     }
 
     override fun run() {
@@ -235,9 +262,9 @@ class ReverseSocksDaemon : ForwardedTCPIPDaemon {
         val out = output ?: return
         var sock: Socket? = null
         try {
-            val req = Socks5.handshake(ins, out) ?: return
+            val req = Socks5.handshake(ins, out, secret) ?: return
             val s = try {
-                TunnelWays.connect(tunnelId, req.host, req.port).also { sock = it }
+                TunnelWays.connect(tunnelId, req.host, req.port, outsideOnly = secret != null).also { sock = it }
             } catch (e: IOException) {
                 Socks5.reply(out, 5)
                 LogBus.w(Store.profile(profileId), "Tunnel: ${req.host}:${req.port} not reached. ${e.message.orEmpty()}".trim())
