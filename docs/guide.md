@@ -122,7 +122,7 @@ Your phone can't reach a server or a VPN, and a phone far away can. With a bridg
 - The server has to allow port forwarding for that user, as OpenSSH does from the start.
 
 ### Send tunnels or rules to another device
-Tunnels and rules each have an export of their own: **Export tunnels** on the **Tunnels** page, and the rules in the list of [profiles](#profiles). Choose which ones, and send the link or show the QR code. On the other device, open the link, scan the code, or copy it and choose **Import** in the same place.
+Tunnels and rules each have an export of their own: **Export tunnels** on the **Tunnels** page, and **Export these rules** on the page of a [profile](#profiles), or **Export** in the menu of the profiles on a computer. Choose which tunnels, and send the link or show the QR code. On the other device, open the link, scan the code, or copy it and choose **Import** in the same place.
 
 - Tunnels bring the SSH servers and VPNs that they need, with their logins, so the link is locked with a code. They come in turned off.
 - Rules bring no logins. A rule that needs a VPN which the other device doesn't have is named before you add them.
