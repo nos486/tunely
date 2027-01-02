@@ -181,7 +181,7 @@ class Handover(val title: String, val hint: String, val parts: List<LinkPart>, v
 
     companion object {
         /** site/public/open.html */
-        private const val PAGE = "https://tunely-5qt.pages.dev/open#"
+        private const val PAGE = "https://tunely.geekio.org/open#"
 
         fun bridge(vault: Vault, b: Bridge): Handover {
             val exit = vault.profiles.firstOrNull { it.id == b.exit }
