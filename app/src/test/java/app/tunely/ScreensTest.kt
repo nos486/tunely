@@ -1753,7 +1753,7 @@ class ScreensTest {
             // Compose never comes to rest while a dialog has a text field in it, not even a plain one.
             val links = mutableListOf<String?>()
             compose.runOnUiThread {
-                activity.setContent { ConnectionsScreen(onDetails = {}, onAdd = {}, onAddSocks = {}, onSubscription = {}, onAddSubscription = { links += it }, onKeyhan = {}, onNetSwitch = {}) }
+                activity.setContent { ConnectionsScreen(onDetails = {}, onAdd = {}, onAddSocks = {}, onSubscription = {}, onAddSubscription = { links += it }, onKeyhan = {}, onNetSwitch = {}, onBridge = {}) }
             }
             settle()
             scan()
