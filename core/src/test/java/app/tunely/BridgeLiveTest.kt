@@ -4,6 +4,7 @@ import app.tunely.data.AuthType
 import app.tunely.data.Bridge
 import app.tunely.data.Forward
 import app.tunely.data.ForwardType
+import app.tunely.data.LogBus
 import app.tunely.data.Profile
 import app.tunely.data.Store
 import app.tunely.keyhan.KeyhanException
@@ -161,7 +162,9 @@ class BridgeLiveTest {
         val data = ByteArray(3_000_000) { it.toByte() }
         val s = Socks5Client.connect(port, here, web.localPort, 10_000)
         scope.launch { s.getOutputStream().write(data); s.shutdownOutput() }
-        assertTrue(data.contentEquals(s.getInputStream().readBytes()))
+        val back = s.getInputStream().readBytes()
+        assertEquals("as much as was sent. ${LogBus.lines.value.takeLast(12).joinToString("\n") { it.toString() }}", data.size, back.size)
+        assertTrue(data.contentEquals(back))
         // Not to the other phone itself.
         assertThrows(IOException::class.java) { Socks5Client.connect(port, "127.0.0.1", web.localPort, 10_000) }
 

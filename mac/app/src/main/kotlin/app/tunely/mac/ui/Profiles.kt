@@ -41,7 +41,7 @@ import app.tunely.ui.TnIcons
 import app.tunely.ui.iranConnection
 
 /** Does [change], which puts another routing profile to use, and gets the lists that its rules need. */
-private fun Actions.switchProfile(change: () -> Unit) {
+internal fun Actions.switchProfile(change: () -> Unit) {
     save(change)
     GeoRules.sync(onlyMissing = true)
 }

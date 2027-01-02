@@ -144,7 +144,7 @@ class TunnelSession(
                 target.setPortForwardingL(f.bindHost, f.bindPort, f.targetHost, f.targetPort, ports?.let(::CountedPorts))
             }
             ForwardType.REMOTE -> {
-                target.setPortForwardingR(f.bindHost, f.bindPort, f.targetHost, f.targetPort, ports?.let(::CountedPorts) as SocketFactory?)
+                onItsOwn { target.setPortForwardingR(f.bindHost, f.bindPort, f.targetHost, f.targetPort, ports?.let(::CountedPorts) as SocketFactory?) }
             }
             ForwardType.DYNAMIC -> {
                 val srv = LocalSocksServer(f.bindHost, f.bindPort, profile, ports) { target }
@@ -152,9 +152,11 @@ class TunnelSession(
                 socksServers += srv
             }
             ForwardType.REMOTE_SOCKS -> {
-                target.setPortForwardingR(
-                    f.bindHost, f.bindPort, ReverseSocksDaemon::class.java.name, arrayOf<Any?>(profile.id, tunnelId, ports, profile.door?.secret),
-                )
+                onItsOwn {
+                    target.setPortForwardingR(
+                        f.bindHost, f.bindPort, ReverseSocksDaemon::class.java.name, arrayOf<Any?>(profile.id, tunnelId, ports, profile.door?.secret),
+                    )
+                }
             }
         }
         LogBus.ok(profile, "Forward ready: ${f.label()}")
@@ -163,6 +165,22 @@ class TunnelSession(
         val msg = e.message ?: e.javaClass.simpleName
         LogBus.w(profile, "Forward failed: ${f.label()} · $msg")
         ForwardStatus(false, msg)
+    }
+
+    /**
+     * JSch wakes the thread that asked for a port with an interrupt, which can come when that has the answer already.
+     * It would then end whatever that thread waits for next, so the thread is one that does nothing else.
+     */
+    private fun onItsOwn(block: () -> Unit) {
+        var problem: Throwable? = null
+        thread(isDaemon = true, name = "ssh-port") {
+            try {
+                block()
+            } catch (e: Throwable) {
+                problem = e
+            }
+        }.join()
+        problem?.let { throw it }
     }
 
     /** The session to the target server (the last hop), once connected. */

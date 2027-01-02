@@ -2,9 +2,6 @@ name: Bridge, temporary
 on:
   push:
     branches: [claude/project-thread-xeylw8]
-concurrency:
-  group: tmp-bridge-${{ github.ref }}
-  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -16,7 +13,8 @@ jobs:
       - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
-      - run: TUNELY_SSHD=1 ./gradlew :core:test --tests '*Bridge*' --tests '*TunnelWays*' --tests '*ShareLinks*' --tests '*LogicTest*' --tests '*PortTunnels*'
+      - run: ./gradlew :core:test --tests '*BridgeTest*' --tests '*TunnelWays*' --tests '*ShareLinks*' --tests '*LogicTest*' --tests '*PortTunnels*'
+      - run: for i in 1 2 3 4 5; do TUNELY_SSHD=1 ./gradlew -q :core:test --rerun --tests '*BridgeLive*' || exit 1; echo "live $i ok"; done
       - if: failure()
         run: python3 -c "import glob,re;[print(p,re.sub(r'<system-(out|err)>.*?</system-\1>','',open(p).read(),flags=re.S)[:6000]) for p in glob.glob('core/build/test-results/test/*.xml') if '<failure' in open(p).read()]"
   android:
