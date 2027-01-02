@@ -58,6 +58,8 @@ fun ProfileMenu(actions: Actions) {
             null,
             MenuChoice("New profile…", icon = TnIcons.Plus) { actions.newProfile = true },
             MenuChoice("Edit ${current.name}…", icon = TnIcons.Edit) { actions.editingProfile = current },
+            MenuChoice("Export ${current.name}…", "Its rules, as a link or QR code", TnIcons.Export) { actions.open(Over.ExportRules(current.id)) },
+            MenuChoice("Import rules", "From a link on the clipboard", TnIcons.Paste) { pasteLink(actions) },
         )
     }) { open ->
         Row(

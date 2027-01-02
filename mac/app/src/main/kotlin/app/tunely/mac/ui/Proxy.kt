@@ -110,6 +110,7 @@ fun ProxyPage(actions: Actions) {
     val users by ProxyUse.users.collectAsState()
     val part = actions.proxyPart
     PageFrame("Proxy", proxyLine(vault, statuses, shared, "local network", proxyLive(users), Os.DEVICE).ifEmpty { "Ports, reverse tunnels and the local network" }, actions = {
+        if (part == ProxyPart.BRIDGE) Action("Add", strong = true, icon = TnIcons.Plus) { actions.open(Over.NewBridge) }
         if (part == ProxyPart.TUNNELS) MenuOf({
             if (vault.sshServers.isEmpty()) listOf(MenuChoice("Add an SSH server first", "Tunnels and ports go through one", TnIcons.Servers) { actions.edit(Profile(kind = Kind.SSH)) })
             else PortStart.entries.map { p -> MenuChoice(p.title(Os.DEVICE), p.text(Os.DEVICE), startIcon(p)) { new(p) } }
@@ -120,6 +121,10 @@ fun ProxyPage(actions: Actions) {
             ProxyTraffic(vault.proxyOn, now, actions)
             Caption("On this ${Os.DEVICE} and its local network")
             Rows({ MainRow(vault, statuses, actions) }, *shareRows(vault, shared, actions).toTypedArray())
+            return@PageFrame
+        }
+        if (part == ProxyPart.BRIDGE) {
+            BridgePart(actions)
             return@PageFrame
         }
         if (give.isEmpty()) Panel {
@@ -134,6 +139,10 @@ fun ProxyPage(actions: Actions) {
         if (ports.isNotEmpty()) {
             Caption("Ports")
             Rows(*ports.map { t -> @Composable { TunnelRow(t, vault, statuses, now, actions) } }.toTypedArray())
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (give.isNotEmpty() || ports.isNotEmpty()) Action("Export tunnels", icon = TnIcons.Export) { actions.open(Over.ExportTunnels) }
+            Action("Import from a link", icon = TnIcons.Paste) { pasteLink(actions) }
         }
     }
 }
@@ -280,7 +289,7 @@ internal fun ProxyUserPage(id: String, actions: Actions) {
 
 /** A mark, up to three lines, and something at the end. */
 @Composable
-private fun PortRow(icon: ImageVector, lit: Boolean, title: String, tag: String, where: AnnotatedString, state: PortState?, onClick: (() -> Unit)?, end: @Composable () -> Unit) = Row(
+internal fun PortRow(icon: ImageVector, lit: Boolean, title: String, tag: String, where: AnnotatedString, state: PortState?, onClick: (() -> Unit)?, end: @Composable () -> Unit) = Row(
     Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
 ) {
     Row(
@@ -551,7 +560,7 @@ private fun GiveForm(f: PortForm, vault: Vault) {
 }
 
 @Composable
-private fun Question(number: Int, text: String) = Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+internal fun Question(number: Int, text: String) = Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
     Box(Modifier.size(20.dp).background(accent.copy(alpha = 0.15f), CircleShape), contentAlignment = Alignment.Center) {
         Text("$number", fontSize = 11.5.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold, color = accent)
     }

@@ -37,3 +37,17 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: android-screens, path: app/build/screens/, if-no-files-found: ignore, retention-days: 3 }
+  computers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env: { TUNELY_NETSTACK: 1 }
+    steps:
+      - uses: actions/checkout@v5
+        with: { submodules: recursive }
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: '21' }
+      - uses: gradle/actions/setup-gradle@v4
+      - run: env -u ANDROID_HOME -u ANDROID_SDK_ROOT ./gradlew --configure-on-demand :mac:test --tests '*ScreensTest*' :desktop:compileKotlin
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: computer-screens, path: mac/app/build/screens/, if-no-files-found: ignore, retention-days: 3 }
