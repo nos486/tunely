@@ -104,6 +104,29 @@ To send some sites another way, add a rule under **Firewall**, **Rules**, with *
 - **Always on** starts it again by itself: after the phone restarts, and on a computer once Tunely opens. A lost connection is made again within seconds of the network being back.
 - A port that everyone can reach on the server needs a small change there: see [Server setup](#server-setup).
 
+### Bridge: go online through a phone somewhere else
+Your phone can't reach a server or a VPN, and a phone far away can. With a bridge, yours goes online through that one. Both only need to reach an SSH server in the middle, any Linux server that you can sign in to. Nothing is installed on it, and nobody has to change its settings.
+
+1. On your own device, open **Proxy**, **Bridge**, and press **Make a bridge**. Choose the SSH server, and what the other phone goes out by: its own internet, or one of your VPNs, which then goes into the link.
+2. Send the other person the link or the QR code. Tell them the code that unlocks it another way, such as on the phone.
+3. They open the link in Tunely and press **Add and turn on**. That is all on their side: one big button, and a switch that keeps it to Wi-Fi.
+4. Turn on **Use this bridge**. It is also in your list of VPNs, and works like any other, with the firewall, rules and apps.
+
+- A new install on the other phone can start with the link: **Somebody sent me a Tunely link** is on the first page. On a computer, copy the link and press **I got a link**.
+- The other phone's own apps don't change. The bridge uses about twice the data that you use, because all of it comes in and goes out again there.
+- While the other phone is off or has no internet, the page says so. Your apps wait then, and nothing goes out another way.
+- The link's keys open no shell on the server and only this one port. Your own password or key is never in it. It does have the whole login of the VPN that you chose, so keep the code on. **Cut off and make a new link** ends the old links and the connections made with them.
+- On the server there are two lines in `~/.ssh/authorized_keys` and a small script in `~/.ssh`, all with `tunely-` in their names. **Delete this bridge** takes them off again.
+- The other phone never lets you reach the devices on its own network, only the internet.
+- Only TCP goes through, which is nearly all sites and apps. Calls and some games may not work.
+- The server has to allow port forwarding for that user, as OpenSSH does from the start.
+
+### Send tunnels or rules to another device
+Tunnels and rules each have an export of their own: **Export tunnels** on the **Tunnels** page, and the rules in the list of [profiles](#profiles). Choose which ones, and send the link or show the QR code. On the other device, open the link, scan the code, or copy it and choose **Import** in the same place.
+
+- Tunnels bring the SSH servers and VPNs that they need, with their logins, so the link is locked with a code. They come in turned off.
+- Rules bring no logins. A rule that needs a VPN which the other device doesn't have is named before you add them.
+
 ### Share the VPN with devices nearby
 Phones, TVs and consoles near you can use the VPN through your device's proxy. A phone shares it with its hotspot from the start: to stop that, turn off **Hotspot** on the **Proxy** page while the phone's regular hotspot is on. A computer shares nothing until you turn on **Devices on the local network** there. The page shows the address to enter in the other device's Wi-Fi settings, and how many devices use it now. It has no password, so everyone on that network can use it. On a phone it is open to the hotspot only, not to the Wi-Fi that the phone is on.
 

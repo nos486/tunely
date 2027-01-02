@@ -1119,13 +1119,12 @@ class ScreensTest {
 
     private fun bridge(exit: String = v2ray.id) = Bridge(
         name = "Home bridge", server = ssh.id, exit = exit, host = ssh.host, username = ssh.username, port = 23456, secret = "s".repeat(32),
-        giveKey = KeyTools.generate("t").privateKey, useKey = KeyTools.generate("t").privateKey,
+        giveKey = KeyTools.generate("t", small = true).privateKey, useKey = KeyTools.generate("t", small = true).privateKey,
     )
 
     @Test fun aBridgeOnThePhoneThatMakesIt() {
         fill()
         Store.setTheme(2)
-        useProxy()
         open()
         compose.onAllNodes(hasText("Tunnels") and hasClickAction()).onFirst().performSemanticsAction(SemanticsActions.OnLongClick)
         settle()

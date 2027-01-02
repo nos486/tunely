@@ -23,6 +23,7 @@ import app.tunely.data.withBundle
 import app.tunely.data.withGift
 import app.tunely.service.Outside
 import app.tunely.ssh.BridgeServer
+import app.tunely.ssh.KeyTools
 import app.tunely.ssh.Socks5
 import app.tunely.xray.BadLinkException
 import org.junit.Assert.assertEquals
@@ -146,5 +147,17 @@ class BridgeTest {
         assertEquals(mapOf("app.a" to "mine", "app.b" to AppRoutes.BLOCK, "app.c" to SiteRules.VPN), v.appRoutes.apps)
         assertEquals("mine", v.ownRules.single().target)
         assertNotNull(v.routeProfiles.firstOrNull { it.name == "Work" })
+    }
+
+    /** With a VPN in it and the lock on, which is how most are sent. */
+    @Test fun aLinkFitsIntoAQrCode() {
+        val key = KeyTools.generate("t", small = true).privateKey
+        val exit = Profile(
+            id = "v", kind = Kind.XRAY, name = "Frankfurt", host = "de.example.com", port = 443,
+            xrayLink = "vless://0e2b5c8e-8a3f-4d5e-9b1a-7c6d5e4f3a2b@de.example.com:443?encryption=none&flow=xtls-rprx-vision&security=reality&sni=www.example.com&fp=chrome&pbk=SbVKOEMjK0sIlbwg4akyBg5mL5KZwwB-ed4eEE7YnRc&sid=6ba85179e30d4fc2&type=tcp#Frankfurt",
+        )
+        val b = Bridge(name = "Home", server = "s", exit = "v", host = "203.0.113.7", username = "admin", port = 23456, secret = "3f9a61c7".repeat(4), giveKey = key, useKey = key)
+        val size = b.link(Vault(listOf(exit), knownHosts = mapOf("203.0.113.7:22|ssh-ed25519" to "AAAAC3NzaC1lZDI1NTE5AAAAIJq0Yw3o8gq7cWm1Zc4nT5uK2vL9xR6bE8dF1hG3jN7p"))).length
+        assertTrue("$size", size < 1500)
     }
 }

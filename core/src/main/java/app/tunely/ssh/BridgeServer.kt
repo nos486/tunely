@@ -28,8 +28,8 @@ object BridgeServer {
      * the old one goes. Blocks; throws an [IOException] with what to tell the user.
      */
     fun make(server: Profile, name: String, exit: String, old: Bridge? = null): Bridge {
-        val give = KeyTools.generate("tunely")
-        val use = KeyTools.generate("tunely")
+        val give = KeyTools.generate("tunely", small = true)
+        val use = KeyTools.generate("tunely", small = true)
         return withServer(server) { s ->
             val version = s.serverVersion.orEmpty()
             val b = (old ?: Bridge()).copy(

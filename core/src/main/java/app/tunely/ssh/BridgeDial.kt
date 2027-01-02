@@ -6,6 +6,7 @@ import com.jcraft.jsch.ChannelDirectTCPIP
 import com.jcraft.jsch.Session
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.FilterInputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
@@ -27,7 +28,7 @@ internal object BridgeDial {
     fun check(session: Session, door: BridgeDoor) {
         val answer = Answer(null) {}
         val silence = Silence()
-        val ch = channel(session, door, SequenceInputStream(ByteArrayInputStream(hello(door)), silence), answer)
+        val ch = channel(session, door, after(hello(door), silence), answer)
         try {
             if (!answer.greeted.await(HELLO_MS, TimeUnit.MILLISECONDS) || !answer.welcome) throw BridgeOffline()
         } finally {
@@ -45,7 +46,7 @@ internal object BridgeDial {
     fun open(session: Session, door: BridgeDoor, host: String, port: Int, input: InputStream, out: OutputStream, reply: (Int) -> Unit): IOException? {
         val answer = Answer(out) { reply(0) }
         val ch = try {
-            channel(session, door, SequenceInputStream(ByteArrayInputStream(hello(door) + request(host, port)), input), answer)
+            channel(session, door, after(hello(door) + request(host, port), input), answer)
         } catch (e: BridgeOffline) {
             runCatching { reply(1) }
             return e
@@ -67,6 +68,10 @@ internal object BridgeDial {
     } catch (e: Exception) {
         throw BridgeOffline().initCause(e)
     }
+
+    /** First [start] and then [rest], which stays open at its end: closing it closes the program's connection, also for what is still to come back. */
+    private fun after(start: ByteArray, rest: InputStream): InputStream =
+        SequenceInputStream(ByteArrayInputStream(start), object : FilterInputStream(rest) { override fun close() {} })
 
     /** The greeting and the password. The user's name says nothing. */
     private fun hello(door: BridgeDoor): ByteArray {
