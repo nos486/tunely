@@ -4,6 +4,7 @@
 #  - the release of the version, which the first system makes. What it has already is left as it is.
 #  - the "debug" release, whose links never change and where the apps look for updates. Only the files of
 #    this system are replaced, so the others keep their last version until their new one is ready.
+# With ALONE=true the other systems are not being built, and the release says that instead of "still to come".
 # Needs GITHUB_REPOSITORY, GITHUB_SHA and gh.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
@@ -65,12 +66,16 @@ for s in android windows linux mac; do
     grep -Fxq "$about" <<< "$have" || { missing+="${missing:+, }$(name_of "$s")"; break; }
   done <<< "$(files_of "$s")"
 done
-gh release view "$tag" --json body --jq .body | tr -d '\r' | awk '/^> \*\*Still to come:\*\*/ { skip = 1; next } skip && /^$/ { skip = 0; next } { skip = 0; print }' > "$tmp/body.md"
+gh release view "$tag" --json body --jq .body | tr -d '\r' | awk '/^> \*\*(Still to come|Not in this version):\*\*/ { skip = 1; next } skip && /^$/ { skip = 0; next } { skip = 0; print }' > "$tmp/body.md"
 if ! grep -q '#readme)$' "$tmp/body.md"; then
   printf '\n---\nWhich file is for you, and how to install it: [README](https://github.com/%s#readme)\n' "$GITHUB_REPOSITORY" >> "$tmp/body.md"
 fi
 {
-  [ -z "$missing" ] || printf '> **Still to come:** %s. Each is added here as soon as it is built and tested.\n\n' "$missing"
+  if [ -n "$missing" ] && [ "${ALONE:-}" = true ]; then
+    printf '> **Not in this version:** %s. The [README](https://github.com/%s#readme) has the newest one for each.\n\n' "$missing" "$GITHUB_REPOSITORY"
+  elif [ -n "$missing" ]; then
+    printf '> **Still to come:** %s. Each is added here as soon as it is built and tested.\n\n' "$missing"
+  fi
   cat "$tmp/body.md"
 } > "$tmp/full.md"
 gh release edit "$tag" --notes-file "$tmp/full.md"

@@ -12,6 +12,10 @@ on:
         description: 'Some of android, windows, linux and mac, with spaces between'
         type: string
         required: true
+      alone:
+        description: 'The other systems are not being built for this version'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -25,6 +29,7 @@ jobs:
       GH_REPO: ${{ github.repository }}
       VERSION: ${{ inputs.version }}
       SYSTEMS: ${{ inputs.systems }}
+      ALONE: ${{ inputs.alone }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v4
