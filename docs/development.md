@@ -52,6 +52,7 @@ Merging into `main` builds nothing. A release is made by hand, when enough has c
 2. Open **Actions → Android CI → Run workflow**, type the version and run it. The tag is created for you. To push a tag does the same: `git tag v0.41.0 && git push origin v0.41.0`.
 
 - Each system is built and tested, with the VPN tried for real on Windows, Linux and the Mac, and published as soon as it is good. Android comes first and makes the release; the others add their files to it. Until then, the release says which are still to come.
+- To release for Android only, choose **android** under the version. The others stay on their last version. To add them later, run the same version again with **all**.
 - A system that fails or still waits keeps its last version behind the fixed links, so the README and the updates in the app never lead to a file that isn't there. To run the version again adds only what is missing.
 - If GitHub has no Mac free, that part is queued again by itself for about two hours, and the others don't wait for it. After that, open the run and choose **Re-run failed jobs**.
 - The same files go to the **debug** release, whose links never change, each system on its own. The README links there, and the apps look there for updates, so it must stay.

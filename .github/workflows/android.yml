@@ -18,6 +18,11 @@ on:
         description: 'Version to release, like 0.2.0 (leave empty for a test APK, kept on the run page for 7 days)'
         required: false
         default: ''
+      systems:
+        description: 'For which systems. After "android", run the version again with "all" to add the others'
+        type: choice
+        options: [ all, android ]
+        default: all
 
 permissions:
   contents: write
@@ -146,7 +151,7 @@ jobs:
 
   mac:
     needs: build
-    if: needs.build.outputs.version != ''
+    if: needs.build.outputs.version != '' && inputs.systems != 'android'
     permissions:
       contents: read
     uses: ./.github/workflows/mac.yml
@@ -155,7 +160,7 @@ jobs:
 
   desktop:
     needs: build
-    if: needs.build.outputs.version != ''
+    if: needs.build.outputs.version != '' && inputs.systems != 'android'
     permissions:
       contents: read
     uses: ./.github/workflows/desktop.yml
@@ -171,11 +176,12 @@ jobs:
     with:
       version: ${{ needs.build.outputs.version }}
       systems: android
+      alone: ${{ inputs.systems == 'android' }}
 
   # If only one of the two is good, that one is published.
   publish-desktop:
     needs: [build, publish-android, desktop]
-    if: ${{ !cancelled() && needs.publish-android.result == 'success' }}
+    if: ${{ !cancelled() && needs.publish-android.result == 'success' && needs.desktop.result != 'skipped' }}
     uses: ./.github/workflows/publish.yml
     with:
       version: ${{ needs.build.outputs.version }}
