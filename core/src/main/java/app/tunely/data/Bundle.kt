@@ -3,10 +3,14 @@ package app.tunely.data
 import app.tunely.xray.BadLinkException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import java.security.MessageDigest
 
 /** A connection that a rule names, to find the same one on another device. Without its login. */
 @Serializable
-data class Named(val id: String, val name: String, val kind: Kind, val exitKey: String)
+data class Named(val id: String, val name: String, val kind: Kind, /** Of its server. That of V2Ray has the login in it. */ val hash: String)
+
+private val Profile.exitHash: String
+    get() = MessageDigest.getInstance("SHA-256").digest(exitKey.encodeToByteArray()).take(12).joinToString("") { "%02x".format(it) }
 
 /**
  * One part of the app in a link of its own: the tunnels, with the logins that they need, or the rules of a routing
@@ -68,7 +72,7 @@ fun Vault.ruleBundle(id: String): Bundle {
     p.mapWays { way -> way.also { if (it !in WAYS) needed += it } }
     return Bundle(
         routes = p, groups = groups.filter { it.id in p.appRoutes.groups },
-        named = needed.mapNotNull { n -> profiles.firstOrNull { it.id == n } }.map { Named(it.id, it.displayName, it.kind, it.exitKey) },
+        named = needed.mapNotNull { n -> profiles.firstOrNull { it.id == n } }.map { Named(it.id, it.displayName, it.kind, it.exitHash) },
     )
 }
 
@@ -76,7 +80,7 @@ fun Vault.ruleBundle(id: String): Bundle {
 fun Vault.missingFor(b: Bundle): List<String> = b.named.filter { find(it) == null }.map { it.name }
 
 private fun Vault.find(n: Named): String? =
-    (shownProfiles.firstOrNull { it.kind == n.kind && it.exitKey == n.exitKey } ?: shownProfiles.firstOrNull { it.displayName.equals(n.name, ignoreCase = true) })?.id
+    (shownProfiles.firstOrNull { it.kind == n.kind && it.exitHash == n.hash } ?: shownProfiles.firstOrNull { it.displayName.equals(n.name, ignoreCase = true) })?.id
 
 /**
  * With what is in [b] added to what there is. Nothing is replaced: tunnels come in turned off, a connection that is

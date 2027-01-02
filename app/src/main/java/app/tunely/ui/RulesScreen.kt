@@ -326,7 +326,7 @@ fun AddRuleScreen(onBack: () -> Unit, onPick: (String) -> Unit, onOwn: () -> Uni
     var to by remember { mutableIntStateOf(0) }
     var tab by remember { mutableIntStateOf(0) }
     var filtering by remember { mutableStateOf(false) }
-    val tunnels = vault.tunnels.filter { it.givesInternet }
+    val tunnels = vault.tunnels.filter { it.givesInternet && !it.bridge }
     var tunnel by remember { mutableStateOf<PortTunnel?>(null) }
     var query by remember { mutableStateOf("") }
     val keys = remember(tab, query) {

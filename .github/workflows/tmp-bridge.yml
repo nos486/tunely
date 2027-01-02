@@ -19,3 +19,21 @@ jobs:
       - run: TUNELY_SSHD=1 ./gradlew :core:test --tests '*Bridge*' --tests '*TunnelWays*' --tests '*ShareLinks*' --tests '*LogicTest*' --tests '*PortTunnels*'
       - if: failure()
         run: python3 -c "import glob,re;[print(p,re.sub(r'<system-(out|err)>.*?</system-\1>','',open(p).read(),flags=re.S)[:6000]) for p in glob.glob('core/build/test-results/test/*.xml') if '<failure' in open(p).read()]"
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+        with: { submodules: recursive }
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('gradle/libs.versions.toml') }}
+          restore-keys: robolectric-
+      - run: ./gradlew :app:testDebugUnitTest --tests '*ScreensTest.aBridge*' --tests '*ScreensTest.tunnelsAndRules*' --tests '*ScreensTest.reverseTunnels*'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: android-screens, path: app/build/screens/, if-no-files-found: ignore, retention-days: 3 }

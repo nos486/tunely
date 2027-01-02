@@ -105,13 +105,13 @@ fun ProxyPage(actions: Actions) {
     val statuses by TunnelHub.status.collectAsState()
     val shared by SharedProxy.state.collectAsState()
     val now by rememberNow()
-    val (give, ports) = vault.tunnels.partition { it.givesInternet }
-    fun new(start: PortStart) = if (vault.profiles.none { it.isSsh }) actions.edit(Profile(kind = Kind.SSH)) else actions.open(Over.Port(PortForm.new(vault, start)))
+    val (give, ports) = vault.tunnels.filter { !it.bridge }.partition { it.givesInternet }
+    fun new(start: PortStart) = if (vault.sshServers.isEmpty()) actions.edit(Profile(kind = Kind.SSH)) else actions.open(Over.Port(PortForm.new(vault, start)))
     val users by ProxyUse.users.collectAsState()
     val part = actions.proxyPart
     PageFrame("Proxy", proxyLine(vault, statuses, shared, "local network", proxyLive(users), Os.DEVICE).ifEmpty { "Ports, reverse tunnels and the local network" }, actions = {
         if (part == ProxyPart.TUNNELS) MenuOf({
-            if (vault.profiles.none { it.isSsh }) listOf(MenuChoice("Add an SSH server first", "Tunnels and ports go through one", TnIcons.Servers) { actions.edit(Profile(kind = Kind.SSH)) })
+            if (vault.sshServers.isEmpty()) listOf(MenuChoice("Add an SSH server first", "Tunnels and ports go through one", TnIcons.Servers) { actions.edit(Profile(kind = Kind.SSH)) })
             else PortStart.entries.map { p -> MenuChoice(p.title(Os.DEVICE), p.text(Os.DEVICE), startIcon(p)) { new(p) } }
         }) { open -> Action("Add", strong = true, icon = TnIcons.Plus, onClick = open) }
     }) {
@@ -509,7 +509,7 @@ private fun End(title: String, text: String, modifier: Modifier) = Column(
 private fun ServerSetting(title: String, f: PortForm, vault: Vault) {
     val server = vault.profiles.firstOrNull { it.id == f.server }
     Setting(title, server?.address ?: "One of your SSH servers") {
-        MenuOf({ vault.profiles.filter { it.isSsh }.map { p -> MenuChoice(p.displayName, p.address, chosen = p.id == f.server) { f.server = p.id } } }) { open ->
+        MenuOf({ vault.sshServers.map { p -> MenuChoice(p.displayName, p.address, chosen = p.id == f.server) { f.server = p.id } } }) { open ->
             Action(server?.displayName ?: "Choose", icon = TnIcons.ChevronDown, onClick = open)
         }
     }

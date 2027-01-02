@@ -61,7 +61,7 @@ fun ConnectionsPage(host: MacHost, actions: Actions) {
     var sorting by remember { mutableStateOf(false) }
     var adding by remember { mutableStateOf(false) }
     val shown = vault.shownProfiles.filter { p -> search.isBlank() || listOf(p.displayName, p.address, kindName(p)).any { it.contains(search.trim(), ignoreCase = true) } }
-    val testable = vault.profiles.filter { Tunnels.supported(it) && !it.isKeyhan }
+    val testable = vault.shownProfiles.filter { Tunnels.supported(it) && !it.isKeyhan }
     val count = vault.shownProfiles.size
     PageFrame(
         "VPN", if (count == 0) "" else "$count saved" + if (simple || vault.running.isEmpty()) "" else ", ${vault.running.size} running",

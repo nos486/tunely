@@ -132,7 +132,7 @@ private fun phaseColor(phase: Phase?): Color = when (phase) {
 @Composable
 internal fun SortCard(vault: Vault, actions: Actions) {
     Panel(padding = PaddingValues(0.dp)) {
-        Reorderable(vault.profiles, { it.id }, { it.displayName }, { new -> actions.save { Store.setOrder(new.map { it.id }) } }, 30.dp) { i, p, handle ->
+        Reorderable(vault.profiles.filterNot { it.gives }, { it.id }, { it.displayName }, { new -> actions.save { Store.setOrder(new.map { it.id }) } }, 30.dp) { i, p, handle ->
             Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
                 if (i > 0) Line()
                 Row(Modifier.padding(start = 16.dp, end = 12.dp, top = 7.dp, bottom = 7.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {

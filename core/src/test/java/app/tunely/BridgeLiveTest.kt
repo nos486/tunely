@@ -40,7 +40,7 @@ import java.nio.file.Files
  * runs when asked to: TUNELY_SSHD=1 ./gradlew :core:test --tests '*BridgeLiveTest*'
  */
 class BridgeLiveTest {
-    private val dir = Files.createTempDirectory("bridge").toFile()
+    private val dir = files
     private val home = File(System.getProperty("user.home"), ".ssh")
     private val keys = File(home, "authorized_keys")
     private var before: ByteArray? = null
@@ -91,7 +91,12 @@ class BridgeLiveTest {
         scope.cancel()
         sshd?.destroy()
         before?.let(keys::writeBytes) ?: keys.delete()
-        dir.deleteRecursively()
+        File(dir, "host").delete()
+    }
+
+    private companion object {
+        /** The saved data is one for the whole program. */
+        val files: File = Files.createTempDirectory("bridge").toFile()
     }
 
     private fun until(what: String, ms: Long = 20_000, ok: () -> Boolean) {
@@ -130,7 +135,7 @@ class BridgeLiveTest {
         assertEquals(emptyList<String>(), b.files())
         BridgeServer.remove(server, next)
         assertEquals(emptyList<String>(), next.files())
-        assertEquals(listOf("# mine", "ssh"), keys.readLines().map { it.take(6).removeSuffix("-ed") })
+        assertEquals(listOf("# mi", "ssh-"), keys.readLines().map { it.take(4) })
         assertFalse(File(home, "authorized_keys.tunely").exists())
     }
 

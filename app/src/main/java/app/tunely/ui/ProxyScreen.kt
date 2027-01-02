@@ -92,15 +92,17 @@ fun portColor(mood: PortMood): Color = when (mood) {
 
 /** The proxies and ports of this phone, what other devices may use of them, and what is open on servers. */
 @Composable
-fun ProxyScreen(part: ProxyPart, onPart: (ProxyPart) -> Unit, onBack: () -> Unit, onMain: () -> Unit, onUser: (String) -> Unit, onOpen: (PortTunnel) -> Unit, onAddServer: () -> Unit) {
+fun ProxyScreen(part: ProxyPart, onPart: (ProxyPart) -> Unit, onBack: () -> Unit, onMain: () -> Unit, onUser: (String) -> Unit, onOpen: (PortTunnel) -> Unit, bridges: BridgeLinks, onExport: () -> Unit) {
+    val onAddServer = bridges.onAddServer
+    var importing by remember { mutableStateOf(false) }
     val vault by Store.vault.collectAsState()
     val statuses by TunnelHub.status.collectAsState()
     val shared by SharedProxy.state.collectAsState()
     val hotspot by Hotspot.state.collectAsState()
     val now = rememberNow()
     var adding by remember { mutableStateOf(false) }
-    val (give, ports) = vault.tunnels.partition { it.givesInternet }
-    fun new(start: PortStart) = if (vault.profiles.none { it.isSsh }) adding = true else onOpen(PortForm.new(vault, start))
+    val (give, ports) = vault.tunnels.filter { !it.bridge }.partition { it.givesInternet }
+    fun new(start: PortStart) = if (vault.sshServers.isEmpty()) adding = true else onOpen(PortForm.new(vault, start))
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -108,6 +110,7 @@ fun ProxyScreen(part: ProxyPart, onPart: (ProxyPart) -> Unit, onBack: () -> Unit
             // Also behind the parts, or what scrolls under them shows through.
             Column(Modifier.background(MaterialTheme.colorScheme.background)) {
                 BackTopBar("Proxy", onBack) {
+                    if (part == ProxyPart.BRIDGE) AddBridge(bridges)
                     if (part == ProxyPart.TUNNELS) PrimaryButton(onClick = { adding = true }) {
                         Icon(TnIcons.Plus, null, Modifier.padding(end = 6.dp).size(16.dp))
                         Text("Add")
@@ -126,7 +129,10 @@ fun ProxyScreen(part: ProxyPart, onPart: (ProxyPart) -> Unit, onBack: () -> Unit
             Caption("On this phone and its hotspot", Modifier.padding(start = 4.dp))
             Rows(listOf<@Composable () -> Unit>({ MainRow(vault, statuses, onMain) }, { HotspotRow(vault, shared, hotspot) }))
             Spacer(Modifier.height(20.dp))
-        } else Column(
+        } else if (part == ProxyPart.BRIDGE) Column(
+            Modifier.padding(pad).verticalScroll(rememberScrollState()).padding(horizontal = Ds.screen),
+            verticalArrangement = Arrangement.spacedBy(Ds.gapM),
+        ) { BridgePart(bridges) } else Column(
             Modifier.padding(pad).verticalScroll(rememberScrollState()).padding(horizontal = Ds.screen),
             verticalArrangement = Arrangement.spacedBy(Ds.gapM),
         ) {
@@ -143,12 +149,17 @@ fun ProxyScreen(part: ProxyPart, onPart: (ProxyPart) -> Unit, onBack: () -> Unit
                 Caption("Ports", Modifier.padding(start = 4.dp, top = 8.dp))
                 Rows(ports.map { t -> @Composable { TunnelRow(t, vault, statuses, now) { onOpen(t) } } })
             }
+            Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(Ds.gapM)) {
+                if (give.isNotEmpty() || ports.isNotEmpty()) TonalButton(onClick = onExport, modifier = Modifier.weight(1f)) { Text("Export tunnels") }
+                TonalButton(onClick = { importing = true }, modifier = Modifier.weight(1f)) { Text("Import tunnels") }
+            }
             Spacer(Modifier.height(20.dp))
         }
     }
 
+    if (importing) ImportSheet { importing = false }
     if (adding) MenuSheet("What do you want to do?", { adding = false }) {
-        if (vault.profiles.none { it.isSsh }) {
+        if (vault.sshServers.isEmpty()) {
             Muted("All of it goes through an SSH server, and there is none yet.", Modifier.padding(start = 2.dp))
             MenuOption(TnIcons.Servers, "Add an SSH server", "Its address, and how to sign in") { adding = false; onAddServer() }
         } else PortStart.entries.forEach { p ->
@@ -269,7 +280,7 @@ fun ProxyUserScreen(id: String, onBack: () -> Unit) {
 
 /** A mark, up to three lines, and something at the end. */
 @Composable
-private fun PortRow(icon: ImageVector, lit: Boolean, title: String, tag: String, where: AnnotatedString, state: PortState?, onClick: (() -> Unit)?, end: @Composable () -> Unit) {
+internal fun PortRow(icon: ImageVector, lit: Boolean, title: String, tag: String, where: AnnotatedString, state: PortState?, onClick: (() -> Unit)?, end: @Composable () -> Unit) {
     val cs = MaterialTheme.colorScheme
     Row(
         (if (onClick == null) Modifier else Modifier.clickable(role = Role.Button, onClick = onClick)).fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 14.dp, vertical = 10.dp),
@@ -294,7 +305,7 @@ private fun PortRow(icon: ImageVector, lit: Boolean, title: String, tag: String,
 }
 
 @Composable
-private fun Chevron(turn: Float = -90f) = Icon(TnIcons.ChevronDown, null, Modifier.size(18.dp).rotate(turn), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+internal fun Chevron(turn: Float = -90f) = Icon(TnIcons.ChevronDown, null, Modifier.size(18.dp).rotate(turn), tint = MaterialTheme.colorScheme.onSurfaceVariant)
 
 @Composable
 private fun MainRow(vault: Vault, statuses: Map<String, TunnelStatus>, onClick: () -> Unit) {
@@ -571,7 +582,7 @@ fun PortScreen(first: PortTunnel, onBack: () -> Unit) {
         }
     }
 
-    if (choosing) ConnectionSheet("SSH server", { choosing = false }, vault.profiles.filter { it.isSsh }, chosen = f.server) {
+    if (choosing) ConnectionSheet("SSH server", { choosing = false }, vault.sshServers, chosen = f.server) {
         choosing = false
         f.server = it.id
     }
@@ -592,7 +603,7 @@ fun PortScreen(first: PortTunnel, onBack: () -> Unit) {
 }
 
 @Composable
-private fun ServerRow(label: String, server: Profile?, onClick: () -> Unit) = Row(
+internal fun ServerRow(label: String, server: Profile?, onClick: () -> Unit) = Row(
     Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp),
     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
 ) {
@@ -646,7 +657,7 @@ private fun GiveForm(f: PortForm, vault: Vault, onServer: () -> Unit) {
 }
 
 @Composable
-private fun Question(number: Int, text: String) = Row(
+internal fun Question(number: Int, text: String) = Row(
     Modifier.padding(start = 4.dp, top = if (number == 1) 4.dp else 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
 ) {
     Box(Modifier.size(20.dp).background(Fill.active, CircleShape), contentAlignment = Alignment.Center) {
@@ -766,4 +777,4 @@ private fun Ends(from: End, to: End) = Row(verticalAlignment = Alignment.CenterV
 }
 
 @Composable
-private fun Choice(title: String, text: String, on: Boolean, onClick: () -> Unit) = Box(Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) { Option(title, text, on, onClick = onClick) }
+internal fun Choice(title: String, text: String, on: Boolean, onClick: () -> Unit) = Box(Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) { Option(title, text, on, onClick = onClick) }

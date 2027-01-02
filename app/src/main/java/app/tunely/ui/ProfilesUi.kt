@@ -78,6 +78,7 @@ fun ProfileButton(onOpen: (String?) -> Unit) {
 /** Every routing profile. A tap uses it at once, also while connected. */
 @Composable
 private fun ProfileSheet(onDismiss: () -> Unit, onOpen: (String?) -> Unit) {
+    var importing by remember { mutableStateOf(false) }
     val vault by Store.vault.collectAsState()
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = MaterialTheme.colorScheme.surface) {
         Column(
@@ -101,13 +102,18 @@ private fun ProfileSheet(onDismiss: () -> Unit, onOpen: (String?) -> Unit) {
                 Icon(TnIcons.Plus, null, Modifier.padding(end = 6.dp).size(16.dp))
                 Text("New profile")
             }
+            GhostButton(onClick = { importing = true }, modifier = Modifier.fillMaxWidth()) { Text("Import rules") }
         }
+    }
+    if (importing) ImportSheet {
+        importing = false
+        onDismiss()
     }
 }
 
 /** What the profile [id] does with each group and with all else, its name, and its end. */
 @Composable
-fun EditProfileScreen(id: String, onBack: () -> Unit, onGroup: (String?) -> Unit) {
+fun EditProfileScreen(id: String, onBack: () -> Unit, onGroup: (String?) -> Unit, onExport: () -> Unit) {
     val vault by Store.vault.collectAsState()
     // Kept, so the page stays as it is while it closes after a delete.
     val first = remember { vault.routeProfiles.find { it.id == id } } ?: return
@@ -135,6 +141,7 @@ fun EditProfileScreen(id: String, onBack: () -> Unit, onGroup: (String?) -> Unit
             GroupList(p, vault, sites = true, onGroup)
             EverythingElse(p)
             Muted("A choice for a single app wins over its group. All of this is saved at once.", Modifier.padding(horizontal = 4.dp))
+            TonalButton(onClick = onExport, modifier = Modifier.fillMaxWidth()) { Text("Export these rules") }
             if (vault.routeProfiles.size > 1) DangerButton(onClick = { deleting = true }, modifier = Modifier.fillMaxWidth()) { Text("Delete this profile") }
         }
     }
