@@ -200,7 +200,7 @@ private fun SshForm(p: Profile, port: String, onPort: (String) -> Unit, actions:
 @Composable
 private fun JumpHosts(p: Profile, onChange: (Profile) -> Unit) {
     val hops = p.jumpIds.mapNotNull(Store::profile)
-    val others = Store.profiles.filter { it.isSsh && it.id != p.id && it.id !in p.jumpIds }
+    val others = Store.profiles.filter { it.isSsh && it.door == null && it.id != p.id && it.id !in p.jumpIds }
     Panel {
         Setting("Jump hosts", if (hops.isEmpty()) "Connects straight to the server. Add saved SSH servers to go through first." else "Goes through each in order, with its own login") {
             MenuOf({ others.map { o -> MenuChoice(o.displayName, o.address) { onChange(p.copy(jumpIds = p.jumpIds + o.id)) } }.ifEmpty { listOf(MenuChoice("Save another SSH server first", enabled = false) {}) } }) { open ->

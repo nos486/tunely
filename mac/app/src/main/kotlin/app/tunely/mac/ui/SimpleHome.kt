@@ -59,6 +59,7 @@ import app.tunely.ui.MODE_LATER
 import app.tunely.ui.MODE_QUESTION
 import app.tunely.ui.SAFE_DNS_TEXT
 import app.tunely.ui.SAFE_DNS_TITLE
+import app.tunely.ui.Incoming
 import app.tunely.ui.TnIcons
 import app.tunely.ui.adsLine
 import app.tunely.ui.modeTexts
@@ -112,6 +113,7 @@ internal fun ModeQuestion(onPick: (AppMode) -> Unit) {
             }
         }
         Box(Modifier.padding(top = 8.dp)) { Note(MODE_LATER) }
+        Action("Somebody sent me a Tunely link", icon = TnIcons.Paste) { Incoming.take(clipboard()) }
     }
 }
 
@@ -150,6 +152,9 @@ internal fun SimpleHome(host: MacHost, actions: Actions) {
             }
             OneButton(p, vault, host, actions, connect)
         }
+        val statuses by TunnelHub.status.collectAsState()
+        val now by rememberNow()
+        vault.helping.forEach { GiveCard(it, vault, statuses, now, actions) }
         Protection(vault, actions)
     }
 }

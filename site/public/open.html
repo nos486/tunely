@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>Open in Tunely</title>
+<link rel="icon" href="logo.svg">
+<link rel="stylesheet" href="style.css">
+<style>
+main{min-height:100vh;min-height:100svh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.1rem;padding:88px 20px 40px;text-align:center}
+main h1{font-size:clamp(1.9rem,1.2rem + 3vw,3rem)}
+main p{max-width:30em;color:#C6D1DA}
+main .btn{margin:0;border:0;font-family:inherit;cursor:pointer}
+main .quiet{background:none;box-shadow:inset 0 0 0 2px var(--line);color:var(--ink)}
+main .quiet:hover{background:#16212B}
+.row{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;margin:.6rem 0}
+main small{max-width:34em;color:var(--mut);font-size:.9rem}
+</style>
+</head>
+<body>
+<header><a class="brand" href="./"><svg class="arch" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21V12a9 9 0 0 1 18 0v9M8 21v-8a4 4 0 0 1 8 0v8"/></svg>Tunely</a></header>
+<main>
+  <h1 id="title">Somebody sent you a Tunely link</h1>
+  <p id="text">First install Tunely, if you don't have it. Then come back here and open the link.</p>
+  <div class="row" id="do">
+    <a class="btn" id="open" href="#">Open in Tunely</a>
+    <a class="btn quiet" href="./#download">Get Tunely</a>
+  </div>
+  <p id="else">Nothing happens? <button class="btn quiet" id="copy" type="button">Copy the link</button></p>
+  <p id="how">In Tunely, choose Add, then Import from clipboard. On a computer, choose Paste links.</p>
+  <small>The link is read by this page only on your device. It is never sent to this website.</small>
+</main>
+<script>
+// The part after the # stays in the browser. Only the kinds that the app knows (SealedLink).
+const m = /^#((?:bridge|tunnels|rules|locked)\/[\w-]+)$/i.exec(location.hash)
+const $ = id => document.getElementById(id)
+if (m) {
+  const link = 'tunely://' + m[1]
+  $('open').href = link
+  $('copy').onclick = async () => {
+    try { await navigator.clipboard.writeText(link); $('copy').textContent = 'Copied' }
+    catch { prompt('Copy this link', link) }
+  }
+} else {
+  $('title').textContent = 'A part of this link is missing'
+  $('text').textContent = 'Copy all of it from the message, or ask for it again.'
+  $('do').hidden = $('else').hidden = $('how').hidden = true
+}
+</script>
+</body>
+</html>

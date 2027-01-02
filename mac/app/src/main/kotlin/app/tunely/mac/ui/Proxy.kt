@@ -105,13 +105,14 @@ fun ProxyPage(actions: Actions) {
     val statuses by TunnelHub.status.collectAsState()
     val shared by SharedProxy.state.collectAsState()
     val now by rememberNow()
-    val (give, ports) = vault.tunnels.partition { it.givesInternet }
-    fun new(start: PortStart) = if (vault.profiles.none { it.isSsh }) actions.edit(Profile(kind = Kind.SSH)) else actions.open(Over.Port(PortForm.new(vault, start)))
+    val (give, ports) = vault.tunnels.filter { !it.bridge }.partition { it.givesInternet }
+    fun new(start: PortStart) = if (vault.sshServers.isEmpty()) actions.edit(Profile(kind = Kind.SSH)) else actions.open(Over.Port(PortForm.new(vault, start)))
     val users by ProxyUse.users.collectAsState()
     val part = actions.proxyPart
     PageFrame("Proxy", proxyLine(vault, statuses, shared, "local network", proxyLive(users), Os.DEVICE).ifEmpty { "Ports, reverse tunnels and the local network" }, actions = {
+        if (part == ProxyPart.BRIDGE) Action("Add", strong = true, icon = TnIcons.Plus) { actions.open(Over.NewBridge) }
         if (part == ProxyPart.TUNNELS) MenuOf({
-            if (vault.profiles.none { it.isSsh }) listOf(MenuChoice("Add an SSH server first", "Tunnels and ports go through one", TnIcons.Servers) { actions.edit(Profile(kind = Kind.SSH)) })
+            if (vault.sshServers.isEmpty()) listOf(MenuChoice("Add an SSH server first", "Tunnels and ports go through one", TnIcons.Servers) { actions.edit(Profile(kind = Kind.SSH)) })
             else PortStart.entries.map { p -> MenuChoice(p.title(Os.DEVICE), p.text(Os.DEVICE), startIcon(p)) { new(p) } }
         }) { open -> Action("Add", strong = true, icon = TnIcons.Plus, onClick = open) }
     }) {
@@ -120,6 +121,10 @@ fun ProxyPage(actions: Actions) {
             ProxyTraffic(vault.proxyOn, now, actions)
             Caption("On this ${Os.DEVICE} and its local network")
             Rows({ MainRow(vault, statuses, actions) }, *shareRows(vault, shared, actions).toTypedArray())
+            return@PageFrame
+        }
+        if (part == ProxyPart.BRIDGE) {
+            BridgePart(actions)
             return@PageFrame
         }
         if (give.isEmpty()) Panel {
@@ -134,6 +139,10 @@ fun ProxyPage(actions: Actions) {
         if (ports.isNotEmpty()) {
             Caption("Ports")
             Rows(*ports.map { t -> @Composable { TunnelRow(t, vault, statuses, now, actions) } }.toTypedArray())
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (give.isNotEmpty() || ports.isNotEmpty()) Action("Export tunnels", icon = TnIcons.Export) { actions.open(Over.ExportTunnels) }
+            Action("Import from a link", icon = TnIcons.Paste) { pasteLink(actions) }
         }
     }
 }
@@ -280,7 +289,7 @@ internal fun ProxyUserPage(id: String, actions: Actions) {
 
 /** A mark, up to three lines, and something at the end. */
 @Composable
-private fun PortRow(icon: ImageVector, lit: Boolean, title: String, tag: String, where: AnnotatedString, state: PortState?, onClick: (() -> Unit)?, end: @Composable () -> Unit) = Row(
+internal fun PortRow(icon: ImageVector, lit: Boolean, title: String, tag: String, where: AnnotatedString, state: PortState?, onClick: (() -> Unit)?, end: @Composable () -> Unit) = Row(
     Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
 ) {
     Row(
@@ -509,7 +518,7 @@ private fun End(title: String, text: String, modifier: Modifier) = Column(
 private fun ServerSetting(title: String, f: PortForm, vault: Vault) {
     val server = vault.profiles.firstOrNull { it.id == f.server }
     Setting(title, server?.address ?: "One of your SSH servers") {
-        MenuOf({ vault.profiles.filter { it.isSsh }.map { p -> MenuChoice(p.displayName, p.address, chosen = p.id == f.server) { f.server = p.id } } }) { open ->
+        MenuOf({ vault.sshServers.map { p -> MenuChoice(p.displayName, p.address, chosen = p.id == f.server) { f.server = p.id } } }) { open ->
             Action(server?.displayName ?: "Choose", icon = TnIcons.ChevronDown, onClick = open)
         }
     }
@@ -551,7 +560,7 @@ private fun GiveForm(f: PortForm, vault: Vault) {
 }
 
 @Composable
-private fun Question(number: Int, text: String) = Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+internal fun Question(number: Int, text: String) = Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
     Box(Modifier.size(20.dp).background(accent.copy(alpha = 0.15f), CircleShape), contentAlignment = Alignment.Center) {
         Text("$number", fontSize = 11.5.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold, color = accent)
     }

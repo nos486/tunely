@@ -61,10 +61,11 @@ object KeyTools {
     data class Generated(val privateKey: String, val publicLine: String, val type: String)
 
     /** Ed25519 where the device supports it, RSA 3072 otherwise. */
-    fun generate(comment: String): Generated {
+    /** With [small], one of a few letters, for a login that has to fit into a QR code. */
+    fun generate(comment: String, small: Boolean = false): Generated {
         val jsch = JSch()
         var last: Exception? = null
-        for ((type, size) in listOf(KeyPair.ED25519 to 256, KeyPair.RSA to 3072)) {
+        for ((type, size) in if (small) listOf(KeyPair.ECDSA to 256) else listOf(KeyPair.ED25519 to 256, KeyPair.RSA to 3072)) {
             try {
                 val kp = KeyPair.genKeyPair(jsch, type, size)
                 val prvOut = ByteArrayOutputStream()

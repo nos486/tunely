@@ -405,6 +405,57 @@ object Store {
         if (v.tunnels.any { it.on && !it.always }) save(v.copy(tunnels = v.tunnels.map { if (it.always) it else it.copy(on = false) }))
     }
 
+    // ---- Bridges between two phones ----
+
+    /** Saves [b], new or changed, and the connection that uses it. */
+    @Synchronized
+    fun putBridge(b: Bridge) {
+        val v = _vault.value
+        save(v.copy(bridges = if (v.bridges.any { it.id == b.id }) v.bridges.map { if (it.id == b.id) b else it } else v.bridges + b))
+        val old = profile(b.id)
+        // Its settings on this device stay.
+        upsert(if (old == null) b.use else b.use.copy(net = old.net, dns = old.dns, proxyPort = old.proxyPort, autoStart = old.autoStart, vpn = old.vpn))
+    }
+
+    /** Only whether the link of [id] is locked. */
+    @Synchronized
+    fun setBridgeLocked(id: String, locked: Boolean) {
+        val v = _vault.value
+        save(v.copy(bridges = v.bridges.map { if (it.id == id) it.copy(locked = locked) else it }))
+    }
+
+    /** The connection that uses it goes too. What is on the server is [app.tunely.ssh.BridgeServer.remove]'s. */
+    @Synchronized
+    fun deleteBridge(id: String) {
+        delete(id)
+        val v = _vault.value
+        save(v.copy(bridges = v.bridges.filter { it.id != id }))
+    }
+
+    /** See [withGift]. On a new install, which has no other use yet, this settles that it is a simple one. */
+    @Synchronized
+    fun acceptGift(gift: BridgeGift) {
+        if (_vault.value.mode == AppMode.ASK) setMode(AppMode.SIMPLE)
+        save(_vault.value.withGift(gift))
+    }
+
+    /** This device stops giving internet by the bridge [t], for good. */
+    @Synchronized
+    fun leaveBridge(t: PortTunnel) {
+        // Its login goes, and the tunnel with it. What it went out by stays in the list.
+        delete(t.server)
+    }
+
+    /** Whether the bridge [t] may only use Wi-Fi. */
+    @Synchronized
+    fun setBridgeWifi(t: PortTunnel, only: Boolean) {
+        profile(t.server)?.let { upsert(it.copy(net = if (only) NetPin.WIFI else NetPin.ANY)) }
+    }
+
+    /** See [withBundle]. */
+    @Synchronized
+    fun addBundle(b: Bundle) = save(_vault.value.withBundle(b))
+
     /** See [Vault.shareProxy]. */
     @Synchronized
     fun setShareProxy(on: Boolean) = save(_vault.value.copy(shareProxy = on, shareChosen = true))

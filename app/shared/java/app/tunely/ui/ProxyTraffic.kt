@@ -87,7 +87,7 @@ fun tunnelLines(vault: Vault, statuses: Map<String, TunnelStatus>, device: Strin
     vault.tunnels.filter { it.on && statuses[it.key]?.phase == Phase.CONNECTED }.map { t ->
         val f = t.forward
         val server = vault.profiles.firstOrNull { it.id == t.server }?.displayName ?: "the server"
-        val (title, detail) = when (f.type) {
+        val (title, detail) = if (t.bridge) "Bridge" to "another phone goes out " + (if (t.exit == AppRoutes.DIRECT) "from this $device" else "by ${vault.exitName(t.exit)}") else when (f.type) {
             ForwardType.REMOTE -> "Port tunnel" to "$server:${f.bindPort} comes in to this $device:${f.targetPort}"
             ForwardType.LOCAL -> "Port tunnel" to "this $device:${f.bindPort} reaches ${f.targetHost}:${f.targetPort} from $server"
             ForwardType.DYNAMIC -> "Proxy tunnel" to "programs at 127.0.0.1:${f.bindPort} go out from $server"

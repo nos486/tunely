@@ -80,6 +80,7 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) {
             NewApps.opened.value = intent.getStringExtra(NewApps.EXTRA_APP)
             UpdateNotice.open(this, intent)
+            Incoming.take(intent.dataString)
         }
         setContent {
             val theme by Store.theme.collectAsState()
@@ -91,6 +92,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         intent.getStringExtra(NewApps.EXTRA_APP)?.let { NewApps.opened.value = it }
         UpdateNotice.open(this, intent)
+        Incoming.take(intent.dataString)
     }
 
     override fun onStart() {
@@ -131,6 +133,14 @@ sealed interface Screen {
     data class Connections(val add: Boolean) : Screen
     /** The proxies and ports of this phone and on servers. */
     data class Proxy(val part: ProxyPart = ProxyPart.PROXY) : Screen
+    /** Simple's page of bridges between two phones. */
+    data object Bridges : Screen
+    data object NewBridge : Screen
+    /** The link of a bridge for the phone that gives internet. */
+    data class BridgeLink(val id: String) : Screen
+    data object ExportTunnels : Screen
+    /** The rules of a routing profile as a link. */
+    data class ExportRules(val id: String) : Screen
     /** The ports of the main proxy. */
     data object MainProxy : Screen
     /** What one user of the proxy does with it. */
@@ -233,7 +243,7 @@ fun AppRoot(start: Tab = Tab.HOME) {
     val page = stack.lastOrNull()
     if (mode == AppMode.ASK) ModeQuestion(::useMode)
     else if (page != null) Page(page, stack, go, back, show, addSubscription)
-    else if (mode == AppMode.SIMPLE) SimpleHome(onConnections = { go(Screen.Connections(it)) }, onSettings = { go(Screen.Settings) })
+    else if (mode == AppMode.SIMPLE) SimpleHome(onConnections = { go(Screen.Connections(it)) }, onSettings = { go(Screen.Settings) }, onBridges = { go(Screen.Bridges) })
     else Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         // The bar below already keeps clear of the phone's own buttons.
         Box(Modifier.weight(1f).consumeWindowInsets(WindowInsets.navigationBars)) {
@@ -265,7 +275,7 @@ fun AppRoot(start: Tab = Tab.HOME) {
                     Tab.VPN -> ConnectionsScreen(
                         onDetails = { go(Screen.Detail(it)) }, onAdd = { go(Screen.Edit(null, it)) }, onAddSocks = { go(Screen.Edit(null, Kind.XRAY, socks = true)) },
                         onSubscription = { go(Screen.Subscription(it)) }, onAddSubscription = addSubscription,
-                        onKeyhan = { go(Screen.Keyhan) }, onNetSwitch = { go(Screen.NetSwitch) },
+                        onKeyhan = { go(Screen.Keyhan) }, onNetSwitch = { go(Screen.NetSwitch) }, onBridge = { go(Screen.Proxy(ProxyPart.BRIDGE)) },
                     )
                     Tab.APPS -> AppsScreen(onApp = { app = it }, onPickApps = { go(Screen.PickApps(it)) }, onProfile = onProfile, onGroup = { go(Screen.Group(it)) })
                     Tab.FIREWALL -> FirewallScreen(
@@ -302,6 +312,7 @@ fun AppRoot(start: Tab = Tab.HOME) {
             go(Screen.Subscription(sub.id))
         },
     )
+    IncomingHost()
     FirewallHost()
     KeepFlags()
     if (mode == AppMode.ADVANCED) KeepGroups()
@@ -309,9 +320,15 @@ fun AppRoot(start: Tab = Tab.HOME) {
     KeyhanPromptHost()
 }
 
+private fun bridges(go: (Screen) -> Unit, onUser: (String) -> Unit) =
+    BridgeLinks(onNew = { go(Screen.NewBridge) }, onLink = { go(Screen.BridgeLink(it)) }, onUser = onUser, onAddServer = { go(Screen.Edit(null, Kind.SSH)) })
+
 @Composable
 private fun Page(s: Screen, stack: MutableList<Screen>, go: (Screen) -> Unit, back: () -> Unit, show: (Tab) -> Unit, onAddSubscription: (String?) -> Unit) {
     fun before() = stack.getOrNull(stack.lastIndex - 1)
+    /** The connection whose own link is shown. */
+    var sharing by remember { mutableStateOf<String?>(null) }
+    sharing?.let { Store.profile(it) }?.let { ShareDialog(it) { sharing = null } }
     when (s) {
         is Screen.Edit -> {
             val onDeleted: () -> Unit = { stack.clear() }
@@ -335,12 +352,18 @@ private fun Page(s: Screen, stack: MutableList<Screen>, go: (Screen) -> Unit, ba
         Screen.Settings -> SettingsScreen(onBack = back, onKeyhan = { go(Screen.Keyhan) })
         is Screen.Connections -> ConnectionsScreen(
             onDetails = { go(Screen.Edit(it)) }, onAdd = { go(Screen.Edit(null, it)) }, onAddSocks = { go(Screen.Edit(null, Kind.XRAY, socks = true)) },
-            onSubscription = { go(Screen.Subscription(it)) }, onAddSubscription = onAddSubscription, onKeyhan = {}, onNetSwitch = { go(Screen.NetSwitch) }, onBack = back, add = s.add,
+            onSubscription = { go(Screen.Subscription(it)) }, onAddSubscription = onAddSubscription, onKeyhan = {}, onNetSwitch = { go(Screen.NetSwitch) }, onBridge = { go(Screen.Bridges) }, onBack = back, add = s.add,
         )
         is Screen.Proxy -> ProxyScreen(
             // Kept with the page, so that "back" from a tunnel leads to where it was.
-            s.part, { stack[stack.lastIndex] = Screen.Proxy(it) }, onBack = back, onMain = { go(Screen.MainProxy) }, onUser = { go(Screen.ProxyUser(it)) }, onOpen = { go(Screen.Port(it)) }, onAddServer = { go(Screen.Edit(null, Kind.SSH)) },
+            s.part, { stack[stack.lastIndex] = Screen.Proxy(it) }, onBack = back, onMain = { go(Screen.MainProxy) }, onUser = { go(Screen.ProxyUser(it)) }, onOpen = { go(Screen.Port(it)) }, bridges = bridges(go) { sharing = it }, onExport = { go(Screen.ExportTunnels) },
         )
+        Screen.Bridges -> BridgesScreen(onBack = back, links = bridges(go) { sharing = it })
+        // Its place is taken by the link, which is what comes next.
+        Screen.NewBridge -> NewBridgeScreen(onBack = back, onAddServer = { go(Screen.Edit(null, Kind.SSH)) }, onMade = { stack[stack.lastIndex] = Screen.BridgeLink(it) })
+        is Screen.BridgeLink -> BridgeLinkScreen(s.id, onBack = back)
+        Screen.ExportTunnels -> ExportTunnelsScreen(onBack = back)
+        is Screen.ExportRules -> ExportRulesScreen(s.id, onBack = back)
         Screen.MainProxy -> MainProxyScreen(onBack = back)
         is Screen.ProxyUser -> ProxyUserScreen(s.id, onBack = back)
         is Screen.Port -> PortScreen(s.tunnel, onBack = back)
@@ -356,7 +379,7 @@ private fun Page(s: Screen, stack: MutableList<Screen>, go: (Screen) -> Unit, ba
             target = s.target, onBack = back, onOpen = { go(Screen.Rule(it)) }, onOwn = { go(Screen.OwnRule(it)) }, onAdd = { go(Screen.AddRule) },
             onApps = if (before() is Screen.PickApps) null else ({ go(Screen.PickApps(s.target)) }),
         )
-        is Screen.EditProfile -> EditProfileScreen(id = s.id, onBack = back, onGroup = { go(Screen.Group(it)) })
+        is Screen.EditProfile -> EditProfileScreen(id = s.id, onBack = back, onGroup = { go(Screen.Group(it)) }, onExport = { go(Screen.ExportRules(s.id)) })
         is Screen.Group -> GroupScreen(id = s.id, onBack = back)
         Screen.NewProfile -> NewProfileScreen(onBack = back, onPick = { go(Screen.PickApps(SiteRules.VPN, it)) }, onMade = { stack[stack.lastIndex] = Screen.EditProfile(it) })
         // Its place is taken by the rule's own page, so "back" from there leads to the list.

@@ -22,7 +22,7 @@ import app.tunely.vpn.SharedProxy
  */
 
 /** What the Proxy page is made of: what is on this device, and what goes through an SSH server. */
-enum class ProxyPart(val title: String) { PROXY("Proxy"), TUNNELS("Tunnels") }
+enum class ProxyPart(val title: String) { PROXY("Proxy"), TUNNELS("Tunnels"), BRIDGE("Bridge") }
 
 enum class PortMood { OFF, BUSY, UP, BAD }
 
@@ -91,10 +91,13 @@ fun Vault.endsOf(t: PortTunnel, device: String): Pair<String, String> {
 
 /** "2 reverse tunnels up", or how many of them, or nothing while none is on. */
 fun tunnelsLine(vault: Vault, statuses: Map<String, TunnelStatus>): String {
-    val on = vault.wantedTunnels.filter { it.reverse }
-    val up = on.count { isUp(it, statuses) }
-    val what = if (on.size == 1) "reverse tunnel" else "reverse tunnels"
-    return if (on.isEmpty()) "" else if (up == on.size) "$up $what up" else "$up of ${on.size} $what up"
+    fun line(on: List<PortTunnel>, one: String): String {
+        val up = on.count { isUp(it, statuses) }
+        val what = if (on.size == 1) one else one + "s"
+        return if (on.isEmpty()) "" else if (up == on.size) "$up $what up" else "$up of ${on.size} $what up"
+    }
+    val (bridges, others) = vault.wantedTunnels.filter { it.reverse }.partition { it.bridge }
+    return listOf(line(others, "reverse tunnel"), line(bridges, "bridge")).filter { it.isNotEmpty() }.joinToString(", ")
 }
 
 fun isUp(t: PortTunnel, statuses: Map<String, TunnelStatus>): Boolean = statuses[t.key]?.let { it.phase == Phase.CONNECTED && it.forwards[t.forward.id]?.ok == true } == true
@@ -280,6 +283,6 @@ class PortForm(private val first: PortTunnel, private val device: String) {
                 PortStart.REACH -> Forward(type = start.type, bindHost = "127.0.0.1")
                 PortStart.OPEN -> Forward(type = start.type, bindHost = "127.0.0.1", bindPort = 0, targetPort = 0)
             },
-        ).let { t -> t.copy(server = vault.profiles.singleOrNull { it.isSsh }?.id ?: "") }
+        ).let { t -> t.copy(server = vault.sshServers.singleOrNull()?.id ?: "") }
     }
 }

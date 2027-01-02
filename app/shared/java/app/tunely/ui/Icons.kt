@@ -169,6 +169,15 @@ object TnIcons {
     /** More: three dots in a row. */
     val More by lazy { icon("more") { circle(5.5f, 12f, 0.6f); circle(12f, 12f, 0.6f); circle(18.5f, 12f, 0.6f) } }
 
+    /** A bridge: its deck, two towers, and the rope between them. */
+    val Bridge by lazy {
+        icon("bridge") {
+            line(3f, 16.5f, 21f, 16.5f); line(7f, 7f, 7f, 19f); line(17f, 7f, 17f, 19f)
+            moveTo(7f, 7.5f); arcTo(6.6f, 6.6f, 0f, false, false, 17f, 7.5f)
+            line(7f, 7.5f, 3f, 12f); line(17f, 7.5f, 21f, 12f)
+        }
+    }
+
     val Phone by lazy { icon("phone") { poly(7f, 3.5f, 17f, 3.5f, 17f, 20.5f, 7f, 20.5f, closed = true); line(10.8f, 17.7f, 13.2f, 17.7f) } }
 
     /** To move a row: two lines to hold it by. */

@@ -104,6 +104,7 @@ dependencies {
     implementation(project(":core"))
     implementation(compose.desktop.currentOs)
     implementation(compose.material3)
+    implementation(libs.zxing)
     implementation(libs.jna.platform)
 
     testImplementation(libs.junit)

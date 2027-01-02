@@ -78,7 +78,7 @@ object IpChecks {
      * so signing in just for this could end one on another device.
      */
     internal fun due(vault: Vault, status: Map<String, TunnelStatus>, now: Long, tries: Map<String, Int>): List<Profile> {
-        val (up, down) = vault.profiles.partition { p -> status[p.id].let { it != null && it.phase == Phase.CONNECTED && it.proxyPort > 0 } }
+        val (up, down) = vault.shownProfiles.partition { p -> status[p.id].let { it != null && it.phase == Phase.CONNECTED && it.proxyPort > 0 } }
         val stale = up.filter { p ->
             val exit = vault.exitIps[p.id]
             exit == null || exit.at < status.getValue(p.id).since && (exit.flag.isEmpty() || now - exit.at > FRESH_MS)
@@ -99,7 +99,7 @@ object IpChecks {
 
     fun runAll() {
         // Keyhan is not signed in to just for this: that may need a code from the user.
-        runFor(Store.profiles.filter { !it.isKeyhan || TunnelHub.get(it.id)?.phase == Phase.CONNECTED })
+        runFor(Store.profiles.filter { !it.gives && !it.isKeyhan || TunnelHub.get(it.id)?.phase == Phase.CONNECTED })
     }
 
     /** Checks the saved connections in [list], except those being checked already. A [quiet] one keeps a failure to the log. */

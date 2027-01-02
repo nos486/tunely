@@ -114,6 +114,16 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- Links of a bridge, tunnels or rules (SealedLink). The app asks before it adds anything. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="tunely" android:host="bridge" />
+                <data android:host="tunnels" />
+                <data android:host="rules" />
+                <data android:host="locked" />
+            </intent-filter>
         </activity>
 
         <service

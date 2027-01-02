@@ -9,6 +9,7 @@ import app.tunely.data.PortTunnel
 import app.tunely.data.Profile
 import app.tunely.data.Store
 import app.tunely.keyhan.KeyhanException
+import app.tunely.ssh.BridgeOffline
 import app.tunely.ssh.TunnelSession
 import app.tunely.ssh.formatBytes
 import app.tunely.ssh.LocalSocksServer
@@ -121,7 +122,7 @@ class TunnelRunner(
             return
         }
         if (first.isSsh && sshProxy == null && tunnel == null) {
-            val srv = LocalSocksServer("127.0.0.1", proxyPort, first) { (current as? TunnelSession)?.target }
+            val srv = LocalSocksServer("127.0.0.1", proxyPort, first, onSilent = { (current as? TunnelSession)?.doubt() }) { (current as? TunnelSession)?.target }
             try {
                 srv.start()
                 sshProxy = srv
@@ -195,6 +196,7 @@ class TunnelRunner(
             }
             current = session
             var kicked = false
+            var offline = false
             try {
                 runInterruptible { session.connect() }
                 if (!profile.isSsh) TunnelHub.update(key) { it.copy(hopsOk = chain.size) }
@@ -244,7 +246,8 @@ class TunnelRunner(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                val msg = friendly(e)
+                val msg = if (profile.door != null && "Auth fail" in e.message.orEmpty()) BRIDGE_GONE else friendly(e)
+                offline = e is BridgeOffline
                 if (isFatal(e)) {
                     fail(profile, msg)
                     return
@@ -264,7 +267,8 @@ class TunnelRunner(
                 continue
             }
             attempt++
-            val wait = Backoff.delayFor(attempt)
+            // The server is fine, and the other phone may be back at any time.
+            val wait = Backoff.delayFor(attempt).let { if (offline) it.coerceAtMost(BRIDGE_WAIT_MS) else it }
             TunnelHub.update(key) {
                 it.copy(phase = Phase.RECONNECTING, message = "", nextRetryAt = System.currentTimeMillis() + wait, forwards = emptyMap())
             }
@@ -303,6 +307,8 @@ class TunnelRunner(
     }
 
     companion object {
+        private const val BRIDGE_WAIT_MS = 15_000L
+        private const val BRIDGE_GONE = "The server doesn't know this bridge any more. Ask for a new link"
         private const val LOOK_MS = 1_000L
         private const val UNSEEN_LOOK_MS = 5_000L
 

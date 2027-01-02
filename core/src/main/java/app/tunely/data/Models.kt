@@ -95,6 +95,8 @@ data class PortTunnel(
     val way: String = "",
     /** The exceptions from [exit], for some sites. Of two that match, the narrower one wins; see [app.tunely.service.TunnelWays]. */
     val rules: List<TunnelRule> = emptyList(),
+    /** This device's side of somebody's [Bridge]: it gives internet to another phone, and [server] is the login for that. */
+    val bridge: Boolean = false,
 ) {
     /** It gives the server internet: a proxy there, whose traffic goes out here. */
     val givesInternet: Boolean get() = forward.type == ForwardType.REMOTE_SOCKS
@@ -211,7 +213,12 @@ data class Profile(
     val mainMode: Boolean = false,
     /** The network this connects over. Only counts where it connects directly: on top of another connection, that one's does. */
     val net: NetPin = NetPin.ANY,
+    /** SSH: one side of a [Bridge]. The server is only the meeting point then, and the login is good for nothing else. */
+    val door: BridgeDoor? = null,
 ) {
+    /** It is the login of a phone that gives internet to another one. Nothing can connect through it. */
+    val gives: Boolean get() = door?.side == BridgeSide.GIVE
+
     /** Whether it can run a second time without the server ending the first: see [Vault.copies]. */
     val canRunTwice: Boolean get() = isSsh || isXray
 
@@ -230,7 +237,7 @@ data class Profile(
 
     val address: String
         get() = when (kind) {
-            Kind.SSH -> "$username@$host:$port"
+            Kind.SSH -> if (door != null) "Bridge · $host" else "$username@$host:$port"
             Kind.XRAY -> "${if (isSocks) "SOCKS5" else xrayLink.substringBefore("://").uppercase()} · $host:$port"
             Kind.KEYHAN -> keyhan?.fileName.orEmpty()
             Kind.OPENVPN -> "OpenVPN · $host:$port"
@@ -246,7 +253,7 @@ data class Profile(
     /** Changes when the connection leads to another server, so its last known [ExitIp] no longer holds. */
     val exitKey: String
         get() = when (kind) {
-            Kind.SSH, Kind.OPENVPN, Kind.L2TP, Kind.SSTP, Kind.WIREGUARD, Kind.IKEV2 -> "$host:$port"
+            Kind.SSH, Kind.OPENVPN, Kind.L2TP, Kind.SSTP, Kind.WIREGUARD, Kind.IKEV2 -> "$host:$port" + (door?.let { " by ${it.port}" } ?: "")
             Kind.FORTINET -> "$forti $host:$port$serverPath $group"
             Kind.ANYCONNECT -> "$host:$port$serverPath $group"
             Kind.XRAY -> xrayLink.substringBefore('#')
@@ -435,9 +442,17 @@ data class Vault(
     val netSwitch: Boolean = true,
     /** The network that the rules were last followed for, and what they said. */
     val netMark: String = "",
+    /** The bridges that were made on this device; see [Bridge]. */
+    val bridges: List<Bridge> = emptyList(),
 ) {
-    /** The [tunnels] that should be up now. None in Simple, which doesn't show them. */
-    val wantedTunnels: List<PortTunnel> get() = if (simple) emptyList() else tunnels.filter { t -> t.on && profiles.any { it.id == t.server && it.isSsh } }
+    /** The [tunnels] that should be up now. In Simple only bridges, as it doesn't show the others. */
+    val wantedTunnels: List<PortTunnel> get() = tunnels.filter { t -> t.on && (t.bridge || !simple) && profiles.any { it.id == t.server && it.isSsh } }
+
+    /** The SSH servers that can be used for ports, as jump hosts and for a new [Bridge]. */
+    val sshServers: List<Profile> get() = profiles.filter { it.isSsh && it.door == null }
+
+    /** The bridges by which this device gives internet to others. */
+    val helping: List<PortTunnel> get() = tunnels.filter { it.bridge }
 
     /** The connections that [wantedTunnels] get their internet from. They run for them, also while the firewall and the VPN are off. */
     val tunnelConnections: List<String>
@@ -477,7 +492,7 @@ data class Vault(
         fun meets(a: String, b: String) = a == b || a in ANYWHERE || b in ANYWHERE
         val same = tunnels.filter { o -> o.id != t.id && o.reverse == t.reverse && o.forward.bindPort == f.bindPort && (!t.reverse || o.server == t.server) && meets(o.forward.bindHost, f.bindHost) }
         return when {
-            profiles.none { it.id == t.server && it.isSsh } -> "Choose an SSH server"
+            sshServers.none { it.id == t.server } -> "Choose an SSH server"
             f.bindPort !in 1..65535 || f.hasTarget && f.targetPort !in 1..65535 -> "Ports are numbers from 1 to 65535"
             f.bindHost.isBlank() -> "Enter the address to listen on"
             f.hasTarget && f.targetHost.isBlank() -> "Enter where it leads"
@@ -852,8 +867,8 @@ data class Vault(
         return copy(chain = emptyList(), proxies = left + proxies)
     }
 
-    /** The connections to list: all of them, less the saved Keyhan one while Keyhan is off. */
-    val shownProfiles: List<Profile> get() = if (keyhanOn) profiles else profiles.filterNot { it.isKeyhan }
+    /** The connections to list: all of them, less the saved Keyhan one while Keyhan is off, and logins that only give. */
+    val shownProfiles: List<Profile> get() = profiles.filterNot { it.gives || it.isKeyhan && !keyhanOn }
 
     /**
      * Turns Keyhan on or off. Off takes it out of the chain, with what ran on top of it, and gives its

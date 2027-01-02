@@ -74,7 +74,7 @@ fun SettingsPage(host: MacHost, actions: Actions, updates: Updates?, login: Logi
             Setting("Move or back up", "One link for each connection, with its passwords and keys, for Tunely on any device. Keyhan's licence stays out.") {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Action("Import") { importFile(actions) }
-                    Action("Export", enabled = vault.profiles.any { !it.isKeyhan }) { exportAll(actions) }
+                    Action("Export", enabled = vault.profiles.any { !it.isKeyhan && !it.gives }) { exportAll(actions) }
                 }
             }
         })

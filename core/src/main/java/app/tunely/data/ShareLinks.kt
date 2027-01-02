@@ -34,13 +34,14 @@ object ShareLinks {
         return "$SCHEME$b64#$name"
     }
 
-    /** All the given connections, one link per line. Keyhan licences are personal, so they are left out. */
-    fun encodeAll(list: List<Profile>): String = list.filterNot { it.isKeyhan }.joinToString("\n") { encode(it) }
+    /** All the given connections, one link per line. Keyhan licences are personal, and so is the login of somebody else's [Bridge], so they are left out. */
+    fun encodeAll(list: List<Profile>): String = list.filterNot { it.isKeyhan || it.gives }.joinToString("\n") { encode(it) }
 
     /** Reads one link into a new connection (new id, not running). Throws [BadLinkException]. */
     fun decode(link: String): Profile {
         val t = link.trim()
         return when {
+            SealedLink.isOne(t) -> throw BadLinkException("This link is for a bridge, tunnels or rules")
             t.startsWith(SCHEME, ignoreCase = true) -> {
                 val b64 = t.substring(SCHEME.length).substringBefore('#').trim()
                 val text = try {

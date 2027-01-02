@@ -47,6 +47,8 @@ import app.tunely.xray.XrayLinks
 import kotlinx.coroutines.launch
 import java.awt.FileDialog
 import java.awt.Frame
+import app.tunely.ui.Incoming
+import app.tunely.ui.ProxyPart
 import java.io.File
 
 /** Everything saved, to start, test and change. */
@@ -61,7 +63,7 @@ fun ConnectionsPage(host: MacHost, actions: Actions) {
     var sorting by remember { mutableStateOf(false) }
     var adding by remember { mutableStateOf(false) }
     val shown = vault.shownProfiles.filter { p -> search.isBlank() || listOf(p.displayName, p.address, kindName(p)).any { it.contains(search.trim(), ignoreCase = true) } }
-    val testable = vault.profiles.filter { Tunnels.supported(it) && !it.isKeyhan }
+    val testable = vault.shownProfiles.filter { Tunnels.supported(it) && !it.isKeyhan }
     val count = vault.shownProfiles.size
     PageFrame(
         "VPN", if (count == 0) "" else "$count saved" + if (simple || vault.running.isEmpty()) "" else ", ${vault.running.size} running",
@@ -116,7 +118,7 @@ fun pasteLinks(actions: Actions) {
     vpnFile(text, "")?.let(actions::edit) ?: add(text, "The clipboard is empty", actions)
 }
 
-private fun add(text: String, empty: String, actions: Actions) = actions.save {
+private fun add(text: String, empty: String, actions: Actions) = if (Incoming.take(text)) Unit else actions.save {
     val (added, bad) = if (text.isBlank()) 0 to 0 else Store.importText(text)
     actions.say(
         when {
@@ -155,6 +157,7 @@ private fun AddMenu(host: MacHost, actions: Actions, strong: Boolean, onSubscrip
             MenuChoice("Paste links", "From the clipboard: V2Ray, WireGuard, Tunely", TnIcons.Paste) { pasteLinks(actions) },
             MenuChoice("Open a file", "An .ovpn or .conf file, or an export from Tunely", TnIcons.Export) { importFile(actions) },
             MenuChoice("V2Ray subscription", "A link from your provider with all of its servers", TnIcons.Stack, onClick = onSubscription),
+            if (Store.vault.value.simple) null else MenuChoice("Through another phone", "A bridge, when another phone reaches what this ${Os.DEVICE} can't", TnIcons.Bridge) { actions.proxy(ProxyPart.BRIDGE) },
         ) + null + listOfNotNull(
             MenuChoice("V2Ray", "VLESS, VMess, Trojan, Shadowsocks") { actions.edit(Profile(kind = Kind.XRAY, xrayLink = clipboard().trim().takeIf { XrayLinks.looksLikeLink(it) && !SocksForm.isLink(it) }.orEmpty())) },
             MenuChoice("SOCKS5 proxy", "An address and a port, with or without a password") { actions.edit(Profile(kind = Kind.XRAY, xrayLink = clipboard().trim().takeIf(SocksForm::isLink) ?: SocksForm.EMPTY)) },

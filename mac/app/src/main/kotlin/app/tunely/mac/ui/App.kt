@@ -103,6 +103,13 @@ sealed interface Over {
     data class ProxyUser(val id: String) : Over
     /** A port or reverse tunnel, saved or new. */
     data class Port(val tunnel: PortTunnel) : Over
+    /** A bridge through another phone, to make. */
+    data object NewBridge : Over
+    /** The link of a bridge for the phone that gives internet. */
+    data class BridgeLink(val id: String) : Over
+    data object ExportTunnels : Over
+    /** The rules of a routing profile as a link. */
+    data class ExportRules(val id: String) : Over
     /** What one app connects to. */
     data class Requests(val app: String) : Over
 }
@@ -292,6 +299,10 @@ fun App(host: MacHost, tunnels: Tunnels, problem: String? = null, first: Page = 
                         Over.MainProxy -> MainProxyPage(actions)
                         is Over.ProxyUser -> ProxyUserPage(o.id, actions)
                         is Over.Port -> PortPage(o.tunnel, actions)
+                        Over.NewBridge -> NewBridgePage(actions)
+                        is Over.BridgeLink -> BridgeLinkPage(o.id, actions)
+                        Over.ExportTunnels -> ExportTunnelsPage(actions)
+                        is Over.ExportRules -> ExportRulesPage(o.id, actions)
                         is Over.Requests -> RequestsPage(o.app, host, actions)
                         null -> when (page) {
                             Page.HOME -> if (simple) SimpleHome(host, actions) else HomePage(host, actions)
@@ -313,6 +324,7 @@ fun App(host: MacHost, tunnels: Tunnels, problem: String? = null, first: Page = 
             )
         }
         KeepFlags()
+        IncomingHost(actions)
         actions.app?.let { AppSheet(it, host, actions) { actions.app = null } }
         actions.picking?.let { PickAppsSheet(it, actions) { actions.picking = null } }
         actions.WaySheet()

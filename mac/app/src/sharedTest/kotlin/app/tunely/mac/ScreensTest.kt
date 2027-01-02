@@ -21,6 +21,7 @@ import app.tunely.data.firewallRules
 import app.tunely.data.AppGroup
 import app.tunely.data.AppMode
 import app.tunely.data.AppRoutes
+import app.tunely.data.Bridge
 import app.tunely.data.ChainEntry
 import app.tunely.data.DnsSettings
 import app.tunely.data.ExitIp
@@ -235,6 +236,15 @@ class ScreensTest {
             draw(File(out, "proxy-user-$mode.png"), 900) { App(host, tunnels, first = Page.PROXY, over = Over.ProxyUser("192.168.1.20")) }
             draw(File(out, "proxy-new-$mode.png"), 1100) { App(host, tunnels, first = Page.PROXY, over = Over.Port(PortForm.new(Store.vault.value, PortStart.GIVE))) }
         }
+        val bridge = Bridge(name = "Home bridge", host = "203.0.113.7", username = "me", port = 23456, secret = "s", giveKey = "g", useKey = "u", exit = list[0].id)
+        Store.setTheme(2)
+        draw(File(out, "bridge-none.png")) { App(host, tunnels, first = Page.PROXY, proxy = ProxyPart.BRIDGE) }
+        draw(File(out, "bridge-new.png"), 1000) { App(host, tunnels, first = Page.PROXY, over = Over.NewBridge) }
+        Store.putBridge(bridge)
+        draw(File(out, "bridge.png"), 900) { App(host, tunnels, first = Page.PROXY, proxy = ProxyPart.BRIDGE) }
+        draw(File(out, "bridge-link.png"), 1100) { App(host, tunnels, first = Page.PROXY, over = Over.BridgeLink(bridge.id)) }
+        draw(File(out, "export-tunnels.png"), 1300) { App(host, tunnels, first = Page.PROXY, over = Over.ExportTunnels) }
+        Store.deleteBridge(bridge.id)
         // The size of the pictures in the README.
         draw(File(out, "proxy-readme.png")) { App(host, tunnels, first = Page.PROXY) }
         draw(File(out, "proxy-main.png")) { App(host, tunnels, first = Page.PROXY, over = Over.MainProxy) }

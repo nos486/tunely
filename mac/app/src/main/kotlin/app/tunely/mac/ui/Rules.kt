@@ -107,7 +107,7 @@ internal fun NewRuleSheet(actions: Actions, onClose: () -> Unit) {
     val cards = rememberCards().orEmpty().sortedBy { it.kind }
     var from by remember { mutableStateOf(Sender.EVERYONE) }
     val apps = from == Sender.APPS
-    val tunnels = vault.tunnels.filter { it.givesInternet }
+    val tunnels = vault.tunnels.filter { it.givesInternet && !it.bridge }
     var tunnel by remember { mutableStateOf<PortTunnel?>(null) }
     var anywhere by remember { mutableStateOf(false) }
     var adding by remember { mutableStateOf(false) }

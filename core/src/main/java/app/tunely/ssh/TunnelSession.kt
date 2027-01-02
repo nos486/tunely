@@ -1,6 +1,7 @@
 package app.tunely.ssh
 
 import app.tunely.data.AuthType
+import app.tunely.data.BridgeSide
 import app.tunely.data.Forward
 import app.tunely.data.ForwardType
 import app.tunely.data.KEEP_ALIVE_SEC
@@ -15,6 +16,8 @@ import com.jcraft.jsch.Session
 import com.jcraft.jsch.SocketFactory
 import com.jcraft.jsch.UIKeyboardInteractive
 import com.jcraft.jsch.UserInfo
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.concurrent.thread
 
 object JschSetup {
     /** Route Ed25519/Ed448/X25519 to the BouncyCastle implementations that ship with the app. */
@@ -100,6 +103,30 @@ class TunnelSession(
                 via = s.setPortForwardingL("127.0.0.1", 0, next.host, next.port)
             }
         }
+        val door = profile.door ?: return
+        if (door.side == BridgeSide.USE) BridgeDial.check(sessions.last(), door)
+        // Before its port is asked for, which the last login of this phone may still hold.
+        else BridgeServer.takeOver(sessions.last())
+    }
+
+    /** What a [Profile.door] leads to has gone, though the server is there. */
+    @Volatile private var silent = false
+    private val asking = AtomicBoolean()
+
+    /** Somebody got no answer from the other phone. Asks it once more, and if it stays silent this connection is over. */
+    fun doubt() {
+        val door = profile.door ?: return
+        val s = target ?: return
+        if (silent || !asking.compareAndSet(false, true)) return
+        thread(isDaemon = true, name = "bridge-ask") {
+            try {
+                BridgeDial.check(s, door)
+            } catch (_: Exception) {
+                silent = true
+            } finally {
+                asking.set(false)
+            }
+        }
     }
 
     override fun startForwards(): Map<String, ForwardStatus> =
@@ -117,7 +144,7 @@ class TunnelSession(
                 target.setPortForwardingL(f.bindHost, f.bindPort, f.targetHost, f.targetPort, ports?.let(::CountedPorts))
             }
             ForwardType.REMOTE -> {
-                target.setPortForwardingR(f.bindHost, f.bindPort, f.targetHost, f.targetPort, ports?.let(::CountedPorts) as SocketFactory?)
+                onItsOwn { target.setPortForwardingR(f.bindHost, f.bindPort, f.targetHost, f.targetPort, ports?.let(::CountedPorts) as SocketFactory?) }
             }
             ForwardType.DYNAMIC -> {
                 val srv = LocalSocksServer(f.bindHost, f.bindPort, profile, ports) { target }
@@ -125,9 +152,11 @@ class TunnelSession(
                 socksServers += srv
             }
             ForwardType.REMOTE_SOCKS -> {
-                target.setPortForwardingR(
-                    f.bindHost, f.bindPort, ReverseSocksDaemon::class.java.name, arrayOf<Any?>(profile.id, tunnelId, ports),
-                )
+                onItsOwn {
+                    target.setPortForwardingR(
+                        f.bindHost, f.bindPort, ReverseSocksDaemon::class.java.name, arrayOf<Any?>(profile.id, tunnelId, ports, profile.door?.secret),
+                    )
+                }
             }
         }
         LogBus.ok(profile, "Forward ready: ${f.label()}")
@@ -138,12 +167,28 @@ class TunnelSession(
         ForwardStatus(false, msg)
     }
 
+    /**
+     * JSch wakes the thread that asked for a port with an interrupt, which can come when that has the answer already.
+     * It would then end whatever that thread waits for next, so the thread is one that does nothing else.
+     */
+    private fun onItsOwn(block: () -> Unit) {
+        var problem: Throwable? = null
+        thread(isDaemon = true, name = "ssh-port") {
+            try {
+                block()
+            } catch (e: Throwable) {
+                problem = e
+            }
+        }.join()
+        problem?.let { throw it }
+    }
+
     /** The session to the target server (the last hop), once connected. */
     val target: Session? get() = sessions.lastOrNull()?.takeIf { !closed }
 
     override fun vpnUpstream(): VpnUpstream? = target?.let { VpnUpstream.Ssh(it) }
 
-    override fun isAlive(): Boolean = !closed && sessions.isNotEmpty() && sessions.all { it.isConnected }
+    override fun isAlive(): Boolean = !closed && !silent && sessions.isNotEmpty() && sessions.all { it.isConnected }
 
     private var resting = false
 

@@ -6,6 +6,18 @@ Each change adds its lines under "## Next". To release, rename "## Next" to the 
 Without a section for its version, a release stops before it builds anything.
 -->
 
+## Next
+
+### New
+- **Bridge: go online through a phone somewhere else**, on every system. Two devices meet at an SSH server that both can reach, and one goes online through the other, by its own internet or by a VPN that you choose. Nothing is installed on the server: any Linux server that you can sign in to with SSH will do.
+  - You make it once, on your own device: **Proxy**, **Bridge**, **Make a bridge**. Choose the server and the internet of the other phone, and send the other person the link or the QR code.
+  - They open it, and have one big button to turn it on or off. There is nothing to enter, and the VPN that they need comes with the link. Their own apps go on as before.
+  - The link has keys that can do nothing but this, never your own password for the server. A code locks it, which you tell them another way. **Cut off and make a new link** ends the old one at once.
+- **Export and import tunnels and rules on their own**, as a link or a QR code. Choose which ones to send. Tunnels bring the servers and VPNs that they need, and come in turned off. Rules come without any login.
+
+### Fixed
+- SSH connections: a program that says it has sent everything still gets the whole answer. Until now the connection closed at once, and what was on its way was lost.
+
 ## 0.47.0
 
 ### New

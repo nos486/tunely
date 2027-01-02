@@ -178,7 +178,7 @@ private fun Vault.usualRules(): List<Rule> {
         apps.filter { stage(it) == 1 } + lists + near + sites + apps.filter { stage(it) == 2 }
 }
 
-private fun Vault.tunnelRules(): List<Rule> = tunnels.filter { it.givesInternet }.flatMap { t ->
+private fun Vault.tunnelRules(): List<Rule> = tunnels.filter { it.givesInternet && !it.bridge }.flatMap { t ->
     val some = t.rules.map { r ->
         Rule(key = "tunnel:${t.id}:${r.key}", tunnel = t, exception = r, filter = r.filter.takeIf { r.site.isEmpty() }, site = r.site.ifEmpty { null }, way = r.target, on = r.on)
     }

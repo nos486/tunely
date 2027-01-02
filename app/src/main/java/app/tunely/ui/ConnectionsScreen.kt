@@ -81,6 +81,8 @@ fun ConnectionsScreen(
     onAddSubscription: (String?) -> Unit,
     onKeyhan: () -> Unit,
     onNetSwitch: () -> Unit,
+    /** To go online through another phone. */
+    onBridge: () -> Unit,
     /** Simple's: a page over its first one, without the order of connections and what else only Advanced has. */
     onBack: (() -> Unit)? = null,
     /** Asks at once what to add. */
@@ -102,7 +104,7 @@ fun ConnectionsScreen(
     var sorting by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     // Keyhan has a section of its own; here it only gets a line that leads there.
-    val profiles = vault.profiles.filterNot { it.isKeyhan }
+    val profiles = vault.profiles.filterNot { it.isKeyhan || it.gives }
     val keyhan = vault.shownProfiles.firstOrNull { it.isKeyhan && !simple }
     // With the first one there, all that is left is to connect it.
     val none = remember { profiles.isEmpty() }
@@ -115,7 +117,7 @@ fun ConnectionsScreen(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             if (onBack != null) BackTopBar("Your VPNs", onBack) { IconAction(TnIcons.Plus, "Add", { adding = true }, filled = true) }
-            else TabTopBar("VPN", if (vault.profiles.isEmpty()) "" else "${vault.shownProfiles.size} saved" + if (running > 0) ", $running running" else "") {
+            else TabTopBar("VPN", if (vault.shownProfiles.isEmpty()) "" else "${vault.shownProfiles.size} saved" + if (running > 0) ", $running running" else "") {
                 if (profiles.isNotEmpty()) IconAction(TnIcons.Pulse, "Test", { testMenu = true })
                 IconAction(TnIcons.Plus, "Add", { adding = true }, filled = true)
                 if (vault.plan.isNotEmpty()) {
@@ -206,6 +208,7 @@ fun ConnectionsScreen(
         if (uri == null) return@rememberLauncherForActivityResult
         val msg = runCatching {
             val text = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() }.orEmpty()
+            if (Incoming.take(text)) return@rememberLauncherForActivityResult
             val (added, bad) = Store.importText(text)
             if (added == 0) "There is no link or connection in it that Tunely knows"
             else addedText(added, bad)
@@ -229,6 +232,10 @@ fun ConnectionsScreen(
             // Phones know no type for .ovpn and .conf files.
             runCatching { opener.launch(arrayOf("*/*")) }.onFailure { Toast.makeText(ctx, "This phone has no app to choose files with", Toast.LENGTH_LONG).show() }
         },
+        onBridge = {
+            adding = false
+            onBridge()
+        },
         onSocks = {
             adding = false
             onAddSocks()
@@ -240,6 +247,7 @@ fun ConnectionsScreen(
         onImport = {
             adding = false
             val text = clipboard.getText()?.text.orEmpty()
+            if (Incoming.take(text)) return@AddSheet
             val (added, bad) = if (text.isBlank()) 0 to 0 else Store.importText(text)
             val msg = when {
                 text.isBlank() -> "The clipboard is empty"
@@ -249,7 +257,8 @@ fun ConnectionsScreen(
             Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
         },
     )
-    if (scanning) QrScanner("Point the camera at the code of a connection or a subscription.", { scanning = false }) { text ->
+    if (scanning) QrScanner("Point the camera at the code of a connection, a subscription or a bridge.", { scanning = false }) { text ->
+        if (Incoming.take(text)) return@QrScanner null
         if (Subscriptions.isUrl(text)) {
             onAddSubscription(text)
             return@QrScanner null
@@ -478,12 +487,13 @@ private class KindRow(val like: Profile, val title: String, val text: String, va
 
 /** Asks what to add: a link (most people), a file, or a server to sign in to. */
 @Composable
-private fun AddSheet(keyhan: Boolean, simple: Boolean, onDismiss: () -> Unit, onSubscription: () -> Unit, onPick: (Kind) -> Unit, onSocks: () -> Unit, onFile: () -> Unit, onScan: () -> Unit, onImport: () -> Unit) {
+private fun AddSheet(keyhan: Boolean, simple: Boolean, onDismiss: () -> Unit, onSubscription: () -> Unit, onPick: (Kind) -> Unit, onSocks: () -> Unit, onBridge: () -> Unit, onFile: () -> Unit, onScan: () -> Unit, onImport: () -> Unit) {
     MenuSheet("Add a connection", onDismiss) {
         MenuOption(TnIcons.Paste, "Import from clipboard", "Links of any kind, one or many, or the text of an .ovpn or .conf file") { onImport() }
         MenuOption(TnIcons.Qr, "Scan a QR code", "Of a connection or a subscription, with the camera") { onScan() }
         MenuOption(TnIcons.Export, "Open a file", "An .ovpn or .conf file, or an export from Tunely") { onFile() }
         MenuOption(TnIcons.Stack, "V2Ray subscription", "A link from your provider with all of its servers") { onSubscription() }
+        MenuOption(TnIcons.Bridge, "Through another phone", "A bridge, when another phone reaches what this one can't") { onBridge() }
         var all by remember { mutableStateOf(!simple) }
         if (!all) {
             MenuOption(TnIcons.Edit, "Type it in", "A server with a username and password, and other kinds") { all = true }

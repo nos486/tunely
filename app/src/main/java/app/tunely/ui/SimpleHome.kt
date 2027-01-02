@@ -90,6 +90,9 @@ fun ModeQuestion(onPick: (AppMode) -> Unit) = Surface(color = MaterialTheme.colo
             }
         }
         Muted(MODE_LATER, Modifier.padding(top = 6.dp))
+        var importing by remember { mutableStateOf(false) }
+        GhostButton(onClick = { importing = true }) { Text("Somebody sent me a Tunely link") }
+        if (importing) ImportSheet { importing = false }
     }
 }
 
@@ -102,7 +105,7 @@ internal fun ModeSection(mode: AppMode, onPick: (AppMode) -> Unit) = SectionCard
 
 /** All of Simple: one button, the connection it is about, and what holds while it is on. */
 @Composable
-fun SimpleHome(onConnections: (add: Boolean) -> Unit, onSettings: () -> Unit) {
+fun SimpleHome(onConnections: (add: Boolean) -> Unit, onSettings: () -> Unit, onBridges: () -> Unit) {
     val ctx = LocalContext.current
     val vault by Store.vault.collectAsState()
     val statuses by TunnelHub.status.collectAsState()
@@ -130,6 +133,12 @@ fun SimpleHome(onConnections: (add: Boolean) -> Unit, onSettings: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(Ds.gapXl),
         ) {
             UpdateNote(onSettings)
+            if (vault.onlyHelps) {
+                GiveCard(vault.helping.single(), vault, statuses, now, big = true)
+                HealthNote(onSettings)
+                Rows(listOf({ HeaderRow({ Icon(TnIcons.Servers, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary) }, "Use a VPN on this phone too", "For your own apps", -90f, "Open the list") { onConnections(false) } }))
+                return@Column
+            }
             Panel(padding = PaddingValues(0.dp), spacing = 0.dp) {
                 Column(
                     Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 30.dp, bottom = 24.dp),
@@ -164,6 +173,10 @@ fun SimpleHome(onConnections: (add: Boolean) -> Unit, onSettings: () -> Unit) {
             FirewallProblem(vault)
             OtherVpnNote {}
             HealthNote(onSettings)
+            vault.helping.forEach { GiveCard(it, vault, statuses, now, big = false) }
+            vault.bridges.firstOrNull { it.id == top?.id }?.let { b ->
+                Rows(listOf({ HeaderRow({ Icon(TnIcons.Bridge, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary) }, b.name, "Link for the other phone, and more", -90f, "Open the bridge") { onBridges() } }))
+            }
             Protection(vault)
         }
     }

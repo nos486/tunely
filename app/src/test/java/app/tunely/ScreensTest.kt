@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -44,6 +45,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
@@ -75,6 +77,11 @@ import app.tunely.data.Usage
 import app.tunely.data.UsageHistory
 import app.tunely.data.Used
 import app.tunely.data.Vault
+import app.tunely.data.Bridge
+import app.tunely.data.tunnelBundle
+import app.tunely.ssh.BridgeOffline
+import app.tunely.ssh.KeyTools
+import app.tunely.ui.Incoming
 import app.tunely.geo.AdBlock
 import app.tunely.geo.GeoRules
 import app.tunely.geo.NameSet
@@ -1110,6 +1117,101 @@ class ScreensTest {
         compose.onAllNodes(hasText("127.0.0.1:2080 or :2081", substring = true)).onFirst().assertExists()
     }
 
+    private fun bridge(exit: String = v2ray.id) = Bridge(
+        name = "Home bridge", server = ssh.id, exit = exit, host = ssh.host, username = ssh.username, port = 23456, secret = "s".repeat(32),
+        giveKey = KeyTools.generate("t", small = true).privateKey, useKey = KeyTools.generate("t", small = true).privateKey,
+    )
+
+    @Test fun aBridgeOnThePhoneThatMakesIt() {
+        fill()
+        Store.setTheme(2)
+        open()
+        compose.onAllNodes(hasText("Tunnels") and hasClickAction()).onFirst().performSemanticsAction(SemanticsActions.OnLongClick)
+        settle()
+        tap("Bridge")
+        shoot("bridge-none")
+        tap("Make a bridge")
+        tap("Frankfurt")
+        compose.onAllNodesWithText("Office server").onFirst().assertExists()
+        shoot("bridge-new")
+        tap("Back")
+        val b = bridge()
+        Store.putBridge(b)
+        settle()
+        shoot("bridge-off")
+        Store.setChain(listOf(ChainEntry(b.id, vpn = true)))
+        TunnelHub.update(b.id) { TunnelStatus(Phase.CONNECTED, since = System.currentTimeMillis() - 3 * 3_600_000L) }
+        settle()
+        waitFor("Connected for 3 h")
+        shoot("bridge-on")
+        TunnelHub.update(b.id) { TunnelStatus(Phase.RECONNECTING, lastError = BridgeOffline().message!!, nextRetryAt = System.currentTimeMillis() + 9_000) }
+        settle()
+        compose.onAllNodesWithText("Waiting for the other phone").onFirst().assertExists()
+        shoot("bridge-waits")
+        tap("Link for the other phone")
+        waitFor("QR code")
+        shoot("bridge-link")
+        TunnelHub.update(b.id) { TunnelStatus() }
+    }
+
+    @Test fun aBridgeOnThePhoneThatHelps() {
+        vaultState().value = Vault(mode = AppMode.ASK)
+        Store.setTheme(2)
+        val b = bridge()
+        open()
+        shoot("bridge-first")
+        assertTrue(Incoming.take("Open this: https://example.com/open#" + b.link(Vault(listOf(ssh, v2ray))).removePrefix("tunely://")))
+        settle()
+        shoot("bridge-code")
+        compose.onAllNodes(hasSetTextAction()).onFirst().performTextInput(b.code.lowercase())
+        settle()
+        tap("Open")
+        waitFor("Help another phone connect?")
+        shoot("bridge-ask")
+        tap("Add and turn on")
+        val t = Store.vault.value.helping.single()
+        assertTrue(t.on)
+        assertEquals(AppMode.SIMPLE, Store.vault.value.mode)
+        TunnelHub.update(t.key) { TunnelStatus(Phase.CONNECTED, since = System.currentTimeMillis() - 3 * 3_600_000L, forwards = mapOf(t.forward.id to ForwardStatus(true, ""))) }
+        TunnelHub.update(t.exit) { TunnelStatus(Phase.CONNECTED) }
+        settle()
+        compose.onAllNodesWithText("Giving internet for 3 h").onFirst().assertExists()
+        shoot("bridge-helps")
+        tap("Turn the bridge off")
+        assertFalse(Store.vault.value.helping.single().on)
+        TunnelHub.update(t.key) { TunnelStatus() }
+        TunnelHub.update(t.exit) { TunnelStatus() }
+    }
+
+    @Test fun tunnelsAndRulesInALink() {
+        fill()
+        Store.putTunnel(PortTunnel("db", ssh.id, Forward("db", ForwardType.LOCAL, "127.0.0.1", 5432, "10.0.0.8", 5432), on = true, name = "Company database"))
+        val link = Store.vault.value.tunnelBundle().link()
+        open()
+        compose.onAllNodes(hasText("Tunnels") and hasClickAction()).onFirst().performSemanticsAction(SemanticsActions.OnLongClick)
+        settle()
+        tap("Export tunnels")
+        waitFor("QR code")
+        shoot("export-tunnels")
+        Store.deleteTunnel("db")
+        Incoming.take(link)
+        waitFor("Add 1 tunnel?")
+        shoot("import-tunnels")
+        tap("Add")
+        assertFalse(Store.vault.value.tunnels.single().on)
+        assertEquals(ssh.id, Store.vault.value.tunnels.single().server)
+    }
+
+    /** What is worked out beside the page, until [what] is there, as text or as what something is. */
+    private fun waitFor(what: String) {
+        val end = System.currentTimeMillis() + 20_000
+        while (compose.onAllNodes(hasText(what) or hasContentDescription(what)).fetchSemanticsNodes().isEmpty()) {
+            assertTrue("no $what in ${compose.onAllNodes(hasText("", substring = true)).fetchSemanticsNodes().map { it.config.getOrNull(SemanticsProperties.Text) }}", System.currentTimeMillis() < end)
+            Thread.sleep(50)
+            settle()
+        }
+    }
+
     @Suppress("UNCHECKED_CAST")
     @Test fun reverseTunnelsRunBesideTheVpn() {
         ShadowVpnService.setPrepareResult(null)
@@ -1133,7 +1235,7 @@ class ScreensTest {
         open()
         compose.onAllNodesWithText("2 up").onFirst().assertExists()
         // In the row under the buttons, and in the graph, where the way of the proxy goes on to the VPN.
-        compose.onAllNodesWithText("This phone and 1 device, 4 connections, 2 reverse tunnels up").onFirst().assertExists()
+        waitFor("This phone and 1 device, 4 connections, 2 reverse tunnels up")
         compose.onAllNodesWithText("Programs · on this phone").onFirst().assertExists()
         shoot("home-proxy")
         compose.onAllNodes(hasScrollToNodeAction()).onFirst().performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 500f) }
@@ -1651,7 +1753,7 @@ class ScreensTest {
             // Compose never comes to rest while a dialog has a text field in it, not even a plain one.
             val links = mutableListOf<String?>()
             compose.runOnUiThread {
-                activity.setContent { ConnectionsScreen(onDetails = {}, onAdd = {}, onAddSocks = {}, onSubscription = {}, onAddSubscription = { links += it }, onKeyhan = {}, onNetSwitch = {}) }
+                activity.setContent { ConnectionsScreen(onDetails = {}, onAdd = {}, onAddSocks = {}, onSubscription = {}, onAddSubscription = { links += it }, onKeyhan = {}, onNetSwitch = {}, onBridge = {}) }
             }
             settle()
             scan()
