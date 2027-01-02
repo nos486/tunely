@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -1142,7 +1143,7 @@ class ScreensTest {
         Store.setChain(listOf(ChainEntry(b.id, vpn = true)))
         TunnelHub.update(b.id) { TunnelStatus(Phase.CONNECTED, since = System.currentTimeMillis() - 3 * 3_600_000L) }
         settle()
-        compose.onAllNodesWithText("Connected for 3 h").onFirst().assertExists()
+        waitFor("Connected for 3 h")
         shoot("bridge-on")
         TunnelHub.update(b.id) { TunnelStatus(Phase.RECONNECTING, lastError = BridgeOffline().message!!, nextRetryAt = System.currentTimeMillis() + 9_000) }
         settle()
@@ -1206,7 +1207,7 @@ class ScreensTest {
     private fun waitFor(what: String) {
         val end = System.currentTimeMillis() + 20_000
         while (compose.onAllNodes(hasText(what) or hasContentDescription(what)).fetchSemanticsNodes().isEmpty()) {
-            assertTrue("no $what", System.currentTimeMillis() < end)
+            assertTrue("no $what in ${compose.onAllNodes(hasText("", substring = true)).fetchSemanticsNodes().map { it.config.getOrNull(SemanticsProperties.Text) }}", System.currentTimeMillis() < end)
             Thread.sleep(50)
             settle()
         }
@@ -1235,7 +1236,7 @@ class ScreensTest {
         open()
         compose.onAllNodesWithText("2 up").onFirst().assertExists()
         // In the row under the buttons, and in the graph, where the way of the proxy goes on to the VPN.
-        compose.onAllNodesWithText("This phone and 1 device, 4 connections, 2 reverse tunnels up").onFirst().assertExists()
+        waitFor("This phone and 1 device, 4 connections, 2 reverse tunnels up")
         compose.onAllNodesWithText("Programs · on this phone").onFirst().assertExists()
         shoot("home-proxy")
         compose.onAllNodes(hasScrollToNodeAction()).onFirst().performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 500f) }

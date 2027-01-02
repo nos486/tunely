@@ -7,7 +7,6 @@ import app.tunely.data.Profile
 import app.tunely.data.Store
 import app.tunely.service.TunnelWays
 import app.tunely.vpn.Socks5Client
-import com.jcraft.jsch.ChannelDirectTCPIP
 import com.jcraft.jsch.ChannelForwardedTCPIP
 import com.jcraft.jsch.ForwardedTCPIPDaemon
 import com.jcraft.jsch.Session
@@ -21,6 +20,7 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.security.MessageDigest
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.concurrent.thread
 
 /** Minimal SOCKS5 server side, CONNECT only. */
@@ -153,17 +153,12 @@ class LocalSocksServer(
                 }
                 return
             }
-            val ch = session.openChannel("direct-tcpip") as ChannelDirectTCPIP
-            ch.setHost(req.host)
-            ch.setPort(req.port)
             // Answer the client only once the server has opened the connection, so a refusal
             // reaches it as a SOCKS error (and in the log) instead of a connection that just dies.
             // Until then, anything the target sends first (a banner) waits behind the gate.
             val gate = CountDownLatch(1)
-            ch.setInputStream(counter?.sentFrom(input) ?: input)
-            ch.setOutputStream(GatedOutputStream(counter?.receivedBy(out) ?: out, gate))
-            try {
-                ch.connect(15_000)
+            val ch = try {
+                openDirect(session, req.host, req.port, counter?.sentFrom(input) ?: input, GatedOutputStream(counter?.receivedBy(out) ?: out, gate), 15_000)
             } catch (e: Exception) {
                 runCatching { Socks5.reply(out, 5) }
                 client.close()
@@ -271,14 +266,19 @@ class ReverseSocksDaemon : ForwardedTCPIPDaemon {
                 return
             }
             Socks5.replySuccess(out)
+            val heard = AtomicLong(System.nanoTime())
             val back = thread(isDaemon = true) {
-                Socks5.pump(s.getInputStream(), out) { _, n -> counter?.addSent(n.toLong()) }
+                Socks5.pump(s.getInputStream(), out) { _, n ->
+                    heard.set(System.nanoTime())
+                    counter?.addSent(n.toLong())
+                }
                 // Not the channel: what was just written still waits in it, and would be lost.
                 try { out.close() } catch (_: IOException) {}
             }
             Socks5.pump(ins, s.getOutputStream()) { _, n -> counter?.addReceived(n.toLong()) }
             try { s.shutdownOutput() } catch (_: IOException) {}
-            back.join(60_000)
+            heard.set(System.nanoTime())
+            while (back.isAlive && (System.nanoTime() - heard.get()) / 1_000_000 < HALF_OPEN_MS) back.join(1_000)
             // Both sides are done, so the server closes it by itself once it has everything.
             for (i in 1..100) if (back.isAlive || channel?.isClosed != false) break else Thread.sleep(50)
         } catch (_: Exception) {

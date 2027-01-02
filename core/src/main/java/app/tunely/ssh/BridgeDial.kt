@@ -26,11 +26,13 @@ internal object BridgeDial {
     /** Whether the other phone answers. Throws [BridgeOffline] if not. */
     fun check(session: Session, door: BridgeDoor) {
         val answer = Answer(null) {}
-        val ch = channel(session, door, SequenceInputStream(ByteArrayInputStream(hello(door)), Silence()), answer)
+        val silence = Silence()
+        val ch = channel(session, door, SequenceInputStream(ByteArrayInputStream(hello(door)), silence), answer)
         try {
             if (!answer.greeted.await(HELLO_MS, TimeUnit.MILLISECONDS) || !answer.welcome) throw BridgeOffline()
         } finally {
             ch.disconnect()
+            silence.close()
         }
     }
 
@@ -60,19 +62,10 @@ internal object BridgeDial {
         return problem
     }
 
-    private fun channel(session: Session, door: BridgeDoor, input: InputStream, out: OutputStream): ChannelDirectTCPIP {
-        val ch = session.openChannel("direct-tcpip") as ChannelDirectTCPIP
-        ch.setHost("127.0.0.1")
-        ch.setPort(door.port)
-        ch.setInputStream(input)
-        ch.setOutputStream(out)
-        try {
-            ch.connect(OPEN_MS)
-        } catch (e: Exception) {
-            ch.disconnect()
-            throw BridgeOffline().initCause(e)
-        }
-        return ch
+    private fun channel(session: Session, door: BridgeDoor, input: InputStream, out: OutputStream): ChannelDirectTCPIP = try {
+        openDirect(session, "127.0.0.1", door.port, input, out, OPEN_MS)
+    } catch (e: Exception) {
+        throw BridgeOffline().initCause(e)
     }
 
     /** The greeting and the password. The user's name says nothing. */

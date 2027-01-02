@@ -35,6 +35,18 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: android-screens, path: app/build/screens/, if-no-files-found: ignore, retention-days: 3 }
+      - if: always()
+        run: |
+          pip install -q pillow
+          python3 - <<'P'
+          import glob,io,base64,os
+          from PIL import Image
+          for p in sorted(glob.glob('app/build/screens/**/*.png',recursive=True)):
+              n=os.path.basename(p)[:-4]
+              if not any(k in n for k in ('bridge','export','import')): continue
+              i=Image.open(p).convert('RGB'); i.thumbnail((420,1000)); b=io.BytesIO(); i.save(b,'WEBP',quality=60)
+              print('PIC',n,base64.b64encode(b.getvalue()).decode())
+          P
   computers:
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -49,3 +61,15 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: computer-screens, path: mac/app/build/screens/, if-no-files-found: ignore, retention-days: 3 }
+      - if: always()
+        run: |
+          pip install -q pillow
+          python3 - <<'P'
+          import glob,io,base64,os
+          from PIL import Image
+          for p in sorted(glob.glob('mac/app/build/screens/**/*.png',recursive=True)):
+              n=os.path.basename(p)[:-4]
+              if not any(k in n for k in ('bridge','export','import')): continue
+              i=Image.open(p).convert('RGB'); i.thumbnail((900,900)); b=io.BytesIO(); i.save(b,'WEBP',quality=60)
+              print('PIC',n,base64.b64encode(b.getvalue()).decode())
+          P
